@@ -278,7 +278,9 @@ public partial class F_Main : Window
             mainHeader.Background = (Brush)FindResource("ThemeSurface");
             mainHeader.BorderBrush = (Brush)FindResource("ThemeBorder");
             mainHeaderTitle.Foreground = (Brush)FindResource("ThemePrimary");
-            status.Foreground = (Brush)FindResource("ThemeSecondaryText");
+            status.Visibility = Visibility.Collapsed;
+            orderEntrySession.Content = OrderEntrySession.Create();
+            orderEntrySession.Visibility = Visibility.Visible;
             orderHeaderRegisterButton.Visibility = title == "受注管理" && AppSession.CanManageOrders
                 ? Visibility.Visible
                 : Visibility.Collapsed;

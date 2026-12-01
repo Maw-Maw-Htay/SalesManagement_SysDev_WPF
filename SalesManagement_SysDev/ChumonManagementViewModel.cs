@@ -42,6 +42,9 @@ public sealed class OrderManagementRow : ViewModelBase
     public decimal? Total { get; init; }
     public int ManagementFlag { get; init; }
     public string ManagementState => ManagementFlag == 2 ? "非表示" : "通常表示";
+    public bool IsHidden => ManagementFlag == 2;
+    public bool CanHide => ManagementFlag == 0;
+    public bool CanRestore => false;
     public bool IsEligible => ManagementFlag == 0 && State == "未確定";
     public bool IsSelected { get => isSelected; set { if (Set(ref isSelected, value)) SelectionChanged?.Invoke(); } }
     internal Action? SelectionChanged { get; set; }
@@ -108,6 +111,7 @@ public sealed class ChumonManagementViewModel : ViewModelBase
     public string ConfirmedTabText => $"確定済み　{ConfirmedCount:N0}";
     public string HiddenTabText => $"非表示　{HiddenCount:N0}";
     public int SelectedCount => Rows.Count(x => x.IsSelected);
+    public bool HasSelection => SelectedCount > 0;
     public bool CanConfirm => !IsBusy && Rows.Any(x => x.IsSelected && x.IsEligible);
     public bool CanHide => !IsBusy && Rows.Any(x => x.IsSelected && x.ManagementFlag == 0);
     public bool HasConditions => !string.IsNullOrWhiteSpace(QuickSearchText) || !string.IsNullOrWhiteSpace(OrderFilter)
@@ -392,7 +396,7 @@ public sealed class ChumonManagementViewModel : ViewModelBase
 
     private void NotifySelection()
     {
-        Notify(nameof(SelectedCount)); Notify(nameof(CanConfirm)); Notify(nameof(CanHide)); Notify(nameof(CanSelectAll));
+        Notify(nameof(SelectedCount)); Notify(nameof(HasSelection)); Notify(nameof(CanConfirm)); Notify(nameof(CanHide)); Notify(nameof(CanSelectAll));
         Notify(nameof(AllEligibleSelected));
     }
 

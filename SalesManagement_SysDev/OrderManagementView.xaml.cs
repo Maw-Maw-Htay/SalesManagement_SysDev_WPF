@@ -11,6 +11,7 @@ public partial class OrderManagementView : UserControl
     private void BusinessHistory_Click(object sender, RoutedEventArgs e) => BusinessHistoryWindow.OpenFor(this, "注文管理");
 
     private readonly HashSet<DatePicker> invalidDateInputs = [];
+    private ContextMenu? openRowMenu;
     private ChumonManagementViewModel ViewModel => (ChumonManagementViewModel)DataContext;
 
     public OrderManagementView()
@@ -45,8 +46,18 @@ public partial class OrderManagementView : UserControl
         SearchActions.Margin = new Thickness(0, wrapActions ? 6 : 0, 0, 0);
     }
 
+    private void StatusToolbar_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        var wrapActions = e.NewSize.Width < 700;
+        Grid.SetRow(StatusActions, wrapActions ? 1 : 0);
+        Grid.SetColumn(StatusActions, wrapActions ? 0 : 1);
+        Grid.SetColumnSpan(StatusActions, wrapActions ? 2 : 1);
+        StatusActions.Margin = new Thickness(wrapActions ? 0 : 8, wrapActions ? 4 : 0, 0, 4);
+    }
+
     private void OrderView_SizeChanged(object sender, SizeChangedEventArgs e)
     {
+        CloseRowMenu();
         AdvancedFields.Columns = e.NewSize.Width < 690 ? 2 : 4;
         // Reserve space for the list and its actions when the window is short.
         AdvancedFieldsScroll.MaxHeight = Math.Clamp(e.NewSize.Height - 420, 54, 214);
@@ -55,7 +66,7 @@ public partial class OrderManagementView : UserControl
 
     private void ListHeader_SizeChanged(object sender, SizeChangedEventArgs e)
     {
-        var wrapActions = e.NewSize.Width < 520;
+        var wrapActions = e.NewSize.Width < 700;
         Grid.SetRow(BulkActions, wrapActions ? 1 : 0);
         Grid.SetColumn(BulkActions, wrapActions ? 0 : 1);
         Grid.SetColumnSpan(BulkActions, wrapActions ? 2 : 1);
@@ -102,6 +113,89 @@ public partial class OrderManagementView : UserControl
     {
         if (!ViewModel.IsBusy) await ViewModel.LoadAsync();
     }
+
+    private void RowActionsClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button button) OpenRowMenu(button);
+        e.Handled = true;
+    }
+
+    private void RowActionsOpening(object sender, ContextMenuEventArgs e)
+    {
+        if (sender is Button button) OpenRowMenu(button);
+        e.Handled = true;
+    }
+
+    private void OpenRowMenu(Button button)
+    {
+        if (!button.IsVisible || !button.IsLoaded || button.DataContext is not OrderManagementRow row
+            || !ViewModel.Rows.Contains(row) || button.ContextMenu is not { } menu) return;
+
+        CloseRowMenu();
+        menu.PlacementTarget = button;
+        menu.DataContext = row;
+        OrderRowMenuPlacement.Configure(menu, button, this);
+        openRowMenu = menu;
+        menu.IsOpen = true;
+    }
+
+    private void CloseRowMenu()
+    {
+        if (openRowMenu is { IsOpen: true } menu) menu.IsOpen = false;
+    }
+
+    private void RowMenuClosed(object sender, RoutedEventArgs e)
+    {
+        if (sender is not ContextMenu { IsOpen: false } menu || !ReferenceEquals(menu, openRowMenu)) return;
+        openRowMenu = null;
+        menu.PlacementTarget = null;
+        menu.CustomPopupPlacementCallback = null;
+    }
+
+    private void RowMenuQueryCursor(object sender, QueryCursorEventArgs e)
+    {
+        if (sender is not ContextMenu menu) return;
+        var hit = VisualTreeHelper.HitTest(menu, e.GetPosition(menu))?.VisualHit;
+        if (hit == null || ItemsControl.ContainerFromElement(menu, hit) is not MenuItem { IsEnabled: false }) return;
+        e.Cursor = Cursors.No;
+        e.Handled = true;
+    }
+
+    private OrderManagementRow? TakeRowAction(object? sender)
+    {
+        if (sender is not MenuItem { Visibility: Visibility.Visible, IsEnabled: true, DataContext: OrderManagementRow row }
+            || !ViewModel.Rows.Contains(row)) return null;
+        CloseRowMenu();
+        return row;
+    }
+
+    private async void RowDetailsAction_Click(object sender, RoutedEventArgs e)
+    {
+        if (TakeRowAction(sender) is { } row) await OpenDetailsAsync(row);
+    }
+
+    private async void RowConfirmAction_Click(object sender, RoutedEventArgs e)
+    {
+        if (TakeRowAction(sender) is not { IsEligible: true } row || ViewModel.IsBusy) return;
+        var owner = Window.GetWindow(this);
+        if (!F_OrderNotice.Confirm(owner, "注文確定の確認",
+                $"注文 {row.OrderNumber} を確定しますか？\n確定後、在庫数が減少し、出庫情報が作成されます。", "注文を確定")) return;
+        var result = await ViewModel.ConfirmSingleAsync(row);
+        F_OrderNotice.Show(owner, "注文確定の結果", result.Result,
+            result.Failure == 0 ? OrderNoticeKind.Success : OrderNoticeKind.Error);
+    }
+
+    private async void RowHideAction_Click(object sender, RoutedEventArgs e)
+    {
+        if (TakeRowAction(sender) is not { CanHide: true } row || ViewModel.IsBusy) return;
+        var owner = Window.GetWindow(this);
+        var dialog = new OrderHideConfirmationDialog([row], owner);
+        if (dialog.ShowDialog() != true) return;
+        var result = await ViewModel.HideSingleAsync(row, dialog.Reason);
+        F_OrderNotice.Show(owner, result.Failure == 0 ? "注文を非表示にしました" : "注文非表示の結果", result.Result,
+            result.Failure == 0 ? OrderNoticeKind.Success : result.Success > 0 ? OrderNoticeKind.Warning : OrderNoticeKind.Error);
+    }
+
     private void SelectAll_Click(object sender, RoutedEventArgs e)
     {
         if (sender is CheckBox checkBox) ViewModel.ToggleSelectVisible(checkBox.IsChecked == true);
@@ -140,11 +234,6 @@ public partial class OrderManagementView : UserControl
     {
         if (e.OriginalSource is DependencyObject source && FindAncestor<DataGridRow>(source)?.Item is OrderManagementRow row)
             await OpenDetailsAsync(row);
-    }
-
-    private async void Details_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is Button { DataContext: OrderManagementRow row }) await OpenDetailsAsync(row);
     }
 
     private async Task OpenDetailsAsync(OrderManagementRow row)
@@ -199,7 +288,7 @@ internal sealed class OrderDetailDialog : Window
 
         var frame = new Border { Background = AppTheme.Surface, BorderBrush = AppTheme.Border, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(10), ClipToBounds = true };
         var root = new Grid();
-        root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(68) });
+        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         root.Children.Add(CreateHeader());
@@ -212,14 +301,41 @@ internal sealed class OrderDetailDialog : Window
             }
         };
 
-        var body = new StackPanel { Margin = new Thickness(22, 18, 22, 16) };
-        var infoGrid = new Grid { Margin = new Thickness(0, 0, 0, 18) };
-        var customerCard = CreateInfoCard("顧客情報", [
-            ("顧客名", detail.CustomerName), ("電話番号", Display(detail.CustomerPhone)), ("住所", Display(detail.CustomerAddress))]);
+        var body = new StackPanel { Margin = new Thickness(12, 8, 12, 8) };
+        var actionBar = new Grid { Margin = new Thickness(0, 0, 0, 8) };
+        actionBar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        actionBar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        var statusBadges = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        statusBadges.Children.Add(StatusBadge(detail.State,
+            detail.State == "確定済み" ? AppTheme.SuccessSurface : AppTheme.WarningSurface,
+            detail.State == "確定済み" ? AppTheme.SuccessText : AppTheme.WarningText));
+        if (detail.ManagementState == "非表示")
+            statusBadges.Children.Add(StatusBadge("非表示", AppTheme.Subtle, AppTheme.Secondary));
+        actionBar.Children.Add(statusBadges);
+        var detailActions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+        if (canOperate && detail.ManagementState == "通常表示" && detail.State == "未確定")
+        {
+            var confirm = CreateDetailAction("注文を確定", "IconCheck", AppTheme.Primary, System.Windows.Media.Brushes.White, AppTheme.Primary);
+            confirm.Click += Confirm;
+            detailActions.Children.Add(confirm);
+        }
+        if (canOperate && detail.ManagementState == "通常表示")
+        {
+            var hide = CreateDetailAction("非表示", "IconEyeOff", AppTheme.Surface, AppTheme.Danger, AppTheme.Danger);
+            hide.Click += Hide;
+            detailActions.Children.Add(hide);
+        }
+        Grid.SetColumn(detailActions, 1);
+        actionBar.Children.Add(detailActions);
+        body.Children.Add(actionBar);
+
+        var infoGrid = new Grid { Margin = new Thickness(0, 0, 0, 12) };
         var orderCard = CreateInfoCard("注文情報", [
-            ("注文番号", $"CH-{detail.OrderId:000000}"), ("関連受注番号", $"ORD-{detail.RelatedOrderId:000000}"),
-            ("注文日", FormatDate(detail.OrderDate)), ("納期", FormatDate(detail.DeliveryDate)),
-            ("受付営業所", detail.OfficeName), ("注文状態", detail.State), ("管理状態", detail.ManagementState)]);
+            ("関連受注番号", $"ORD-{detail.RelatedOrderId:000000}"), ("注文日", FormatDate(detail.OrderDate)),
+            ("納期", FormatDate(detail.DeliveryDate)), ("受付営業所", detail.OfficeName)]);
+        var customerCard = CreateInfoCard("顧客情報", [
+            ("顧客ID", $"C-{row.CustomerId:0000}"), ("顧客名", detail.CustomerName),
+            ("電話番号", Display(detail.CustomerPhone)), ("住所", Display(detail.CustomerAddress))]);
         bool? cardsStacked = null;
         void ArrangeInfoCards(double width)
         {
@@ -231,16 +347,16 @@ internal sealed class OrderDetailDialog : Window
             {
                 infoGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
                 infoGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-                Grid.SetRow(customerCard, 0); Grid.SetRow(orderCard, 1);
-                Grid.SetColumn(customerCard, 0); Grid.SetColumn(orderCard, 0);
-                customerCard.Margin = new Thickness(0, 0, 0, 10); orderCard.Margin = new Thickness(0);
+                Grid.SetRow(orderCard, 0); Grid.SetRow(customerCard, 1);
+                Grid.SetColumn(orderCard, 0); Grid.SetColumn(customerCard, 0);
+                orderCard.Margin = new Thickness(0, 0, 0, 10); customerCard.Margin = new Thickness(0);
             }
             else
             {
                 infoGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
                 infoGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-                Grid.SetRow(customerCard, 0); Grid.SetRow(orderCard, 0); Grid.SetColumn(customerCard, 0); Grid.SetColumn(orderCard, 1);
-                customerCard.Margin = new Thickness(0, 0, 8, 0); orderCard.Margin = new Thickness(8, 0, 0, 0);
+                Grid.SetRow(orderCard, 0); Grid.SetRow(customerCard, 0); Grid.SetColumn(orderCard, 0); Grid.SetColumn(customerCard, 1);
+                orderCard.Margin = new Thickness(0, 0, 6, 0); customerCard.Margin = new Thickness(6, 0, 0, 0);
             }
             infoGrid.Children.Add(customerCard); infoGrid.Children.Add(orderCard);
         }
@@ -251,39 +367,50 @@ internal sealed class OrderDetailDialog : Window
         var detailHeading = new Grid { Margin = new Thickness(0, 0, 0, 8) };
         detailHeading.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         detailHeading.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        detailHeading.Children.Add(new TextBlock { Text = "注文明細", FontSize = 16, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
-        var stockNote = new TextBlock { Text = "現在庫は参考値です。確定時に再確認します。", FontSize = 11, Foreground = AppTheme.Secondary, VerticalAlignment = VerticalAlignment.Center };
-        Grid.SetColumn(stockNote, 1); detailHeading.Children.Add(stockNote); body.Children.Add(detailHeading);
+        detailHeading.Children.Add(new TextBlock { Text = $"注文明細（{detail.Lines.Count:N0}品）", FontSize = 16, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
+        var quantitySummary = new TextBlock
+        {
+            Text = $"総数量 {detail.Lines.Sum(line => line.Quantity):N0} 個　・　在庫は確定時に再確認",
+            FontSize = 11, Foreground = AppTheme.Secondary, VerticalAlignment = VerticalAlignment.Center
+        };
+        Grid.SetColumn(quantitySummary, 1); detailHeading.Children.Add(quantitySummary); body.Children.Add(detailHeading);
 
         var lines = new DataGrid
         {
             ItemsSource = detail.Lines, AutoGenerateColumns = false, IsReadOnly = true, CanUserAddRows = false,
             CanUserDeleteRows = false, CanUserSortColumns = false, CanUserReorderColumns = false, CanUserResizeRows = false,
             EnableRowVirtualization = true, HeadersVisibility = DataGridHeadersVisibility.Column,
-            GridLinesVisibility = DataGridGridLinesVisibility.Horizontal, RowHeight = 38, ColumnHeaderHeight = 32, MinHeight = 100,
-            Height = Math.Clamp(detail.Lines.Count * 38 + 34, 104, 258),
-            Background = AppTheme.Surface, BorderBrush = AppTheme.Border, BorderThickness = new Thickness(1),
+            GridLinesVisibility = DataGridGridLinesVisibility.Horizontal, RowHeight = 40, ColumnHeaderHeight = 34, MinHeight = 100,
+            Height = Math.Clamp(detail.Lines.Count * 40 + 36, 108, 270),
+            Background = System.Windows.Media.Brushes.White, BorderBrush = AppTheme.Border, BorderThickness = new Thickness(1),
             HorizontalGridLinesBrush = AppTheme.Border
         };
+        lines.ColumnHeaderStyle = DetailTableHeaderStyle();
+        lines.CellStyle = DetailTableCellStyle();
+        lines.RowStyle = DetailTableRowStyle();
+        lines.AlternationCount = 2;
         lines.SetValue(ScrollViewer.CanContentScrollProperty, true);
         lines.SetValue(ScrollViewer.HorizontalScrollBarVisibilityProperty, ScrollBarVisibility.Disabled);
         lines.SetValue(ScrollViewer.VerticalScrollBarVisibilityProperty, ScrollBarVisibility.Auto);
         lines.Columns.Add(new DataGridTextColumn { Header = "No.", Binding = new System.Windows.Data.Binding(nameof(OrderLineView.Number)), Width = new DataGridLength(46), ElementStyle = NumericCellStyle() });
-        lines.Columns.Add(new DataGridTextColumn { Header = "商品コード / 商品名", Binding = new System.Windows.Data.Binding(nameof(OrderLineView.ProductLabel)), Width = new DataGridLength(1, DataGridLengthUnitType.Star), MinWidth = 170, ElementStyle = ProductCellStyle() });
-        lines.Columns.Add(new DataGridTextColumn { Header = "単価", Binding = new System.Windows.Data.Binding(nameof(OrderLineView.UnitPrice)) { StringFormat = "¥#,##0.##", TargetNullValue = "未記録" }, Width = new DataGridLength(104), ElementStyle = NumericCellStyle() });
-        lines.Columns.Add(new DataGridTextColumn { Header = "数量", Binding = new System.Windows.Data.Binding(nameof(OrderLineView.Quantity)) { StringFormat = "N0" }, Width = new DataGridLength(64), ElementStyle = NumericCellStyle() });
-        lines.Columns.Add(new DataGridTextColumn { Header = "行合計", Binding = new System.Windows.Data.Binding(nameof(OrderLineView.LineTotal)) { StringFormat = "¥#,##0", TargetNullValue = "未記録" }, Width = new DataGridLength(106), ElementStyle = NumericCellStyle() });
-        lines.Columns.Add(new DataGridTextColumn { Header = "現在庫", Binding = new System.Windows.Data.Binding(nameof(OrderLineView.CurrentStockText)), Width = new DataGridLength(86), ElementStyle = NumericCellStyle() });
-        lines.Columns.Add(new DataGridTextColumn { Header = "在庫確認", Binding = new System.Windows.Data.Binding(nameof(OrderLineView.Availability)), Width = new DataGridLength(94) });
+        lines.Columns.Add(new DataGridTextColumn { Header = "商品コード", Binding = new System.Windows.Data.Binding(nameof(OrderLineView.ProductCode)), Width = new DataGridLength(105), ElementStyle = ProductCellStyle() });
+        lines.Columns.Add(new DataGridTextColumn { Header = "商品名", Binding = new System.Windows.Data.Binding(nameof(OrderLineView.ProductName)), Width = new DataGridLength(1, DataGridLengthUnitType.Star), MinWidth = 120, ElementStyle = ProductCellStyle() });
+        lines.Columns.Add(new DataGridTextColumn { Header = "単価", Binding = new System.Windows.Data.Binding(nameof(OrderLineView.UnitPrice)) { StringFormat = "¥#,##0.##", TargetNullValue = "未記録" }, Width = new DataGridLength(98), ElementStyle = NumericCellStyle() });
+        lines.Columns.Add(new DataGridTextColumn { Header = "数量", Binding = new System.Windows.Data.Binding(nameof(OrderLineView.Quantity)) { StringFormat = "N0 個" }, Width = new DataGridLength(70), ElementStyle = NumericCellStyle() });
+        lines.Columns.Add(new DataGridTextColumn { Header = "行合計", Binding = new System.Windows.Data.Binding(nameof(OrderLineView.LineTotal)) { StringFormat = "¥#,##0", TargetNullValue = "未記録" }, Width = new DataGridLength(108), ElementStyle = NumericCellStyle() });
+        lines.Columns.Add(new DataGridTextColumn { Header = "現在庫", Binding = new System.Windows.Data.Binding(nameof(OrderLineView.CurrentStockText)), Width = new DataGridLength(82), ElementStyle = NumericCellStyle() });
+        lines.Columns.Add(new DataGridTextColumn { Header = "在庫確認", Binding = new System.Windows.Data.Binding(nameof(OrderLineView.Availability)), Width = new DataGridLength(92), ElementStyle = ProductCellStyle() });
         body.Children.Add(lines);
-        var total = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 12, 0, 0) };
-        total.Children.Add(new TextBlock { Text = "注文合計", Foreground = AppTheme.Secondary, FontSize = 13, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 14, 0) });
-        total.Children.Add(new TextBlock { Text = detail.Total?.ToString("¥#,##0") ?? "関連受注に金額記録なし", HorizontalAlignment = HorizontalAlignment.Right, FontSize = 17, FontWeight = FontWeights.Bold, Foreground = AppTheme.Primary });
-        body.Children.Add(total);
+        var total = new Grid { Margin = new Thickness(0, 8, 0, 0), Background = AppTheme.PaleBlue };
+        total.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        total.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        total.Children.Add(new TextBlock { Text = "注文合計", Foreground = AppTheme.Primary, FontSize = 15, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 6, 0, 6) });
+        var totalAmount = new TextBlock { Text = detail.Total?.ToString("¥#,##0") ?? "関連受注に金額記録なし", HorizontalAlignment = HorizontalAlignment.Right, FontSize = 18, FontWeight = FontWeights.Bold, Foreground = AppTheme.Primary, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 5, 10, 5) };
+        Grid.SetColumn(totalAmount, 1); total.Children.Add(totalAmount); body.Children.Add(total);
         var scroll = new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
         Grid.SetRow(scroll, 1); root.Children.Add(scroll);
 
-        var footer = new Grid { Margin = new Thickness(20, 10, 20, 12) };
+        var footer = new Grid { Margin = new Thickness(12, 0, 12, 0) };
         footer.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         footer.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         var footerMessage = detail.ManagementState == "非表示" ? "非表示の注文は参照のみです。"
@@ -291,55 +418,43 @@ internal sealed class OrderDetailDialog : Window
             : detail.State == "確定済み" ? "この注文は確定済みです。"
             : "確定時に在庫を再確認し、在庫を減算して出庫情報を作成します。";
         footer.Children.Add(new TextBlock { Text = footerMessage, Foreground = AppTheme.Secondary, FontSize = 11, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 14, 0) });
-        var actions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
-        if (canOperate && detail.ManagementState == "通常表示")
-        {
-            var hide = new Button { Content = "非表示にする", Padding = new Thickness(14, 8, 14, 8), Margin = new Thickness(0, 0, 8, 0), Background = AppTheme.Surface, Foreground = AppTheme.Danger, BorderBrush = AppTheme.Danger, BorderThickness = new Thickness(1) };
-            hide.Click += Hide; actions.Children.Add(hide);
-        }
-        if (canOperate && detail.ManagementState == "通常表示" && detail.State == "未確定")
-        {
-            var confirm = new Button { Content = "注文を確定", Padding = new Thickness(16, 8, 16, 8), Margin = new Thickness(0, 0, 8, 0), Background = AppTheme.Primary, Foreground = System.Windows.Media.Brushes.White, BorderBrush = AppTheme.Primary };
-            confirm.Click += Confirm; actions.Children.Add(confirm);
-        }
-        var close = new Button { Content = "閉じる", Padding = new Thickness(18, 8, 18, 8), IsCancel = true, Background = AppTheme.Surface, Foreground = AppTheme.Text, BorderBrush = AppTheme.Border };
-        actions.Children.Add(close); Grid.SetColumn(actions, 1); footer.Children.Add(actions);
-        var footerBorder = new Border { BorderBrush = AppTheme.Border, BorderThickness = new Thickness(0, 1, 0, 0), Child = footer };
+        var close = new Button { Content = "閉じる", Padding = new Thickness(18, 7, 18, 7), IsCancel = true, Background = AppTheme.Surface, Foreground = AppTheme.Text, BorderBrush = AppTheme.Border, BorderThickness = new Thickness(1), MinWidth = 80 };
+        Grid.SetColumn(close, 1); footer.Children.Add(close);
+        var footerBorder = new Border { BorderBrush = AppTheme.Border, BorderThickness = new Thickness(0, 1, 0, 0), Padding = new Thickness(0, 8, 0, 8), Child = footer };
         Grid.SetRow(footerBorder, 2); root.Children.Add(footerBorder);
         frame.Child = root; Content = frame;
     }
 
     private UIElement CreateHeader()
     {
-        var header = new Border { Background = AppTheme.Primary, Padding = new Thickness(20, 0, 12, 0) };
-        var grid = new Grid { VerticalAlignment = VerticalAlignment.Center };
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var stack = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-        stack.Children.Add(new LucideIcon
-        {
-            Data = Application.Current.TryFindResource("IconOrder") as Geometry,
-            Width = 20, Height = 20, Stroke = System.Windows.Media.Brushes.White,
-            Margin = new Thickness(0, 0, 11, 0), VerticalAlignment = VerticalAlignment.Center
-        });
-        var title = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 18, 0) };
-        title.Children.Add(new TextBlock { Text = "注文詳細", Foreground = System.Windows.Media.Brushes.White, FontSize = 18, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
-        title.Children.Add(new TextBlock { Text = $"CH-{detail.OrderId:000000}", Foreground = System.Windows.Media.Brushes.White, Opacity = .82, FontSize = 12, VerticalAlignment = VerticalAlignment.Center });
-        stack.Children.Add(title);
-        stack.Children.Add(StatusBadge(detail.State, detail.State == "確定済み" ? AppTheme.SuccessSurface : AppTheme.WarningSurface, detail.State == "確定済み" ? AppTheme.SuccessText : AppTheme.WarningText));
-        stack.Children.Add(StatusBadge(detail.ManagementState, detail.ManagementState == "非表示" ? AppTheme.Subtle : AppTheme.PaleBlue, detail.ManagementState == "非表示" ? AppTheme.Secondary : AppTheme.Primary));
-        grid.Children.Add(stack);
+        var header = new Border { Background = AppTheme.Primary, Padding = new Thickness(12, 8, 12, 8) };
+        var dock = new DockPanel { LastChildFill = true };
         var close = new Button
         {
             Content = new LucideIcon { Data = Application.Current.TryFindResource("IconX") as Geometry, Width = 18, Height = 18, Stroke = System.Windows.Media.Brushes.White, StrokeThickness = 2 },
-            Width = 36, Height = 36, MinWidth = 36, MinHeight = 36, Padding = new Thickness(0),
+            Width = 30, Height = 30, MinWidth = 30, MinHeight = 30, Padding = new Thickness(0),
             Background = System.Windows.Media.Brushes.Transparent, Foreground = System.Windows.Media.Brushes.White,
             BorderThickness = new Thickness(0), ToolTip = "閉じる", Cursor = Cursors.Hand,
             Template = CloseIconButtonTemplate()
         };
         System.Windows.Automation.AutomationProperties.SetName(close, "注文詳細を閉じる");
-        close.Click += (_, _) => Close(); Grid.SetColumn(close, 1); grid.Children.Add(close);
-        header.Child = grid; return header;
+        close.Click += (_, _) => Close();
+        DockPanel.SetDock(close, Dock.Right);
+        dock.Children.Add(close);
+
+        var titleBlock = new StackPanel();
+        var titleLine = new WrapPanel { VerticalAlignment = VerticalAlignment.Center };
+        titleLine.Children.Add(new TextBlock { Text = "注文詳細", Foreground = System.Windows.Media.Brushes.White, FontSize = 17, FontWeight = FontWeights.Bold });
+        titleLine.Children.Add(new TextBlock { Text = $"CH-{detail.OrderId:000000}", Foreground = System.Windows.Media.Brushes.White, Opacity = .86, FontSize = 16, FontWeight = FontWeights.SemiBold, Margin = new Thickness(12, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center });
+        titleBlock.Children.Add(titleLine);
+        titleBlock.Children.Add(new TextBlock
+        {
+            Text = $"注文日：{FormatDate(detail.OrderDate)}　受付営業所：{detail.OfficeName}",
+            Foreground = System.Windows.Media.Brushes.White, Opacity = .82, FontSize = 11, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 3, 0, 0)
+        });
+        dock.Children.Add(titleBlock);
+        header.Child = dock;
+        return header;
     }
 
     private static ControlTemplate CloseIconButtonTemplate()
@@ -372,22 +487,97 @@ internal sealed class OrderDetailDialog : Window
     private static Border CreateInfoCard(string title, IReadOnlyList<(string Label, string Value)> fields)
     {
         var panel = new StackPanel();
-        panel.Children.Add(new TextBlock { Text = title, FontSize = 15, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 8) });
-        var grid = new Grid(); grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(104) }); grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        panel.Children.Add(new Border
+        {
+            Background = AppTheme.Subtle, Padding = new Thickness(8, 5, 8, 5),
+            Child = new TextBlock { Text = title, FontSize = 13, FontWeight = FontWeights.SemiBold, Foreground = AppTheme.Text }
+        });
+        var fieldsGrid = new Grid { Margin = new Thickness(10, 6, 10, 10) };
+        fieldsGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(112) });
+        fieldsGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         for (var i = 0; i < fields.Count; i++)
         {
-            grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            var label = new Border
+            fieldsGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            var label = new TextBlock
             {
-                Background = AppTheme.PaleBlue, CornerRadius = new CornerRadius(4),
-                Padding = new Thickness(7, 5, 7, 5), Margin = new Thickness(0, 2, 8, 2),
-                Child = new TextBlock { Text = fields[i].Label, Foreground = AppTheme.Secondary, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Top }
+                Text = fields[i].Label, Foreground = AppTheme.Secondary, TextWrapping = TextWrapping.Wrap,
+                VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 5, 8, 5)
             };
-            var value = new TextBlock { Text = fields[i].Value, Foreground = AppTheme.Text, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 6), VerticalAlignment = VerticalAlignment.Top };
-            Grid.SetRow(label, i); Grid.SetRow(value, i); Grid.SetColumn(value, 1); grid.Children.Add(label); grid.Children.Add(value);
+            var value = new TextBlock
+            {
+                Text = fields[i].Value, Foreground = AppTheme.Text, TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(0, 5, 0, 5), VerticalAlignment = VerticalAlignment.Top,
+                FontWeight = fields[i].Label == "顧客名" ? FontWeights.SemiBold : FontWeights.Normal
+            };
+            Grid.SetRow(label, i); Grid.SetRow(value, i); Grid.SetColumn(value, 1);
+            fieldsGrid.Children.Add(label); fieldsGrid.Children.Add(value);
         }
-        panel.Children.Add(grid);
-        return new Border { Background = AppTheme.Surface, BorderBrush = AppTheme.Border, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(14), Child = panel };
+        panel.Children.Add(fieldsGrid);
+        return new Border { Background = AppTheme.Surface, BorderBrush = AppTheme.Border, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), ClipToBounds = true, Child = panel };
+    }
+
+    private static Button CreateDetailAction(string label, string iconKey, System.Windows.Media.Brush background,
+        System.Windows.Media.Brush foreground, System.Windows.Media.Brush border)
+    {
+        var icon = new LucideIcon
+        {
+            Data = Application.Current.TryFindResource(iconKey) as Geometry,
+            Width = 14, Height = 14, Stroke = foreground, Margin = new Thickness(0, 0, 5, 0)
+        };
+        return new Button
+        {
+            Content = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                Children = { icon, new TextBlock { Text = label, VerticalAlignment = VerticalAlignment.Center } }
+            },
+            Height = 34, Padding = new Thickness(11, 4, 11, 4), Margin = new Thickness(6, 0, 0, 0),
+            Background = background, Foreground = foreground, BorderBrush = border, BorderThickness = new Thickness(1),
+            FontSize = 13, FontWeight = FontWeights.SemiBold, Cursor = Cursors.Hand
+        };
+    }
+
+    private static Style DetailTableHeaderStyle()
+    {
+        var style = new Style(typeof(DataGridColumnHeader));
+        style.Setters.Add(new Setter(Control.BackgroundProperty, AppTheme.Subtle));
+        style.Setters.Add(new Setter(Control.ForegroundProperty, AppTheme.Text));
+        style.Setters.Add(new Setter(Control.BorderBrushProperty, AppTheme.Border));
+        style.Setters.Add(new Setter(Control.BorderThicknessProperty, new Thickness(0, 0, 0, 1)));
+        style.Setters.Add(new Setter(Control.PaddingProperty, new Thickness(7, 0, 7, 0)));
+        style.Setters.Add(new Setter(Control.FontSizeProperty, 12d));
+        style.Setters.Add(new Setter(Control.FontWeightProperty, FontWeights.SemiBold));
+        return style;
+    }
+
+    private static Style DetailTableCellStyle()
+    {
+        var style = new Style(typeof(DataGridCell));
+        style.Setters.Add(new Setter(Control.BorderThicknessProperty, new Thickness(0, 0, 0, 1)));
+        style.Setters.Add(new Setter(Control.BorderBrushProperty, AppTheme.Border));
+        style.Setters.Add(new Setter(Control.PaddingProperty, new Thickness(5, 0, 5, 0)));
+        style.Setters.Add(new Setter(Control.BackgroundProperty, System.Windows.Media.Brushes.Transparent));
+        style.Setters.Add(new Setter(Control.ForegroundProperty, AppTheme.Text));
+        return style;
+    }
+
+    private static Style DetailTableRowStyle()
+    {
+        var style = new Style(typeof(DataGridRow));
+        style.Setters.Add(new Setter(Control.BackgroundProperty, System.Windows.Media.Brushes.White));
+        style.Setters.Add(new Setter(Control.ForegroundProperty, AppTheme.Text));
+        style.Setters.Add(new Setter(Control.BorderThicknessProperty, new Thickness(0)));
+        style.Triggers.Add(new Trigger
+        {
+            Property = ItemsControl.AlternationIndexProperty, Value = 1,
+            Setters = { new Setter(Control.BackgroundProperty, AppTheme.Canvas) }
+        });
+        style.Triggers.Add(new Trigger
+        {
+            Property = UIElement.IsMouseOverProperty, Value = true,
+            Setters = { new Setter(Control.BackgroundProperty, AppTheme.PaleBlue) }
+        });
+        return style;
     }
 
     private static Style ProductCellStyle() => new(typeof(TextBlock))
