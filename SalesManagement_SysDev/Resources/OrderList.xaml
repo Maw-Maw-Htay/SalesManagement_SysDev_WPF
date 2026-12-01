@@ -9,9 +9,9 @@
     <SolidColorBrush x:Key="OrderTableDivider" Color="#E2E8F0" />
     <SolidColorBrush x:Key="OrderTableText" Color="#0F172A" />
     <SolidColorBrush x:Key="OrderTableMuted" Color="#64748B" />
-    <SolidColorBrush x:Key="OrderListTabActive" Color="#0B4DBB" />
-    <SolidColorBrush x:Key="OrderListTabText" Color="#334155" />
-    <SolidColorBrush x:Key="OrderListControlBorder" Color="#CBD5E1" />
+    <SolidColorBrush x:Key="OrderListTabActive" Color="#0B315B" />
+    <SolidColorBrush x:Key="OrderListTabText" Color="#17324F" />
+    <SolidColorBrush x:Key="OrderListControlBorder" Color="#8FA4BC" />
     <SolidColorBrush x:Key="OrderSortActive" Color="#1D4ED8" />
     <SolidColorBrush x:Key="OrderPendingIconBrush" Color="#D97706" />
     <SolidColorBrush x:Key="OrderConfirmedIconBrush" Color="#15803D" />
@@ -27,15 +27,15 @@
 
     <Style x:Key="OrderListTab" TargetType="MenuItem">
         <Setter Property="IsCheckable" Value="True" />
-        <Setter Property="Height" Value="32" />
+        <Setter Property="Height" Value="30" />
         <Setter Property="Margin" Value="0,0,5,4" />
         <Setter Property="Padding" Value="8,0" />
         <Setter Property="FontSize" Value="13" />
         <Setter Property="FontWeight" Value="{StaticResource TypographySemiBold}" />
         <Setter Property="Foreground" Value="{StaticResource OrderListTabText}" />
-        <Setter Property="Background" Value="{StaticResource OrderTableAlternate}" />
-        <Setter Property="BorderBrush" Value="{StaticResource OrderListControlBorder}" />
-        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="Background" Value="#E6F0FF" />
+        <Setter Property="BorderBrush" Value="#E6F0FF" />
+        <Setter Property="BorderThickness" Value="0" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="MenuItem">
@@ -47,47 +47,25 @@
             </Setter.Value>
         </Setter>
         <Style.Triggers>
-            <Trigger Property="Tag" Value="{x:Static local:OrderStatusTab.Pending}">
-                <Setter Property="Background" Value="#FEF3C7" /><Setter Property="Foreground" Value="#92400E" />
-            </Trigger>
-            <Trigger Property="Tag" Value="{x:Static local:OrderStatusTab.Confirmed}">
-                <Setter Property="Background" Value="#DCFCE7" /><Setter Property="Foreground" Value="#166534" />
-            </Trigger>
-            <Trigger Property="Tag" Value="{x:Static local:OrderStatusTab.Draft}">
-                <Setter Property="Background" Value="#DBEAFE" /><Setter Property="Foreground" Value="#1D4ED8" />
-            </Trigger>
-            <Trigger Property="Tag" Value="{x:Static local:OrderStatusTab.Hidden}">
-                <Setter Property="Background" Value="#FEE2E2" /><Setter Property="Foreground" Value="#991B1B" />
-            </Trigger>
-            <Trigger Property="Tag" Value="{x:Static local:OrderStatusTab.History}">
-                <Setter Property="Background" Value="#E2E8F0" /><Setter Property="Foreground" Value="#334155" />
-            </Trigger>
             <Trigger Property="IsHighlighted" Value="True">
                 <Setter Property="BorderBrush" Value="{Binding Foreground, RelativeSource={RelativeSource Self}}" />
             </Trigger>
             <Trigger Property="IsChecked" Value="True">
-                <Setter Property="BorderThickness" Value="2" /><Setter Property="Padding" Value="7,0" />
-                <Setter Property="BorderBrush" Value="{Binding Foreground, RelativeSource={RelativeSource Self}}" />
-            </Trigger>
-            <MultiTrigger>
-                <MultiTrigger.Conditions>
-                    <Condition Property="Tag" Value="{x:Static local:OrderStatusTab.All}" />
-                    <Condition Property="IsChecked" Value="True" />
-                </MultiTrigger.Conditions>
+                <Setter Property="BorderThickness" Value="0" />
                 <Setter Property="Background" Value="{StaticResource OrderListTabActive}" />
                 <Setter Property="BorderBrush" Value="{StaticResource OrderListTabActive}" />
                 <Setter Property="Foreground" Value="White" />
-            </MultiTrigger>
+            </Trigger>
             <Trigger Property="IsKeyboardFocused" Value="True"><Setter Property="BorderBrush" Value="{StaticResource ThemeAccent}" /></Trigger>
         </Style.Triggers>
     </Style>
     <Style x:Key="OrderListTabCount" TargetType="Border">
-        <Setter Property="Background" Value="#160F172A" />
+        <Setter Property="Background" Value="#D8E8FC" />
         <Setter Property="CornerRadius" Value="4" /><Setter Property="Padding" Value="5,1" />
         <Setter Property="Margin" Value="6,0,0,0" />
         <Style.Triggers>
             <DataTrigger Binding="{Binding IsChecked, RelativeSource={RelativeSource AncestorType=MenuItem}}" Value="True">
-                <Setter Property="Background" Value="#32FFFFFF" />
+                <Setter Property="Background" Value="#294B6D" />
             </DataTrigger>
         </Style.Triggers>
     </Style>

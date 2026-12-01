@@ -271,7 +271,7 @@
                 </ScrollViewer>
             </Border>
 
-            <Border Grid.Row="2" BorderBrush="{StaticResource OrderTableDivider}" BorderThickness="0,0,0,1" Margin="0,0,0,6">
+            <Border Grid.Row="2" BorderThickness="0" Margin="0,0,0,6">
                 <Grid>
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                     <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
@@ -295,7 +295,7 @@
                         <MenuItem.Header>
                             <StackPanel Orientation="Horizontal">
                                 <local:LucideIcon Data="{StaticResource IconOrderClock3}" Width="15" Height="15" Margin="0,0,6,0"
-                                                  Stroke="{StaticResource OrderPendingIconBrush}" />
+                                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=MenuItem}}" />
                                 <TextBlock Text="未確定" VerticalAlignment="Center" />
                                 <Border x:Name="pendingBadge" Style="{StaticResource OrderListTabCount}">
                                     <TextBlock x:Name="pendingCount" Text="—" FontSize="11" FontWeight="{StaticResource TypographyMedium}" />
@@ -308,7 +308,7 @@
                         <MenuItem.Header>
                             <StackPanel Orientation="Horizontal">
                                 <local:LucideIcon Data="{StaticResource IconCheckCircle}" Width="15" Height="15" Margin="0,0,6,0"
-                                                  Stroke="{StaticResource OrderConfirmedIconBrush}" />
+                                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=MenuItem}}" />
                                 <TextBlock Text="確定済み" VerticalAlignment="Center" />
                                 <Border x:Name="confirmedBadge" Style="{StaticResource OrderListTabCount}">
                                     <TextBlock x:Name="confirmedCount" Text="—" FontSize="11" FontWeight="{StaticResource TypographyMedium}" />
