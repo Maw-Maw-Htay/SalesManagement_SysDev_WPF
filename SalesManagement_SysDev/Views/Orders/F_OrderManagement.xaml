@@ -15,8 +15,8 @@
     <Window.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
-                <ResourceDictionary Source="Resources/OrderManagement.xaml" />
-                <ResourceDictionary Source="Resources/OrderList.xaml" />
+                <ResourceDictionary Source="/SalesManagement_SysDev;component/Resources/OrderManagement.xaml" />
+                <ResourceDictionary Source="/SalesManagement_SysDev;component/Resources/OrderList.xaml" />
             </ResourceDictionary.MergedDictionaries>
         </ResourceDictionary>
     </Window.Resources>
@@ -27,8 +27,6 @@
                 <ContextMenu x:Key="OrderRowActions" Style="{StaticResource OrderRowActionMenu}" Closed="RowMenuClosed" QueryCursor="RowMenuQueryCursor"
                              AutomationProperties.Name="受注の操作">
                     <MenuItem Header="詳細を見る" Icon="{StaticResource IconEye}" Style="{StaticResource OrderRowMenuItem}" Click="RowDetailsClick" />
-                    <MenuItem Header="編集する" Icon="{StaticResource IconEdit}" Style="{StaticResource OrderRegisteredMenuItem}"
-                              IsEnabled="{Binding CanEdit}" Click="RowUpdateClick" />
                     <MenuItem Header="受注を確定する" Icon="{StaticResource IconCheckCircle}" Style="{StaticResource OrderRegisteredMenuItem}"
                               IsEnabled="{Binding CanConfirm}" Click="RowConfirmClick" />
                     <MenuItem Header="編集を続ける" Icon="{StaticResource IconEdit}" Style="{StaticResource OrderDraftMenuItem}" Click="RowOpenDraftClick" />

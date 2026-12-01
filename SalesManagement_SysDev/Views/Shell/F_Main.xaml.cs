@@ -9,8 +9,6 @@ public partial class F_Main : Window
 {
     private F_OrderManagement? activeOrdersWindow;
     private F_OrderRegistration? activeOrderRegistration;
-    private F_OrderUpdate? activeOrderUpdate;
-    private UIElement? orderUpdateView;
     private UIElement? ordersView;
     private ManagementListPage? activeListPage;
     private UIElement homeView = null!;
@@ -44,7 +42,6 @@ public partial class F_Main : Window
             HistoryNotificationService.UnreadCountChanged -= OnHistoryUnreadCountChanged;
             activeListPage?.Dispose();
             activeOrderRegistration?.Dispose();
-            activeOrderUpdate?.Dispose();
             // This view is detached from the shell but remains a hidden Window.
             activeOrdersWindow?.Close();
         };
@@ -77,8 +74,8 @@ public partial class F_Main : Window
         Add("出荷管理", "Shipment", () => ShowListPage(() => new F_Shipment()), AppSession.IsAdmin || AppSession.IsSales);
 
         AddCategory("マスタ管理");
-        Add("顧客管理", "Customer", () => ShowListPage(() => new F_Client()), AppSession.IsAdmin || AppSession.IsSales || AppSession.IsLogistics);
-        Add("商品管理", "Product", () => ShowListPage(() => new F_Product()), AppSession.IsAdmin || AppSession.IsSales || AppSession.IsLogistics);
+        Add("顧客管理", "Customer", () => ShowListPage(() => new F_Client()), CustomerService.CanView);
+        Add("商品管理", "Product", () => ShowListPage(() => new F_Product()), ProductService.CanView);
         Add("社員管理", "Employee", () => ShowListPage(() => new F_Employee()), AppSession.IsAdmin);
         AddCategory("システム管理");
         Add("履歴管理", "History", ShowHistoryManagement, AppSession.IsAdmin || AppSession.IsSales, supportsUnreadBadge: true);
@@ -253,7 +250,7 @@ public partial class F_Main : Window
         DisposeOrderRegistrationIfLeaving(view);
         Title = title;
         var isOrderPage = title is "受注管理" or "受注履歴";
-        var isOrderEntryPage = title is "受注登録" or "受注更新";
+        var isOrderEntryPage = title == "受注登録";
         mainHeaderTitle.Text = isOrderPage ? "受注管理" : title;
         ApplyStandardHeaderStyle();
         if (view is F_Product { Content: ProductManagementView product } && ProductService.CanEdit)
@@ -292,8 +289,7 @@ public partial class F_Main : Window
             orderHeaderIcon.SetResourceReference(LucideIcon.StrokeProperty, "ThemeOrderEntryAccent");
             orderHeaderIcon.Visibility = Visibility.Visible;
             status.Visibility = Visibility.Collapsed;
-            orderEntrySession.Content = view is FrameworkElement { DataContext: OrderUpdateViewModel update }
-                ? update.HeaderSession : OrderEntrySession.Create();
+            orderEntrySession.Content = OrderEntrySession.Create();
             orderEntrySession.Visibility = Visibility.Visible;
         }
         HideLoginManagement();
@@ -387,38 +383,14 @@ public partial class F_Main : Window
         new F_OrderDetail(snapshot, this).ShowDialog();
     }
 
-    internal async Task<bool> ShowOrderUpdateAsync(OrderDetailSnapshot snapshot)
-    {
-        if (!AppSession.CanManageOrders || snapshot.StateFlag != 0 || snapshot.ManagementFlag != 0
-            || AppSession.Employee == null || !AppSession.IsAdmin && snapshot.OfficeId != AppSession.Employee.SoId)
-        {
-            F_OrderNotice.Show(this, "受注更新", "未確定・表示中で、更新権限のある受注だけを編集できます。", OrderNoticeKind.Warning);
-            return false;
-        }
-        if (!await TryApprovePageLeaveAsync()) return false;
-        var editor = new F_OrderUpdate(snapshot, () => ShowOrders(false), ShowRegisteredOrderDetails);
-        var view = editor.DetachView();
-        ShowBusinessView("受注更新", view);
-        activeOrderUpdate = editor;
-        orderUpdateView = view;
-        return true;
-    }
-
     private async Task<bool> TryApprovePageLeaveAsync()
     {
         if (pageHost.Content is F_OrderRegistration registration) return await registration.TryApproveNavigationAsync();
-        return activeOrderUpdate == null || !ReferenceEquals(pageHost.Content, orderUpdateView) || activeOrderUpdate.TryApproveNavigation();
+        return true;
     }
 
     private void DisposeOrderRegistrationIfLeaving(UIElement nextView)
     {
-        if (activeOrderUpdate != null && !ReferenceEquals(nextView, orderUpdateView)
-            && ReferenceEquals(pageHost.Content, orderUpdateView))
-        {
-            activeOrderUpdate.Dispose();
-            activeOrderUpdate = null;
-            orderUpdateView = null;
-        }
         if (activeOrderRegistration == null
             || ReferenceEquals(nextView, activeOrderRegistration)
             || !ReferenceEquals(pageHost.Content, activeOrderRegistration)) return;

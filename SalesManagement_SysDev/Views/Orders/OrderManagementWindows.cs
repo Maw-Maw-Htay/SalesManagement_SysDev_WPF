@@ -819,26 +819,6 @@ public sealed partial class F_OrderManagement : Window
         return true;
     }
 
-    private void RowUpdateClick(object? sender, RoutedEventArgs e)
-    {
-        if (TakeRowAction(sender) is not { } row) return;
-        if (!row.CanEdit)
-        {
-            F_OrderNotice.Show(NavigationOwner ?? this, "受注更新", "未確定かつ表示中の受注だけを更新できます。", OrderNoticeKind.Warning);
-            return;
-        }
-        var snapshot = LoadOrderDetailSnapshot(row.OrderId, editableOnly: true);
-        if (snapshot == null)
-        {
-            F_OrderNotice.Show(NavigationOwner ?? this, "受注更新", "この受注は現在更新できません。一覧を更新します。", OrderNoticeKind.Information);
-            _ = LoadRowsAsync(viewModel.PageNumber);
-            return;
-        }
-        var detail = new F_OrderDetail(snapshot, NavigationOwner ?? this);
-        detail.OpenUpdateEditor();
-        _ = LoadRowsAsync(viewModel.PageNumber);
-    }
-
     private async void OrderRowDoubleClick(object sender, System.Windows.Input.MouseButtonEventArgs e)
     {
         if (!viewModel.CanUseOrderList || e.ChangedButton != System.Windows.Input.MouseButton.Left
@@ -938,7 +918,7 @@ public sealed partial class F_OrderManagement : Window
         F_OrderNotice.Show(owner, title, message, OrderNoticeKind.Warning);
     }
 
-    private OrderDetailSnapshot? LoadOrderDetailSnapshot(int orderId, bool editableOnly = false)
+    private OrderDetailSnapshot? LoadOrderDetailSnapshot(int orderId)
     {
         using var db = new SalesManagementContext();
         var query = db.TOrders
@@ -951,7 +931,6 @@ public sealed partial class F_OrderManagement : Window
             .AsQueryable();
         if (!AppSession.CanManageOrders || AppSession.Employee == null) return null;
         if (!AppSession.IsAdmin) query = query.Where(x => x.SoId == AppSession.Employee.SoId);
-        if (editableOnly) query = query.Where(order => order.OrFlag == 0 && (order.OrStateFlag ?? 0) == 0 && !order.TChumons.Any());
         var order = query.SingleOrDefault(x => x.OrId == orderId);
         if (order == null) return null;
 

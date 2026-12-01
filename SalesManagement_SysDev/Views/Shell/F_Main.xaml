@@ -396,7 +396,7 @@
                         <ContentPresenter x:Name="orderEntrySession" DockPanel.Dock="Right" Visibility="Collapsed" VerticalAlignment="Center"
                                           ContentTemplate="{DynamicResource OrderEntrySessionHeader}">
                             <ContentPresenter.Resources>
-                                <ResourceDictionary Source="Resources/Registration.xaml" />
+                                <ResourceDictionary Source="/SalesManagement_SysDev;component/Resources/Registration.xaml" />
                             </ContentPresenter.Resources>
                         </ContentPresenter>
                         <TextBlock x:Name="status" Foreground="{StaticResource ThemeSecondaryText}" Margin="12,0,0,0"

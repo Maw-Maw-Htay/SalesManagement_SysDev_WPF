@@ -330,7 +330,7 @@ internal static partial class Program
             navigate();
             WaitUntil(() => !model.IsLoading);
             Search($"ORD-{linked.OrId:000000}");
-            Check(!model.Rows.Single().CanEdit && !model.Rows.Single().CanConfirm, "pending rows already linked to an order cannot be edited or confirmed");
+            Check(!model.Rows.Single().CanConfirm, "pending rows already linked to an order cannot be confirmed");
 
             Search($"ORD-{orders[6].OrId:000000}");
             CheckOrderMenuWrites(db, shell, grid, model, orders[6].OrId);

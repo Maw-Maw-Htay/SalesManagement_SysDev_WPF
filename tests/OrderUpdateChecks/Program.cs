@@ -15,11 +15,24 @@ using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using SalesManagement_SysDev;
 
-internal static class Program
+internal static partial class Program
 {
     private static int checks;
     private static readonly List<string> bindingErrors = [];
     private static string output = "";
+
+    private static bool interactiveOrderMenu;
+    private static readonly Assembly assembly = typeof(F_Main).Assembly;
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool IsWindowEnabled(IntPtr window);
+
+    private static T WaitFor<T>(Task<T> task)
+    {
+        Wait(task);
+        return task.GetAwaiter().GetResult();
+    }
 
     [STAThread]
     private static int Main(string[] args)
@@ -33,11 +46,22 @@ internal static class Program
             SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
             PresentationTraceSources.DataBindingSource.Switch.Level = SourceLevels.Error;
             PresentationTraceSources.DataBindingSource.Listeners.Add(new BindingListener());
+            interactiveOrderMenu = args.Contains("--interactive-order-menu");
+            if (args.Contains("--export-only"))
+            {
+                CheckOrderExportFiles(args.Contains("--benchmark"));
+                app.Shutdown();
+                return 0;
+            }
             SetRole("管理者");
             CheckSavedOrderPolicy();
             CheckChumonStockDisplay();
             if (!args.Contains("--database-only")) CheckRegistrationInputs();
-            if (!args.Contains("--skip-database")) CheckDatabase();
+            if (!args.Contains("--skip-database"))
+            {
+                if (!args.Contains("--draft-only")) CheckDatabase();
+                CheckDraftDatabase();
+            }
             else Console.WriteLine("SKIPPED: database integration tests (--skip-database).");
             Check(bindingErrors.Count == 0, "XAML binding errors: " + string.Join(" | ", bindingErrors));
             Console.WriteLine($"PASS: {checks} checks. Layout renders: {output}");
@@ -113,16 +137,16 @@ internal static class Program
     private static void CheckRegistrationInputs()
     {
         var source = new QuantityRegistrationSource();
-        using var vm = new OrderRegistrationViewModel(() => { }, () => false, source);
+        using var vm = new OrderRegistrationViewModel(() => { }, () => OrderDraftNavigationChoice.ContinueEditing, source);
         vm.Load(); vm.SelectedClient=source.LoadClients(1)[0]; vm.Remarks="入力内容を保持";
-        Check(vm.QuantityLabel=="数量 *", "unit is hidden until a product is selected");
+        Check(vm.QuantityLabel=="数量", "unit is hidden until a product is selected");
         Check(!vm.CanRegister && !vm.AddLineCommand.CanExecute(null) && !vm.ShowProductDetailsCommand.CanExecute(null), "empty registration commands disabled");
         var view = new F_OrderRegistration { DataContext=vm };
         var root = (FrameworkElement)view.Content; view.Content=null;
         var host = new Window { Content=root, DataContext=vm, Width=1224, Height=626, Left=-30000, Top=-30000,
             WindowStyle=WindowStyle.None, ShowInTaskbar=false, ShowActivated=false };
         host.Show(); host.UpdateLayout(); FlushBindings();
-        var editor=(QuantityUpDown)view.FindName("QuantityInput"); editor.ApplyTemplate();
+        var editor=(QuantityUpDown)((OrderProductInput)view.FindName("ProductInput")).FindName("QuantityInput"); editor.ApplyTemplate();
         var inputScroller=(ScrollViewer)view.FindName("InputScroll");
         var addButton=Descendants<Button>(root).Single(button=>System.Windows.Automation.AutomationProperties.GetName(button)=="商品を追加");
         var addBounds=addButton.TransformToAncestor(inputScroller).TransformBounds(new Rect(new Point(),addButton.RenderSize));
@@ -131,13 +155,13 @@ internal static class Program
         var plus=(Button)editor.Template.FindName("PART_Increase",editor);
         var minus=(Button)editor.Template.FindName("PART_Decrease",editor);
         Check(editor.Text=="1" && !minus.IsEnabled && plus.IsEnabled, "quantity default/minimum state");
-        Check(plus.TransformToAncestor(editor).Transform(new Point()).Y < minus.TransformToAncestor(editor).Transform(new Point()).Y, "plus is above minus");
+        CheckHorizontalStepper(editor);
         plus.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); FlushBindings();
         Check(vm.Quantity=="2" && minus.IsEnabled, "plus updates quantity without Enter");
         minus.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); FlushBindings();
         Check(vm.Quantity=="1" && !minus.IsEnabled, "minus returns to minimum");
         vm.SelectedProduct=source.LoadProducts()[0]; input.Text="37"; FlushBindings();
-        Check(vm.QuantityLabel=="数量 *（個）", "selected product displays the existing item-count unit");
+        Check(vm.QuantityLabel=="数量（個）", "selected product displays the existing item-count unit");
         Check(vm.CanAddProduct && vm.StockStatus.Text == "在庫不足：32点" && vm.StockStatus.Tooltip.Contains("受注数量：37点"), "direct input updates warning without stock blocking");
         var enter=new KeyEventArgs(Keyboard.PrimaryDevice,PresentationSource.FromVisual(input),Environment.TickCount,Key.Enter) { RoutedEvent=Keyboard.PreviewKeyDownEvent };
         input.RaiseEvent(enter); FlushBindings();
@@ -164,10 +188,9 @@ internal static class Program
         Check(!vm.CanRegister && vm.Subtotal==6170, "invalid detail retains last valid preview and blocks saving");
         vm.Lines[0].QuantityText="5";
         var grid=(DataGrid)view.FindName("OrderItemsGrid"); host.UpdateLayout();
-        var unitColumn=grid.Columns.SingleOrDefault(column=>Equals(column.Header,"単位")) as DataGridTextColumn;
-        Check(unitColumn?.Binding is Binding unitBinding && unitBinding.Path.Path=="UnitName", "order list includes the product unit column");
         var row=(DataGridRow)grid.ItemContainerGenerator.ContainerFromItem(vm.Lines[0]);
         var rowEditor=Descendants<QuantityUpDown>(row).Single(); rowEditor.ApplyTemplate();
+        Check(Equals(rowEditor.ToolTip, "個"), "quantity editor displays the product unit in its tooltip");
         ((TextBox)rowEditor.Template.FindName("PART_Input",rowEditor)).Text="7"; FlushBindings();
         Check(vm.Lines[0].Quantity==7 && vm.Subtotal==8638 && vm.Lines[0].StockStatus.Text=="在庫不足：2点", "DataGrid TwoWay binding updates calculations and stock warning");
         vm.SelectedProduct=source.LoadProducts()[0]; vm.Quantity="3"; vm.AddLineCommand.Execute(null);
@@ -194,7 +217,7 @@ internal static class Program
         vm.SelectedProduct=source.LoadProducts()[0]; vm.Quantity=vm.MaximumQuantity.ToString(CultureInfo.InvariantCulture); FlushBindings();
         Check(!plus.IsEnabled && minus.IsEnabled, "plus disables at existing amount-derived maximum");
         vm.Quantity="1"; vm.SelectedProduct=null;
-        Check(!vm.TryApproveClose(), "unsaved changes confirmation preserves input when cancelled");
+        Check(!WaitFor(vm.TryApproveCloseAsync()), "unsaved changes confirmation preserves input when cancelled");
         Check(!Descendants<TextBox>(root).Any(box => System.Windows.Automation.AutomationProperties.GetName(box) is "受注受付担当者" or "単価（参照専用）"), "employee and unit price are borderless text displays");
         foreach(var product in source.LoadProducts().Skip(1)) { vm.SelectedProduct=product; vm.AddLineCommand.Execute(null); }
         foreach(var (width,height) in new[] { (1280,720),(1366,768),(1600,900),(1920,1080) })
@@ -224,7 +247,7 @@ internal static class Program
     {
         var source=new RegistrationSubmissionSource();
         var listReturns=0; var nextOrderStarts=0;
-        using var vm=new OrderRegistrationViewModel(()=>listReturns++,()=>false,source,startNextOrder:()=>nextOrderStarts++);
+        using var vm=new OrderRegistrationViewModel(()=>listReturns++,()=>OrderDraftNavigationChoice.ContinueEditing,source,startNextOrder:()=>nextOrderStarts++);
         vm.Load(); vm.SelectedClient=source.LoadClients(1)[0]; vm.SelectedProduct=source.LoadProducts()[0]; vm.AddLineCommand.Execute(null);
         vm.Remarks="最初の受注";
         var view=new F_OrderRegistration { DataContext=vm };
@@ -236,7 +259,7 @@ internal static class Program
         vm.RegisterCommand.Execute(null);
         for(var i=0;i<100 && source.Calls==0;i++) Wait(Task.Delay(10));
         FlushBindings();
-        Check(vm.IsBusy && !vm.RegisterCommand.CanExecute(null) && !vm.TryApproveClose()
+        Check(vm.IsBusy && !vm.RegisterCommand.CanExecute(null) && !WaitFor(vm.TryApproveCloseAsync())
             && registerButton.Visibility==Visibility.Visible && registerButton.Content?.ToString()=="受注を登録" && !registerButton.IsEnabled,
             "registration request keeps the register label while disabling duplicate submit and navigation");
         vm.RegisterCommand.Execute(null); source.AllowCompletion.Set();
@@ -276,7 +299,7 @@ internal static class Program
             "detail lookup failure retains the completed order and a usable completion dialog");
         dismissButton.Command.Execute(null);
         host.UpdateLayout(); FlushBindings();
-        var quantityInput=(QuantityUpDown)view.FindName("QuantityInput");
+        var quantityInput=(QuantityUpDown)((OrderProductInput)view.FindName("ProductInput")).FindName("QuantityInput");
         var customerLookup=(RegistrationLookup)view.FindName("CustomerLookup");
         Check(ReferenceEquals(host.DataContext,vm) && ReferenceEquals(host.Content,root) && !vm.IsSuccess && vm.IsEditing
             && !vm.IsCompletionDialogVisible && overlay.Visibility==Visibility.Collapsed && !overlay.IsHitTestVisible
@@ -316,7 +339,7 @@ internal static class Program
             "returning to the list hides completion without resetting or recursively navigating");
         host.Close(); view.Dispose();
         var failedSource=new RegistrationSubmissionSource { Fail=true }; failedSource.AllowCompletion.Set();
-        using var failed=new OrderRegistrationViewModel(()=>{},()=>false,failedSource);
+        using var failed=new OrderRegistrationViewModel(()=>{},()=>OrderDraftNavigationChoice.ContinueEditing,failedSource);
         failed.Load(); failed.SelectedClient=failedSource.LoadClients(1)[0]; failed.SelectedProduct=failedSource.LoadProducts()[0]; failed.AddLineCommand.Execute(null);
         failed.RegisterCommand.Execute(null);
         for(var i=0;i<200 && failed.IsBusy;i++) Wait(Task.Delay(10));
@@ -522,9 +545,33 @@ internal static class Program
     {
         public IReadOnlyList<MSalesOffice> LoadOffices() => [new MSalesOffice { SoId=1, SoName="北大阪営業所" }];
         public IReadOnlyList<MClient> LoadClients(int officeId) => [new MClient { ClId=1, ClName="INATUGI", SoId=officeId }];
-        public IReadOnlyList<RegistrationProduct> LoadProducts() => Enumerable.Range(1,35).Select(id=>new RegistrationProduct
+        public int ProductLoads { get; private set; }
+        public int StockBatches { get; private set; }
+        public int StockSelections { get; private set; }
+
+        public IReadOnlyList<RegistrationProduct> LoadProducts()
+        {
+            ProductLoads++;
+            return Enumerable.Range(1,35).Select(id=>new RegistrationProduct
         { PrId=id, ProductCode=$"PR-{id:0000}", ProductName=id==1 ? "キーボード" : $"検証用商品 {id:00}", UnitPrice=id==1 ? 1234 : 2000,
           CategoryName="入力機器", Stock=id==3 ? null : id==2 ? 0 : 5 }).ToArray();
+        }
+
+        public IReadOnlyDictionary<int, InventoryStockLookup> LoadStocks(IReadOnlyCollection<int> ids)
+        {
+            StockBatches++;
+            return ids.ToDictionary(id => id, StockFor);
+        }
+
+        public InventoryStockLookup LoadStock(int id)
+        {
+            StockSelections++;
+            return StockFor(id);
+        }
+
+        private static InventoryStockLookup StockFor(int id) => id == 3
+            ? new(InventoryStockState.MissingRecord)
+            : new(InventoryStockState.Available, id == 2 ? 0 : 5);
         public bool Register(int employeeId, int customerId, int officeId, DateTime orderDate, DateTime deliveryDate,
             string remarks, IReadOnlyCollection<OrderDetailUpdate> details, out int orderId, out string message) => throw new InvalidOperationException("UI checks must not write to a database.");
         public OrderDetailSnapshot? LoadRegisteredOrder(int orderId) => null;

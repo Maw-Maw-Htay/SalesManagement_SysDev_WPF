@@ -55,8 +55,8 @@ public sealed class OrderListRow : ViewModelBase
     public bool IsHidden => ManagementFlag == 2;
     public bool IsConfirmed => StateFlag == 1;
     public string StatusText => IsDraft ? "下書き" : IsHidden ? "非表示" : IsConfirmed ? "確定" : "未確定";
-    public bool CanEdit => CanManage && StateFlag == 0 && ManagementFlag == 0 && !HasLinkedOrder;
-    public bool CanConfirm => CanEdit && EmployeeInOffice && LineCount > 0;
+    private bool IsPendingUnlinked => CanManage && StateFlag == 0 && ManagementFlag == 0 && !HasLinkedOrder;
+    public bool CanConfirm => IsPendingUnlinked && EmployeeInOffice && LineCount > 0;
     public bool CanHide => CanManage && !IsHidden;
     public bool CanRestore => CanManage && AppSession.IsAdmin && IsHidden;
     private bool CanManage => IsRegisteredOrder && AppSession.CanManageOrders && AppSession.Employee is { } employee

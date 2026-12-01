@@ -17,6 +17,20 @@ public sealed partial class BusinessService
         return employee;
     }
 
+    public static async Task<MEmployee?> LoginAsync(int id, string password, CancellationToken cancellationToken = default)
+    {
+        using var db = new SalesManagementContext();
+        var employee = await db.MEmployees.Include(x => x.Po).Include(x => x.So)
+            .FirstOrDefaultAsync(x => x.EmId == id && x.EmFlag == 0 && x.Po.PoFlag == 0, cancellationToken)
+            .ConfigureAwait(false);
+        if (employee == null) return null;
+        if (!await Task.Run(() => VerifyEmployeePassword(employee, password), cancellationToken).ConfigureAwait(false)) return null;
+        // The session never needs credential material.
+        employee.EmPassword = EmployeePasswordHasher.CreateLegacyPlaceholder();
+        employee.EmPasswordHash = null;
+        return employee;
+    }
+
     public static bool ChangePassword(int id, string oldPassword, string newPassword, out string message)
     {
         message = "";

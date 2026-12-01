@@ -29,10 +29,10 @@ internal static partial class Program
         var items = VisibleMenuItems(menu);
         Check(card.ActualWidth is >= 190 and <= 210 && card.CornerRadius.TopLeft == 8
             && HasColor(card.Background, Colors.White) && HasColor(card.BorderBrush, Color.FromRgb(0xCB, 0xD5, 0xE1))
-            && items.Select(item => item.Header).SequenceEqual(new[] { "詳細を見る", "編集する", "受注を確定する", "非表示にする" })
+            && items.Select(item => item.Header).SequenceEqual(new[] { "詳細を見る", "受注を確定する", "非表示にする" })
             && items.All(item => item.IsEnabled && item.ActualHeight == 38
                 && Descendants<LucideIcon>(item).Single() is { Width: 16, Height: 16, Data: not null }),
-            "pending menu uses the white rounded card and four consistently sized, enabled actions");
+            "pending menu uses the white rounded card and three consistently sized, enabled actions");
         Check(menu.Items.OfType<Separator>().Single().IsVisible, "a divider separates ordinary and visibility-changing actions");
         Render(menu, "order-row-menu-pending");
 

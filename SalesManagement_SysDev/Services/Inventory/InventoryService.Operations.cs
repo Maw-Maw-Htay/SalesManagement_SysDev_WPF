@@ -1,4 +1,5 @@
 using System.Data;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 
 namespace SalesManagement_SysDev;
@@ -71,10 +72,18 @@ public static partial class InventoryService
     public static (bool Succeeded, string Message) UpdateQuantity(InventoryRowData expected, int quantity) =>
         quantity < 0 ? (false, "在庫数は0以上の整数で入力してください。") : SaveStock(expected, quantity);
 
-    public static (bool Succeeded, string Message) Hide(InventoryRowData expected) =>
-        SaveStock(expected, null);
+    public const int MaximumHideReasonLength = 500;
 
-    private static (bool Succeeded, string Message) SaveStock(InventoryRowData expected, int? quantity)
+    public static (bool Succeeded, string Message) Hide(InventoryRowData expected, string? reason)
+    {
+        if (string.IsNullOrWhiteSpace(reason)) return (false, "在庫の非表示理由を入力してください。");
+        var trimmed = reason.Trim();
+        return trimmed.Length > MaximumHideReasonLength
+            ? (false, $"非表示理由は{MaximumHideReasonLength}文字以内で入力してください。")
+            : SaveStock(expected, null, trimmed);
+    }
+
+    private static (bool Succeeded, string Message) SaveStock(InventoryRowData expected, int? quantity, string? hideReason = null)
     {
         if (!CanMaintain(expected) || AppSession.Employee is not { } session)
             return (false, "変更できる在庫を選択してください。");
@@ -95,7 +104,22 @@ public static partial class InventoryService
 
             var stock = active[0];
             if (quantity.HasValue) stock.StQuantity = quantity.Value;
-            else stock.StFlag = HiddenStockFlag;
+            else
+            {
+                try
+                {
+                    db.Database.ExecuteSqlInterpolated($"""
+                        INSERT dbo.T_StockHideHistory (StID, PrID, EmID, Reason)
+                        VALUES ({stock.StId}, {stock.PrId}, {session.EmId}, {hideReason})
+                        """);
+                }
+                catch (SqlException error) when (error.Number is 208 or 229)
+                {
+                    System.Diagnostics.Trace.TraceError("在庫の非表示履歴を保存できませんでした: {0}", error);
+                    return (false, "在庫の非表示履歴を保存できません。DB管理者に履歴テーブルの準備と書き込み権限の確認を依頼してください。");
+                }
+                stock.StFlag = HiddenStockFlag;
+            }
 
             db.SaveChanges();
             transaction.Commit();
