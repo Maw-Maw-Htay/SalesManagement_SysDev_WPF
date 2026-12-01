@@ -209,7 +209,20 @@ internal sealed class EmployeeEditorDialog : Window
         stack.Children.Add(new TextBlock { Text = title, Foreground = Brushes.White, FontSize = 18, FontWeight = FontWeights.SemiBold });
         stack.Children.Add(new TextBlock { Text = subtitle, Foreground = Brushes.White, Opacity = .85, FontSize = 12, Margin = new Thickness(0, 3, 0, 0), TextWrapping = TextWrapping.Wrap });
         grid.Children.Add(stack);
-        var close = new Button { Content = "×", Width = 34, Height = 34, FontSize = 21, Background = Brushes.Transparent, Foreground = Brushes.White, BorderThickness = new Thickness(0) };
+        var closeIcon = new LucideIcon { Width = 24, Height = 24, Stroke = Brushes.White, StrokeThickness = 2.4 };
+        closeIcon.SetResourceReference(LucideIcon.DataProperty, "IconX");
+        var closeStyle = new Style(typeof(Button), (Style)Application.Current.FindResource("ThemeIconButton"));
+        closeStyle.Setters.Add(new Setter(Control.BackgroundProperty, new SolidColorBrush(Color.FromArgb(22, 255, 255, 255))));
+        var hover = new Trigger { Property = UIElement.IsMouseOverProperty, Value = true };
+        hover.Setters.Add(new Setter(Control.BackgroundProperty, new SolidColorBrush(Color.FromArgb(60, 255, 255, 255))));
+        closeStyle.Triggers.Add(hover);
+        var close = new Button
+        {
+            Content = closeIcon,
+            Style = closeStyle,
+            Margin = new Thickness(8, 0, 0, 0),
+            ToolTip = "閉じる"
+        };
         System.Windows.Automation.AutomationProperties.SetName(close, "閉じる");
         Grid.SetColumn(close, 1); grid.Children.Add(close);
         var border = new Border { Background = AppTheme.Primary, Padding = new Thickness(16, 9, 12, 9), Child = grid };
