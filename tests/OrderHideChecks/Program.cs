@@ -735,7 +735,8 @@ internal static class Program
             var login = new LoginViewModel(() => throw new InvalidOperationException("Schema checks must not authenticate."), () => { });
             var prepare = login.PrepareDatabaseAsync();
             Wait(prepare);
-            if (!new SqlConnectionStringBuilder(testConnection).DataSource.StartsWith("(localdb)\\", StringComparison.OrdinalIgnoreCase))
+            var isLocalDb = new SqlConnectionStringBuilder(testConnection).DataSource.StartsWith("(localdb)\\", StringComparison.OrdinalIgnoreCase);
+            if (!isLocalDb)
             {
                 Check(!prepare.Result && !login.DatabaseReady && login.Message.Contains("T_Hattyu.RegisteredOfficeId"),
                     "login names the missing purchase office column when automatic preparation is unavailable");
@@ -745,6 +746,8 @@ internal static class Program
             }
             Check(prepare.Result && login.DatabaseReady && login.LoginLabel == "ログイン",
                 $"login reaches Ready with the purchase office column prepared: {login.Message}");
+            if (isLocalDb) CheckLoginWithUnavailableReceiptPreparation(login);
+
             using (var db = Context())
             {
                 var purchase = db.THattyus.Single();
@@ -779,6 +782,39 @@ internal static class Program
                     "a successful login leaves the stored credentials unchanged");
         }
         finally { Environment.SetEnvironmentVariable(setting, original); }
+    }
+
+    private static void CheckLoginWithUnavailableReceiptPreparation(LoginViewModel login)
+    {
+        using (var db = Context())
+        {
+            db.Database.ExecuteSqlRaw("ALTER TABLE dbo.T_Warehousing ALTER COLUMN WaDate date NOT NULL;");
+            db.Database.ExecuteSqlRaw("""
+                CREATE TRIGGER OrderHideChecksRejectReceiptPreparation ON DATABASE FOR ALTER_TABLE AS
+                BEGIN
+                    THROW 51000, N'OrderHideChecks receipt preparation failure', 1;
+                END;
+                """);
+        }
+
+        try
+        {
+            var prepare = login.PrepareDatabaseAsync();
+            Wait(prepare);
+            Check(prepare.Result && login.DatabaseReady && login.LoginLabel == "ログイン",
+                $"login remains available when only receipt column preparation fails: {login.Message}");
+
+            using var db = Context();
+            Check(db.Database.SqlQueryRaw<int>("""
+                SELECT COLUMNPROPERTY(OBJECT_ID(N'dbo.T_Warehousing'), N'WaDate', 'AllowsNull') AS [Value]
+                """).Single() == 0, "the rejected receipt schema change did not modify the date column");
+        }
+        finally
+        {
+            using var db = Context();
+            db.Database.ExecuteSqlRaw("DROP TRIGGER OrderHideChecksRejectReceiptPreparation ON DATABASE;");
+            PurchaseSchemaInitializer.EnsureReady(db);
+        }
     }
 
     private static void Seed(SalesManagementContext db)

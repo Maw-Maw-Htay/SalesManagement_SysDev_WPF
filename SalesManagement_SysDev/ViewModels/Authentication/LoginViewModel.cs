@@ -156,8 +156,17 @@ public sealed class LoginViewModel : ViewModelBase
                 OrderSchemaInitializer.EnsureReady(db);
                 OrderHistoryService.EnsureReady(db);
             }
-            if ((flags & (missingPurchaseSchema | missingPendingReceiptSchema)) != 0)
+            if ((flags & (missingPurchaseSchema | missingPendingReceiptSchema)) == 0) return;
+            try
+            {
                 PurchaseSchemaInitializer.EnsureReady(db);
+            }
+            catch (SqlException exception) when ((flags & missingPurchaseSchema) == 0
+                && connection.State == System.Data.ConnectionState.Open && !cancellationToken.IsCancellationRequested)
+            {
+                // The existing purchase column is enough for login. Confirmation checks the receipt columns.
+                System.Diagnostics.Trace.TraceWarning("入庫日・担当社員IDの列を準備できませんでした: {0}", exception);
+            }
         }, cancellationToken);
     }
 
