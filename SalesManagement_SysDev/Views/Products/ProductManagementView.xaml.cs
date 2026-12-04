@@ -178,7 +178,7 @@ public partial class ProductManagementView : UserControl
 
     private async Task RestoreAsync(ProductRowData product)
     {
-        if (!ViewModel.CanEditProducts || !ProductService.IsRestorable(product.ManagementFlag, product.HiddenReason)) return;
+        if (!ViewModel.CanEditProducts || !ProductService.IsRestorable(product.ManagementFlag)) return;
         var owner = Window.GetWindow(this);
         if (!F_OrderNotice.Confirm(owner, "商品を表示に戻しますか？",
             $"商品コード：{product.Code}\n商品名：{product.Name}\n管理状態：非表示 → 表示中\n\n商品の表示状態だけを変更します。",
@@ -479,7 +479,7 @@ internal sealed class ProductDetailDialog : Window
             AddAction("編集", "edit", true);
             AddAction("非表示にする", "hide", false);
         }
-        else if (canEdit && ProductService.IsRestorable(product.ManagementFlag, product.HiddenReason))
+        else if (canEdit && ProductService.IsRestorable(product.ManagementFlag))
             AddAction("表示を復元", "restore", true);
         actions.Children.Add(new Button { Content = "閉じる", IsCancel = true });
         var footer = new Border { BorderBrush = AppTheme.Border, BorderThickness = new Thickness(0, 1, 0, 0), Child = actions };

@@ -25,11 +25,10 @@ public sealed record ProductCatalog(IReadOnlyList<ProductRowData> Products,
 public static class ProductService
 {
     public const int ActiveFlag = 0;
-    // M_Product uses 1 for hidden records; older WPF code provisionally wrote 2.
+    // Existing databases can still contain products hidden with flag 1.
     public const int HiddenFlag = 2;
-    private const int LegacyHiddenFlag = 1;
-    public static bool IsRestorable(int flag, string? reason) =>
-        flag == LegacyHiddenFlag || flag == HiddenFlag && !string.IsNullOrWhiteSpace(reason);
+    internal const int LegacyHiddenFlag = 1;
+    public static bool IsRestorable(int flag) => flag is HiddenFlag or LegacyHiddenFlag;
 
     public static bool CanView => AppSession.Employee is { EmFlag: 0, Po.PoFlag: 0 }
         && (AppSession.IsAdmin || AppSession.IsLogistics);
@@ -198,7 +197,7 @@ public static class ProductService
     internal static ProductOperationResult Restore(SalesManagementContext db, int employeeId, ProductRowData expected)
     {
         if (!CanMaintain(employeeId)) return Denied();
-        if (expected.Id <= 0 || !IsRestorable(expected.ManagementFlag, expected.HiddenReason))
+        if (expected.Id <= 0 || !IsRestorable(expected.ManagementFlag))
             return new(false, "この商品の管理状態は復元対象ではありません。");
         try
         {

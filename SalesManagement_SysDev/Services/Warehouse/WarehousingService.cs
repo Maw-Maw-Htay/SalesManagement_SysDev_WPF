@@ -164,7 +164,8 @@ public static class WarehousingService
 
             var productIds = incoming.Select(x => x.ProductId).Distinct().Order().ToArray();
             var products = db.MProducts.Where(x => productIds.Contains(x.PrId)
-                && (x.PrFlag == ActiveFlag || x.PrFlag == HiddenFlag)).ToDictionary(x => x.PrId);
+                && (x.PrFlag == ProductService.ActiveFlag || x.PrFlag == ProductService.HiddenFlag
+                    || x.PrFlag == ProductService.LegacyHiddenFlag)).ToDictionary(x => x.PrId);
             // The purchase header records the maker that supplied these lines.
             var purchaseMakerIsActive = db.MMakers.AsNoTracking()
                 .Any(x => x.MaId == purchase.MaId && x.MaFlag == ActiveFlag);

@@ -88,8 +88,8 @@ internal static partial class Program
         Check((row with { Quantity = 0 }).RecordedUnitPrice == null, "missing quantity never substitutes the master price");
         var unknown = new OrderDetailItemRow(new OrderDetailLine { Quantity = 0, Subtotal = 100, HasKnownUnitPrice = false }, 1);
         Check(unknown.DisplayUnitPrice == null && unknown.Subtotal == 100m, "shared detail preserves the amount and marks an unavailable unit price");
-        Check(ProductService.HiddenFlag == 2 && ProductService.IsRestorable(1, null)
-            && ProductService.IsRestorable(2, "旧WPFの記録") && !ProductService.IsRestorable(2, null) && !ProductService.IsRestorable(0, "理由"),
+        Check(ProductService.HiddenFlag == 2 && ProductService.IsRestorable(1)
+            && ProductService.IsRestorable(2) && !ProductService.IsRestorable(0) && !ProductService.IsRestorable(3),
             "only recognized product hide states can be restored");
     }
 
@@ -107,7 +107,7 @@ internal static partial class Program
             var rows = Enumerable.Range(1, 47).Select(id => new ProductRowData(id, $"{4900000000000L + id}", $"試験商品 {id}", 1, "試験メーカー",
                 id == 3 ? 2 : 1, id == 3 ? "パソコン / モバイル" : "周辺機器 / ケーブル", "MODEL", "黒", new DateTime(2025, 1, id % 10 + 1),
                 id * 1000, 10, id == 3 ? 2 : id == 4 ? null : 30, id >= 46 ? ProductService.HiddenFlag : ProductService.ActiveFlag,
-                id >= 46 ? "試験理由" : null)).ToArray();
+                id == 46 ? "試験理由" : null)).ToArray();
             var catalog = new ProductCatalog(rows, [new(1, "試験メーカー")], [new(1, "周辺機器 / ケーブル"), new(2, "パソコン / モバイル")]);
             var vm = (ProductManagementViewModel)Create(typeof(ProductManagementViewModel), (Func<ProductCatalog>)(() => catalog));
             var view = (ProductManagementView)Create(typeof(ProductManagementView), vm);
@@ -188,7 +188,7 @@ internal static partial class Program
             Check(relatedGrid.IsReadOnly && relatedGrid.Columns.Count == 8 && relatedGrid.Columns.Any(x => Equals(x.Header, "顧客名")),
                 "related orders reuse the read-only history grid with line-level columns");
             Check(Descendants(detail).OfType<Button>().Any(x => Equals(x.Content, "表示を復元"))
-                && !Descendants(detail).OfType<Button>().Any(x => Equals(x.Content, "非表示にする")), "hidden detail offers restore only");
+                && !Descendants(detail).OfType<Button>().Any(x => Equals(x.Content, "非表示にする")), "hidden detail without a reason offers restore");
             tabs.SelectedIndex = 1; detail.UpdateLayout();
             Check(Descendants(detail).OfType<TextBlock>().Any(x => x.Text == "安全在庫数"), "stock tab exposes the stored threshold");
             if (renderPreview) SavePreview(detail, "product-stock");
@@ -262,7 +262,7 @@ internal static partial class Program
             }
             ActAs("管理者");
             var catalog = ProductService.Load();
-            Check(catalog.Products.Count == db.MProducts.Count() && catalog.Products.Any(x => ProductService.IsRestorable(x.ManagementFlag, x.HiddenReason)),
+            Check(catalog.Products.Count == db.MProducts.Count() && catalog.Products.Any(x => ProductService.IsRestorable(x.ManagementFlag)),
                 "live catalog uses the verified product status flags and real records");
             CheckSharedStock(db);
             var line = db.TOrderDetails.AsNoTracking().Where(x => x.OrQuantity > 0)
