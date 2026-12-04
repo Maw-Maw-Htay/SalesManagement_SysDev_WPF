@@ -12,8 +12,6 @@ namespace SalesManagement_SysDev;
 
 public partial class SalesManagementView : UserControl
 {
-    private void BusinessHistory_Click(object sender, RoutedEventArgs e) => BusinessHistoryWindow.OpenFor(this, "売上管理");
-
     private SalesManagementViewModel ViewModel => (SalesManagementViewModel)DataContext;
 
     public SalesManagementView()
@@ -23,7 +21,7 @@ public partial class SalesManagementView : UserControl
         ViewModel.IsFiltersExpanded = false;
         SalesGrid.Columns[0].Visibility = ViewModel.CanHideSales ? Visibility.Visible : Visibility.Collapsed;
         UpdateTabs(SalesStatusTab.Visible);
-        AnalyticsScreen.BackRequested += (_, _) => AnalyticsScreen.Visibility = Visibility.Collapsed;
+        AnalyticsScreen.BackRequested += (_, _) => ShowSalesList();
         Unloaded += (_, _) => ViewModel.Dispose();
     }
 
@@ -49,7 +47,14 @@ public partial class SalesManagementView : UserControl
     {
         if (!ViewModel.CanOpenAnalytics) return;
         AnalyticsScreen.UpdateSalesSnapshot(ViewModel.GetAnalyticsSalesSnapshot());
+        SalesListScreen.Visibility = Visibility.Collapsed;
         AnalyticsScreen.Visibility = Visibility.Visible;
+    }
+
+    private void ShowSalesList()
+    {
+        AnalyticsScreen.Visibility = Visibility.Collapsed;
+        SalesListScreen.Visibility = Visibility.Visible;
     }
 
     private async void Export_Click(object sender, RoutedEventArgs e)
@@ -129,7 +134,9 @@ public partial class SalesManagementView : UserControl
 
     private void OpenDetail_Click(object sender, RoutedEventArgs e)
     {
-        if ((sender as FrameworkElement)?.DataContext is SalesRow row) OpenDetail(row);
+        if ((sender as FrameworkElement)?.DataContext is not SalesRow row) return;
+        SalesGrid.SelectedItem = row;
+        OpenDetail(row);
     }
 
     private void SalesGrid_DoubleClick(object sender, MouseButtonEventArgs e)
