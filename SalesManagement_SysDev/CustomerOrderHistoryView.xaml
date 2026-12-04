@@ -1,6 +1,7 @@
 <UserControl x:Class="SalesManagement_SysDev.CustomerOrderHistoryView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:SalesManagement_SysDev"
              Language="ja-JP" Loaded="View_Loaded">
     <UserControl.Resources>
         <ResourceDictionary Source="Resources/OrderManagement.xaml"/>
@@ -8,8 +9,13 @@
     <Grid Margin="2,10,2,0">
         <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
         <DockPanel Margin="0,0,0,6">
-            <Button x:Name="ReloadButton" DockPanel.Dock="Right" Content="再読込" Click="Reload_Click"
-                    Height="30" Padding="8,2" Margin="8,0,0,0"/>
+            <Button x:Name="ReloadButton" DockPanel.Dock="Right" Click="Reload_Click"
+                    Height="30" Padding="8,2" Margin="8,0,0,0" AutomationProperties.Name="再読込">
+                <StackPanel Orientation="Horizontal">
+                    <local:LucideIcon Data="{StaticResource IconRefresh}" Width="15" Height="15" Margin="0,0,6,0" />
+                    <TextBlock Text="再読込" VerticalAlignment="Center" />
+                </StackPanel>
+            </Button>
             <TextBlock x:Name="Feedback" Foreground="{StaticResource ThemeSecondaryText}" VerticalAlignment="Center" TextWrapping="Wrap"/>
         </DockPanel>
         <DataGrid x:Name="OrdersGrid" Grid.Row="1" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"

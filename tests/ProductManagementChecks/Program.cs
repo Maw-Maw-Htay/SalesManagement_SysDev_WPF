@@ -18,6 +18,12 @@ internal static partial class Program
     {
         try
         {
+            if (args.Contains("--inventory-ui"))
+            {
+                CheckInventoryWindows();
+                Console.WriteLine($"PASS: {checks} inventory UI checks.");
+                return 0;
+            }
             if (args.Contains("--verify-live-read"))
             {
                 CheckLiveData();
@@ -207,17 +213,58 @@ internal static partial class Program
         finally { AppSession.Employee = null; app.Shutdown(); }
     }
 
+    private static void CheckInventoryWindows()
+    {
+        var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+        SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
+        AppSession.Employee = Employee("管理者");
+        try
+        {
+            var assembly = typeof(F_Main).Assembly;
+            foreach (var dictionary in new[] { "Colors", "Typography", "Controls", "IconResources", "Layouts" })
+                app.Resources.MergedDictionaries.Add(new ResourceDictionary
+                    { Source = new Uri($"/{assembly.GetName().Name};component/Resources/{dictionary}.xaml", UriKind.Relative) });
+            var host = new Window { ShowInTaskbar = false, Width = 1040, Height = 560 };
+            host.Show();
+            try { CheckInventoryScreen(host); }
+            finally { host.Close(); }
+        }
+        finally { AppSession.Employee = null; app.Shutdown(); }
+    }
+
     private static void CheckInventoryScreen(Window host)
     {
+        using var bindingErrors = new System.IO.StringWriter();
+        using var bindingListener = new TextWriterTraceListener(bindingErrors);
+        var bindingSource = PresentationTraceSources.DataBindingSource;
+        var previousLevel = bindingSource.Switch.Level;
+        bindingSource.Switch.Level = SourceLevels.Error;
+        bindingSource.Listeners.Add(bindingListener);
+        try { CheckInventoryScreenCore(host); }
+        finally
+        {
+            bindingListener.Flush();
+            bindingSource.Listeners.Remove(bindingListener);
+            bindingSource.Switch.Level = previousLevel;
+        }
+        Check(bindingErrors.GetStringBuilder().Length == 0, "inventory list and dialogs have no WPF binding errors " + bindingErrors);
+    }
+
+    private static void CheckInventoryScreenCore(Window host)
+    {
         var date = new DateTime(2025, 1, 1);
-        var catalog = Enumerable.Range(1, 52).Select(id => new InventoryRowData(id, id, "",
+        var catalog = Enumerable.Range(1, 53).Select(id => new InventoryRowData(id, id, "",
             $"試験商品 {id}", "試験メーカー", "試験分類", "型番", "白", date,
-            id == 6 ? 32 : id == 10 ? 40 : 60, 50, 0)).ToArray();
+            id == 6 ? 0 : id == 10 ? 40 : 60, 50, id == 53 ? 2 : 0)).ToArray();
+        var swapFirstRows = false;
         Task<InventoryPage> LoadPage(InventoryFilters filters, int page, int pageSize, bool includeSummary, CancellationToken cancellation)
         {
-            var matches = catalog.Where(row => !filters.Condition.HasValue || row.Condition == filters.Condition).ToArray();
-            var counts = includeSummary ? new InventorySummary(52, 50, 2, 0, 3072) : null;
-            return Task.FromResult(new InventoryPage(matches.Skip((page - 1) * pageSize).Take(pageSize).ToArray(), matches.Length, page, counts));
+            var matches = catalog.Where(row => row.ManagementFlag == (filters.Hidden ? 2 : 0)
+                && (!filters.Condition.HasValue || row.ListCondition == filters.Condition)).ToArray();
+            if (swapFirstRows && matches.Length > 1) (matches[0], matches[1]) = (matches[1], matches[0]);
+            var counts = includeSummary ? new InventorySummary(52, 50, 2, 0, 3040) { Hidden = 1 } : null;
+            return Task.FromResult(new InventoryPage(matches.Skip((page - 1) * pageSize).Take(pageSize)
+                .Select(row => row with { IsMarked = false }).ToArray(), matches.Length, page, counts) { ManagementStorageReady = true });
         }
 
         var vm = (InventoryManagementViewModel)Create(typeof(InventoryManagementViewModel),
@@ -228,6 +275,40 @@ internal static partial class Program
         host.Content = view;
         var grid = (DataGrid)view.FindName("InventoryGrid");
         WaitFor(() => grid.Items.Count == 20, "inventory starts with one page of active products");
+        Check(vm.PageSizes.SequenceEqual([10, 20, 50, 100]) && grid.Columns.Count == 9 && grid.Columns[^1].Header.Equals("操作")
+            && view.FindName("EmptyTab") == null, "inventory uses the requested columns, pagination and filter tabs");
+        var adjust = (Button)view.FindName("AdjustAction");
+        var visibility = (Button)view.FindName("VisibilityAction");
+        Check(!adjust.IsEnabled && !visibility.IsEnabled, "inventory operations require a selection");
+        var selectedRow = vm.Rows[0];
+        grid.SelectedItem = selectedRow;
+        var selectionIndex = new HashSet<InventoryRowData> { selectedRow };
+        var selectPage = Descendants(grid).OfType<CheckBox>().Single(box =>
+            System.Windows.Automation.AutomationProperties.GetName(box) == "表示中のページを一括選択");
+        selectPage.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        Check(vm.Selection.Count == 20 && selectPage.IsChecked == true && adjust.IsEnabled && visibility.IsEnabled,
+            "visible-page selection includes virtualized rows and enables both bulk actions");
+        Check(selectionIndex.Contains(selectedRow) && ReferenceEquals(grid.SelectedItem, selectedRow),
+            "checking a selected row preserves its WPF item key");
+        vm.Rows[0].IsMarked = false;
+        vm.NotifySelection();
+        Check(selectPage.IsChecked == null && vm.Selection.Count == 19, "mixed selection is reflected in the header");
+        selectPage.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        selectPage.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        Check(vm.Selection.Count == 0 && !adjust.IsEnabled, "page selection clears all checked rows");
+        swapFirstRows = true;
+        vm.RefreshAfterMutationAsync().GetAwaiter().GetResult();
+        Check(ReferenceEquals(vm.Rows[1], selectedRow) && ReferenceEquals(grid.SelectedItem, selectedRow)
+            && vm.Rows.Select(row => row.ProductId).Distinct().Count() == vm.Rows.Count,
+            "refreshing reordered rows moves the selected item without adding duplicate products");
+        swapFirstRows = false;
+        var action = Descendants(grid).OfType<Button>().First(button => Equals(button.Content, "⋯"));
+        action.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        Check(action.ContextMenu.IsOpen && action.ContextMenu.Items.OfType<MenuItem>().Select(item => item.Header)
+            .SequenceEqual(new[] { "在庫更新", "発注方式設定", "非表示", "更新履歴" })
+            && action.ContextMenu.Items.OfType<MenuItem>().All(item => item.Icon != null),
+            "row operations open the four labeled menu items with icons");
+        action.ContextMenu.IsOpen = false;
         grid.ScrollIntoView(grid.Items[19]);
         host.UpdateLayout();
         var originalRows = vm.Rows;
@@ -250,6 +331,12 @@ internal static partial class Program
         save.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Check(((MenuItem)saveMenu.Items[1]).IsEnabled, "inventory enables saving checked rows on the current page");
         saveMenu.IsOpen = false;
+        ((MenuItem)view.FindName("HiddenTab")).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        WaitFor(() => grid.Items.Count == 1, "hidden tab loads only hidden inventory records");
+        vm.TogglePageSelection();
+        Check(vm.VisibilityActionText == "再表示" && visibility.IsEnabled && !adjust.IsEnabled,
+            "hidden selection offers restore and blocks stock adjustments");
+        CheckInventoryOperationDialogs(host, catalog[0], catalog[1]);
         vm.QuickSearch = "新しい条件";
         Check(!save.IsEnabled, "inventory cannot save a stale page while the updated search is pending");
     }

@@ -58,11 +58,15 @@
                 </Grid.RowDefinitions>
                 <Border x:Name="quickSearchField" Grid.Row="0" Grid.Column="0" Background="{StaticResource OrderInput}" BorderBrush="{StaticResource OrderInputBorder}" BorderThickness="1" CornerRadius="8" MinHeight="38">
                     <Grid>
-                        <TextBox x:Name="search" Style="{StaticResource FilterInput}" Height="36" Padding="38,4,42,4" BorderThickness="0" Background="Transparent"
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBox x:Name="search" Style="{StaticResource FilterInput}" Height="36" Padding="38,4,6,4" BorderThickness="0" Background="Transparent"
                                  Text="{Binding QuickSearchText, UpdateSourceTrigger=PropertyChanged}"
                                  AutomationProperties.Name="受注番号・顧客ID・顧客名で受注を検索" ToolTip="受注番号、顧客ID、顧客名などで検索。入力後に自動で更新します。" />
                         <local:LucideIcon Data="{StaticResource IconSearch}" Width="17" Height="17" HorizontalAlignment="Left" Margin="12,0,0,0" Stroke="{StaticResource OrderSecondaryText}" IsHitTestVisible="False" />
-                        <TextBlock Text="受注番号・顧客ID・顧客名で検索..." Foreground="{StaticResource OrderSecondaryText}" Margin="40,0,42,0" VerticalAlignment="Center" IsHitTestVisible="False" TextTrimming="CharacterEllipsis" FontSize="13">
+                        <TextBlock Text="受注番号・顧客ID・顧客名で検索..." Foreground="{StaticResource OrderSecondaryText}" Margin="40,0,6,0" VerticalAlignment="Center" IsHitTestVisible="False" TextTrimming="CharacterEllipsis" FontSize="13">
                             <TextBlock.Style>
                                 <Style TargetType="TextBlock">
                                     <Setter Property="Visibility" Value="Collapsed" />
@@ -72,30 +76,28 @@
                                 </Style>
                             </TextBlock.Style>
                         </TextBlock>
-                        <Button Click="ClearKeyword" HorizontalAlignment="Right" VerticalAlignment="Center" Width="36" Height="36" Margin="0,0,3,0" Padding="0" Background="Transparent" BorderBrush="Transparent" ToolTip="キーワードだけを消去" AutomationProperties.Name="キーワードを消去">
-                            <local:LucideIcon Data="{StaticResource IconX}" Width="16" Height="16" Stroke="{StaticResource OrderSecondaryText}" />
-                            <Button.Style>
-                                <Style TargetType="Button" BasedOn="{StaticResource ThemeIconButton}">
-                                    <Setter Property="Visibility" Value="Visible" />
-                                    <Style.Triggers><DataTrigger Binding="{Binding Text, ElementName=search}" Value=""><Setter Property="Visibility" Value="Collapsed" /></DataTrigger></Style.Triggers>
-                                </Style>
-                            </Button.Style>
-                        </Button>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,3,0">
+                            <Button Click="ClearKeyword" ToolTip="キーワードだけを消去" AutomationProperties.Name="キーワードを消去">
+                                <local:LucideIcon Data="{StaticResource IconX}" Width="16" Height="16" Stroke="{StaticResource OrderSecondaryText}" />
+                                <Button.Style>
+                                    <Style TargetType="Button" BasedOn="{StaticResource ThemeIconButton}">
+                                        <Style.Triggers><DataTrigger Binding="{Binding Text, ElementName=search}" Value=""><Setter Property="Visibility" Value="Collapsed" /></DataTrigger></Style.Triggers>
+                                    </Style>
+                                </Button.Style>
+                            </Button>
+                            <Button x:Name="clearFiltersButton" Command="{Binding ClearFiltersCommand}" Style="{StaticResource ThemeIconButton}" Visibility="Collapsed"
+                                    ToolTip="条件クリア（選択中のタブと詳細条件の開閉状態を保持）" AutomationProperties.Name="条件クリア">
+                                <local:LucideIcon Data="{StaticResource IconOrderReset}" Width="16" Height="16" Stroke="{StaticResource OrderText}" />
+                            </Button>
+                        </StackPanel>
                     </Grid>
                 </Border>
                 <StackPanel x:Name="searchActions" Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="8,0,0,0">
-                    <Button x:Name="clearFiltersButton" Command="{Binding ClearFiltersCommand}" Style="{StaticResource OrderToolbarButton}" Height="36" Visibility="Collapsed" Margin="0,0,8,0"
-                            ToolTip="選択中のタブと詳細条件の開閉状態を保って、検索条件をクリア" AutomationProperties.Name="条件クリア">
-                        <StackPanel Orientation="Horizontal">
-                            <local:LucideIcon Data="{StaticResource IconOrderReset}" Width="15" Height="15" Stroke="{StaticResource OrderText}" Margin="0,0,6,0" />
-                            <TextBlock Text="条件クリア" VerticalAlignment="Center" />
-                        </StackPanel>
-                    </Button>
                     <Button x:Name="collapseButton" Command="{Binding ToggleFiltersCommand}" Style="{StaticResource OrderToolbarButton}" Height="36"
                             ToolTip="{Binding FiltersToggleLabel}" AutomationProperties.Name="{Binding FiltersToggleLabel}">
                         <StackPanel Orientation="Horizontal">
                             <local:LucideIcon Data="{StaticResource IconOrderFilter}" Width="15" Height="15" Stroke="{StaticResource OrderText}" Margin="0,0,6,0" />
-                                                        <TextBlock Text="詳細条件" VerticalAlignment="Center" />
+                            <TextBlock Text="詳細条件" VerticalAlignment="Center" />
                             <Border Background="{StaticResource OrderHover}" CornerRadius="8" Padding="6,1" Margin="6,0,0,0"
                                     Visibility="{Binding HasActiveDetailedFilters, Converter={StaticResource OrderBooleanVisibility}}">
                                 <TextBlock Text="{Binding ActiveDetailedFilterCount, StringFormat='({0})'}" Foreground="{StaticResource OrderText}" FontSize="12" VerticalAlignment="Center" />
@@ -108,6 +110,13 @@
                                     </Style>
                                 </local:LucideIcon.Style>
                             </local:LucideIcon>
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="registerOrderButton" Click="OpenOrderRegistration_Click" Style="{StaticResource OrderRegisterButton}"
+                            Height="36" MinWidth="124" Margin="8,0,0,0" Visibility="Collapsed" AutomationProperties.Name="受注登録">
+                        <StackPanel Orientation="Horizontal">
+                            <local:LucideIcon Data="{StaticResource IconPlus}" Width="15" Height="15" Stroke="{StaticResource ThemeSurface}" Margin="0,0,7,0" />
+                            <TextBlock Text="受注登録" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
                 </StackPanel>

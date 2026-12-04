@@ -1,4 +1,5 @@
 using System.IO;
+using System.Collections.ObjectModel;
 using System.Windows.Threading;
 
 namespace SalesManagement_SysDev;
@@ -15,7 +16,7 @@ public sealed class InventoryManagementViewModel : ViewModelBase
     private string quickSearch = "", codeFilter = "", nameFilter = "", makerFilter = "", classificationFilter = "", minQuantity = "", maxQuantity = "", feedback = "";
     private InventoryCondition? selectedCondition;
     private InventorySort sort;
-    private bool descending, isFiltersExpanded, isLoading, isExporting, queryPending, summaryNeeded = true;
+    private bool descending, isFiltersExpanded, isLoading, isExporting, queryPending, summaryNeeded = true, hiddenTab;
     private int currentPage = 1, pageSize = 20, matchCount;
     private IReadOnlyList<InventoryRowData> rows = [];
 
@@ -33,7 +34,7 @@ public sealed class InventoryManagementViewModel : ViewModelBase
     public bool CanReload => !isExporting;
     private bool CanUseDisplayedFilters => !isLoading && !queryPending && !isExporting && displayedFilters != null;
     public bool CanExport => CanUseDisplayedFilters && matchCount > 0;
-    public bool CanSave => CanUseDisplayedFilters && TotalCount > 0;
+    public bool CanSave => CanUseDisplayedFilters && (TotalCount > 0 || HiddenCount > 0);
     public bool ShowEmpty => !isLoading && !queryPending && Rows.Count == 0 && Feedback.Length == 0;
     public bool HasConditions => !string.IsNullOrWhiteSpace(QuickSearch) || !string.IsNullOrWhiteSpace(CodeFilter) || !string.IsNullOrWhiteSpace(NameFilter)
         || !string.IsNullOrWhiteSpace(MakerFilter) || !string.IsNullOrWhiteSpace(ClassificationFilter)
@@ -42,11 +43,32 @@ public sealed class InventoryManagementViewModel : ViewModelBase
     public int? NormalCount => summary?.Normal;
     public int? LowCount => summary?.Low;
     public int? EmptyCount => summary?.Empty;
+    public int? HiddenCount => summary?.Hidden;
     public long? TotalQuantity => summary?.TotalQuantity;
-    public string CountText => TotalCount is int total ? $"{matchCount:N0} 件／全 {total:N0} 件" : "";
+    public string CountText => (IsHiddenTab ? HiddenCount : TotalCount) is int total ? $"{matchCount:N0} 件／全 {total:N0} 件" : "";
     public int CurrentPage => currentPage;
     public int PageCount => matchCount == 0 ? 1 : (matchCount - 1) / pageSize + 1;
-    public IReadOnlyList<int> PageSizes { get; } = [20, 50, 100];
+    public IReadOnlyList<int> PageSizes { get; } = [10, 20, 50, 100];
+    public bool StorageReady { get; private set; }
+    public bool IsHiddenTab => hiddenTab;
+    public string VisibilityActionText => hiddenTab ? "再表示" : "非表示";
+    public string StorageNotice => displayedFilters != null && !StorageReady
+        ? "在庫更新・非表示・発注方式・履歴を使うには、在庫管理用のデータベース更新が必要です。" : "";
+    public IReadOnlyList<InventoryRowData> Selection => Rows.Where(row => row.IsMarked).ToArray();
+    public string SelectionText => $"{Rows.Count(row => row.IsMarked):N0}件選択中";
+    public bool CanSelectPage => CanUseDisplayedFilters && Rows.Count > 0;
+    public bool? PageSelection => Rows.Count == 0 || Rows.All(row => !row.IsMarked) ? false
+        : Rows.All(row => row.IsMarked) ? true : null;
+    public bool CanAdjustSelected => Selection is { Count: > 0 } selected && selected.All(CanAdjust);
+    public bool CanChangeSelectedVisibility => StorageReady && CanUseDisplayedFilters && InventoryService.CanManage
+        && Rows.Any(row => row.IsMarked);
+    internal bool CanAdjust(InventoryRowData row) => StorageReady && CanUseDisplayedFilters && InventoryService.CanView
+        && row.ManagementFlag == 0 && row.StockState == InventoryStockState.Available && row.StockId.HasValue
+        && row.Quantity is >= 0 and <= int.MaxValue;
+    internal bool CanChangeVisibility(InventoryRowData row) => StorageReady && CanUseDisplayedFilters && InventoryService.CanManage
+        && row.ManagementFlag == (hiddenTab ? InventoryService.HiddenFlag : 0);
+    internal bool CanSetPolicy(InventoryRowData row) => CanChangeVisibility(row) && row.ManagementFlag == 0;
+    internal bool CanOpenHistory => StorageReady && CanUseDisplayedFilters && InventoryService.CanView;
     public int PageSize
     {
         get => pageSize;
@@ -71,13 +93,34 @@ public sealed class InventoryManagementViewModel : ViewModelBase
         return RefreshAsync(queryPending ? 1 : currentPage);
     }
 
+    internal Task RefreshAfterMutationAsync()
+    {
+        summaryNeeded = true;
+        foreach (var row in Rows) row.IsMarked = false;
+        return RefreshAsync(currentPage, preserveRows: true);
+    }
+
+    internal void TogglePageSelection()
+    {
+        if (!CanSelectPage) return;
+        var select = PageSelection != true;
+        foreach (var row in Rows) row.IsMarked = select;
+        NotifySelection();
+    }
+
+    internal void NotifySelection()
+    {
+        Notify(nameof(SelectionText)); Notify(nameof(PageSelection)); Notify(nameof(CanSelectPage));
+        Notify(nameof(CanAdjustSelected)); Notify(nameof(CanChangeSelectedVisibility));
+    }
+
     public async Task ExportAsync(TextWriter output) => await SaveAsync(InventorySaveScope.Filtered, output, default);
 
     internal bool CanSaveScope(InventorySaveScope scope) => scope switch
     {
         InventorySaveScope.Filtered => CanExport,
         InventorySaveScope.Marked => CanExport && Rows.Any(row => row.IsMarked),
-        InventorySaveScope.All => CanSave,
+        InventorySaveScope.All => CanSave && TotalCount > 0,
         _ => false
     };
 
@@ -97,9 +140,11 @@ public sealed class InventoryManagementViewModel : ViewModelBase
         finally { isExporting = false; NotifyPage(); }
     }
 
-    public Task SelectConditionAsync(InventoryCondition? condition)
+    public Task SelectConditionAsync(InventoryCondition? condition, bool hidden = false)
     {
         selectedCondition = condition;
+        hiddenTab = hidden;
+        Notify(nameof(IsHiddenTab)); Notify(nameof(VisibilityActionText));
         return RefreshAsync(1);
     }
 
@@ -126,6 +171,7 @@ public sealed class InventoryManagementViewModel : ViewModelBase
         Set(ref classificationFilter, "", nameof(ClassificationFilter));
         Set(ref minQuantity, "", nameof(MinQuantity));
         Set(ref maxQuantity, "", nameof(MaxQuantity));
+        summaryNeeded = true;
         return RefreshAsync(1);
     }
 
@@ -142,12 +188,13 @@ public sealed class InventoryManagementViewModel : ViewModelBase
     {
         request?.Cancel();
         queryPending = true;
+        summaryNeeded = true;
         debounce.Stop();
         debounce.Start();
         NotifyPage();
     }
 
-    private async Task RefreshAsync(int page)
+    private async Task RefreshAsync(int page, bool preserveRows = false)
     {
         debounce.Stop();
         request?.Cancel();
@@ -170,14 +217,19 @@ public sealed class InventoryManagementViewModel : ViewModelBase
                 return;
             }
             var filters = new InventoryFilters(QuickSearch.Trim(), CodeFilter.Trim(), NameFilter.Trim(),
-                MakerFilter.Trim(), ClassificationFilter.Trim(), min, max, selectedCondition, sort, descending);
+                MakerFilter.Trim(), ClassificationFilter.Trim(), min, max, selectedCondition, sort, descending)
+                { Hidden = hiddenTab };
             var result = await loadPage(filters, page, pageSize, summaryNeeded, next.Token);
             if (!ReferenceEquals(request, next) || next.IsCancellationRequested) return;
             if (result.Summary is { } totals) { summary = totals; summaryNeeded = false; }
+            StorageReady = result.ManagementStorageReady;
             displayedFilters = filters;
             matchCount = result.MatchCount;
             currentPage = result.Number;
-            Rows = result.Rows;
+            if (preserveRows && Rows is ObservableCollection<InventoryRowData> current)
+                ReplaceChangedRows(current, result.Rows);
+            else
+                Rows = new ObservableCollection<InventoryRowData>(result.Rows);
         }
         catch (OperationCanceledException) when (next.IsCancellationRequested) { }
         catch (UnauthorizedAccessException ex) when (ReferenceEquals(request, next) && !next.IsCancellationRequested)
@@ -197,6 +249,37 @@ public sealed class InventoryManagementViewModel : ViewModelBase
         finally
         {
             if (ReferenceEquals(request, next)) { request = null; isLoading = false; NotifyPage(); }
+        }
+    }
+
+    private static void ReplaceChangedRows(ObservableCollection<InventoryRowData> current, IReadOnlyList<InventoryRowData> next)
+    {
+        var nextIds = next.Select(row => row.ProductId).ToHashSet();
+        for (var index = current.Count - 1; index >= 0; index--)
+            if (!nextIds.Contains(current[index].ProductId)) current.RemoveAt(index);
+
+        for (var index = 0; index < next.Count; index++)
+        {
+            var incoming = next[index];
+            var existingIndex = index;
+            while (existingIndex < current.Count && current[existingIndex].ProductId != incoming.ProductId)
+                existingIndex++;
+            if (existingIndex == current.Count)
+            {
+                current.Insert(index, incoming);
+                continue;
+            }
+
+            // Move the existing row before replacing its data so the list never contains two rows for the same product.
+            if (existingIndex != index) current.Move(existingIndex, index);
+            var existing = current[index];
+            if (existing.Quantity != incoming.Quantity || existing.ManagementFlag != incoming.ManagementFlag
+                || existing.StockId != incoming.StockId || existing.StockState != incoming.StockState
+                || existing.SafetyStock != incoming.SafetyStock || existing.LastUpdatedAt != incoming.LastUpdatedAt
+                || existing.Classification != incoming.Classification || existing.ProductName != incoming.ProductName
+                || existing.ProductCode != incoming.ProductCode || existing.Maker != incoming.Maker
+                || existing.ModelNumber != incoming.ModelNumber || existing.Color != incoming.Color || existing.ReleaseDate != incoming.ReleaseDate)
+                current[index] = incoming;
         }
     }
 
@@ -220,9 +303,11 @@ public sealed class InventoryManagementViewModel : ViewModelBase
 
     private void NotifyPage()
     {
-        foreach (var name in new[] { nameof(TotalCount), nameof(NormalCount), nameof(LowCount), nameof(EmptyCount),
+        foreach (var name in new[] { nameof(TotalCount), nameof(NormalCount), nameof(LowCount), nameof(EmptyCount), nameof(HiddenCount),
                      nameof(TotalQuantity), nameof(CountText), nameof(CurrentPage), nameof(PageCount), nameof(PageRangeText),
-                     nameof(CanPrevious), nameof(CanNext), nameof(CanExport), nameof(CanSave), nameof(CanReload), nameof(ShowEmpty), nameof(HasConditions) })
+                     nameof(CanPrevious), nameof(CanNext), nameof(CanExport), nameof(CanSave), nameof(CanReload), nameof(ShowEmpty),
+                     nameof(HasConditions), nameof(StorageReady), nameof(StorageNotice) })
             Notify(name);
+        NotifySelection();
     }
 }

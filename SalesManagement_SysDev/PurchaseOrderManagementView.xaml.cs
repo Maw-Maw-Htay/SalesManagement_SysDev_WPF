@@ -24,16 +24,22 @@ public partial class PurchaseOrderManagementView : UserControl
         viewModel.IsFiltersExpanded = false;
         DataContext = viewModel;
         UpdateTabs(viewModel.CanViewHidden ? VisibleTab : AllTab);
+        Loaded += (_, _) => RegisterPurchaseButton.Visibility = Window.GetWindow(this) is F_Main && PurchaseOrderService.CanRegister
+            ? Visibility.Visible : Visibility.Collapsed;
         viewModel.Rows.CollectionChanged += (_, e) =>
         {
             if (e.Action == NotifyCollectionChangedAction.Add && e.NewStartingIndex == 0)
                 OrdersGrid.ScrollIntoView(e.NewItems![0]);
         };
-        Unloaded += (_, _) => viewModel.Dispose();
     }
 
     private async void Reload_Click(object sender, RoutedEventArgs e) => await viewModel.LoadAsync();
     private void ToggleFilters_Click(object sender, RoutedEventArgs e) => viewModel.ToggleFilters();
+    private void RegisterPurchase_Click(object sender, RoutedEventArgs e)
+    {
+        if (Window.GetWindow(this) is F_Main shell) shell.ShowPurchaseRegistration(this);
+    }
+
     private void ClearConditions_Click(object sender, RoutedEventArgs e)
     {
         invalidDates.Clear();
@@ -114,7 +120,7 @@ public partial class PurchaseOrderManagementView : UserControl
 
     private void QuickSearchRow_SizeChanged(object sender, SizeChangedEventArgs e)
     {
-        var wrapActions = e.NewSize.Width < 410;
+        var wrapActions = e.NewSize.Width < 560;
         Grid.SetRow(SearchActions, wrapActions ? 1 : 0);
         Grid.SetColumn(SearchActions, wrapActions ? 0 : 1);
         Grid.SetColumnSpan(QuickSearchField, wrapActions ? 2 : 1);
@@ -131,13 +137,14 @@ public partial class PurchaseOrderManagementView : UserControl
         StatusActions.Margin = new Thickness(0, wrapActions ? 6 : 0, 0, 0);
     }
 
-    internal async Task OpenRegistrationAsync()
+    internal bool CanOpenRegistration => viewModel.CanRegister;
+
+    internal void Dispose() => viewModel.Dispose();
+
+    internal async Task RefreshAfterRegistrationAsync(int? detailId)
     {
-        if (!viewModel.CanRegister) return;
-        var dialog = new F_HattyuRegister { Owner = Window.GetWindow(this) };
-        if (dialog.ShowDialog() != true) return;
         await viewModel.LoadAsync();
-        if (dialog.OpenSavedDetail && dialog.SavedOrderId is int id) await OpenDetailAsync(id);
+        if (IsLoaded && detailId is int id) await OpenDetailAsync(id);
     }
 
     private async void Print_Click(object sender, RoutedEventArgs e)

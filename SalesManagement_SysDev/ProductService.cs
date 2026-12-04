@@ -63,13 +63,25 @@ public static class ProductService
         return Project(ReadableProducts(db, GetActor(db)).Where(x => x.PrId == productId)).SingleOrDefault();
     }
 
-    private static IQueryable<MProduct> ReadableProducts(SalesManagementContext db, ActorScope actor) =>
-        db.MProducts.AsNoTracking().Where(x => actor.CanMaintain || x.PrFlag == ActiveFlag);
+    internal static IReadOnlyList<ProductRowData> LoadRegistrationProducts(SalesManagementContext db, bool requireActiveMaker = false)
+    {
+        var products = VisibleProducts(db);
+        if (requireActiveMaker) products = products.Where(x => x.Ma.MaFlag == ActiveFlag);
+        // Registration reads stock separately to distinguish missing and invalid balances.
+        return Project(products.OrderBy(x => x.PrName).ThenBy(x => x.PrId), includeStock: false).ToList();
+    }
 
-    private static IQueryable<ProductRowData> Project(IQueryable<MProduct> products) =>
+    private static IQueryable<MProduct> ReadableProducts(SalesManagementContext db, ActorScope actor) =>
+        actor.CanMaintain ? db.MProducts.AsNoTracking() : VisibleProducts(db);
+
+    private static IQueryable<MProduct> VisibleProducts(SalesManagementContext db) =>
+        db.MProducts.AsNoTracking().Where(x => x.PrFlag == ActiveFlag);
+
+    private static IQueryable<ProductRowData> Project(IQueryable<MProduct> products, bool includeStock = true) =>
         products.Select(x => new ProductRowData(x.PrId, x.PrJcode, x.PrName, x.MaId, x.Ma.MaName, x.ScId,
             x.Sc.Mc.McName + " / " + x.Sc.ScName, x.PrModelNumber, x.PrColor, x.PrReleaseDate, x.Price, x.PrSafetyStock,
-            x.TStocks.Any(s => s.StFlag == ActiveFlag) ? x.TStocks.Where(s => s.StFlag == ActiveFlag).Sum(s => (long?)s.StQuantity) : null,
+            includeStock && x.TStocks.Any(s => s.StFlag == ActiveFlag)
+                ? x.TStocks.Where(s => s.StFlag == ActiveFlag).Sum(s => (long?)s.StQuantity) : null,
             x.PrFlag, x.PrHidden));
 
     public static ProductOperationResult Create(int employeeId, ProductInput input)

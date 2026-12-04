@@ -136,6 +136,7 @@ internal static partial class Program
                 "mutation rechecks the current actor record");
             Sql(fixture, "UPDATE dbo.M_Employee SET EmFlag=0 WHERE EmID=1");
             CheckPurchaseReceivingFlow(fixture, fixtureString, database);
+            CheckInventoryOperations(fixture, fixtureString, database);
             CheckReceivingMasterValidation(fixture, database, id => Invoke("ConfirmShelfInContext", 1, id, null));
         }
         finally
@@ -238,19 +239,19 @@ internal static partial class Program
             Sql(fixture, """
                 INSERT dbo.M_Maker VALUES (6,N'別の試験仕入先',N'試験住所','000-0000','0000000','000-0000',0,NULL),
                     (7,N'商品なしの試験仕入先',N'試験住所','000-0000','0000000','000-0000',0,NULL);
-                INSERT dbo.M_Product VALUES (6,6,1,N'在庫ゼロ商品',20,NULL,5,'F',N'白','20251001',0,NULL),
+                INSERT dbo.M_Product VALUES (6,6,1,N'在庫ゼロ商品',20,'4901234567894',5,'F',N'白','20251001',0,NULL),
                     (7,6,1,N'非表示の商品',20,NULL,5,'G',N'白','20251001',2,NULL);
                 INSERT dbo.T_Stock (PrID,StQuantity,StFlag) VALUES (6,0,0);
                 """);
             var catalog = PurchaseOrderService.LoadRegistrationCatalog();
             Check(catalog.Products.Single(product => product.Id == 6) is
-                { MakerId: 6, StockQuantity: 0, StockState: InventoryStockState.Available }
+                { MakerId: 6, StockQuantity: 0, StockState: InventoryStockState.Available, JanCode: "4901234567894" }
                 && catalog.Products.Single(product => product.Id == 3) is
                 { StockQuantity: null, StockState: InventoryStockState.MissingRecord },
-                "registration catalog distinguishes verified zero from an unknown balance");
-            Check(catalog.Makers.Any(maker => maker.Id == 7)
+                "registration catalog carries JAN and distinguishes verified zero from an unknown balance");
+            Check(catalog.Makers.Any(maker => maker.Id == 6) && catalog.Makers.All(maker => maker.Id != 7)
                 && catalog.Products.All(product => product.MakerId != 7 && product.Id != 7),
-                "the active supplier without products is selectable and hidden products are excluded");
+                "registration lists suppliers with eligible products and excludes hidden products and empty suppliers");
             var ordersBefore = Number("SELECT COUNT(*) FROM dbo.T_Hattyu");
             var receiptsBefore = Number("SELECT COUNT(*) FROM dbo.T_Warehousing");
             var mismatch = PurchaseOrderService.Register(1, 1, orderDate, [new(6, 2)]);

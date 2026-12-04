@@ -1,5 +1,6 @@
 using System.Data;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 
 namespace SalesManagement_SysDev;
 
@@ -15,6 +16,7 @@ public sealed record PurchaseProductOption(
 {
     public string DisplayCode => string.IsNullOrWhiteSpace(Code) ? $"P-{Id:0000}" : Code;
     public string SearchLabel => $"{DisplayCode}　{Name}";
+    public string? JanCode { get; init; }
     public InventoryStockState StockState { get; init; } = StockQuantity.HasValue
         ? InventoryStockState.Available : InventoryStockState.MissingRecord;
     public string StockQuantityText => StockQuantity?.ToString("N0")
@@ -86,12 +88,16 @@ public sealed record PurchaseReceiptRecord(int Id, int OrderId, DateTime Date, s
 public sealed record PurchaseOrderDetail(PurchaseOrderRecord Order, IReadOnlyList<PurchaseOrderLineRecord> Lines)
 {
     public IReadOnlyList<PurchaseReceiptRecord> Receipts { get; init; } = [];
+    public DateTime? RequestedReceiptDate { get; init; }
     public string SupplierPhone { get; init; } = "";
     public string OfficeName { get; init; } = "";
     public string OfficePhone { get; init; } = "";
 }
 public sealed record PurchaseOrderSummary(int Total, int Outstanding, int FullyReceived);
-public sealed record PurchaseCatalog(IReadOnlyList<PurchaseMakerOption> Makers, IReadOnlyList<PurchaseProductOption> Products);
+public sealed record PurchaseCatalog(IReadOnlyList<PurchaseMakerOption> Makers, IReadOnlyList<PurchaseProductOption> Products)
+{
+    public bool SupportsRequestedReceiptDate { get; init; }
+}
 public sealed record PurchaseOrderDirectory(
     IReadOnlyList<PurchaseOrderRecord> Orders,
     IReadOnlyList<PurchaseMakerOption> Makers,
@@ -279,9 +285,11 @@ public static class PurchaseOrderService
         using var db = new SalesManagementContext();
         var actor = ResolveActor(db, AppSession.Employee!.EmId);
         EnsureCanView(actor);
-        var makers = db.MMakers.AsNoTracking().Where(x => x.MaFlag == ActiveFlag)
-            .OrderBy(x => x.MaName).Select(x => new PurchaseMakerOption(x.MaId, x.MaName)).ToList();
-        return new(makers, LoadProductOptions(db));
+        var products = LoadProductOptions(db);
+        var makers = products.DistinctBy(x => x.MakerId)
+            .OrderBy(x => x.MakerName, StringComparer.CurrentCulture).ThenBy(x => x.MakerId)
+            .Select(x => new PurchaseMakerOption(x.MakerId, x.MakerName)).ToArray();
+        return new(makers, products) { SupportsRequestedReceiptDate = HasRequestedReceiptDateColumn(db) };
     }
 
     public static PurchaseOrderDetail? LoadDetail(int orderId)
@@ -333,6 +341,7 @@ public static class PurchaseOrderService
         return new(order, lines)
         {
             Receipts = QueryReceipts(db, actor!.IsAdministrator, orderId).ToArray(),
+            RequestedReceiptDate = ReadRequestedReceiptDate(db, orderId),
             SupplierPhone = contact?.MaPhone ?? "",
             OfficeName = contact?.SoName ?? "",
             OfficePhone = contact?.SoPhone ?? ""
@@ -397,7 +406,7 @@ public static class PurchaseOrderService
     }
 
     public static PurchaseOperationResult Register(int actorId, int makerId, DateTime? orderDate,
-        IReadOnlyList<PurchaseLineInput> lines)
+        IReadOnlyList<PurchaseLineInput> lines, DateTime? requestedReceiptDate = null)
     {
         if (!CanRegister) return Denied("発注を登録する権限がありません。");
         if (ValidateRegistration(makerId, orderDate, lines) is { } validation) return Denied(validation);
@@ -413,6 +422,8 @@ public static class PurchaseOrderService
                 return Denied("発注を登録する権限がありません。管理者または物流担当としてログインしてください。");
 
             if (ValidateCatalogMatch(db, makerId, lines) is { } error) return Denied(error);
+            if (requestedReceiptDate.HasValue && !HasRequestedReceiptDateColumn(db))
+                return Denied("入庫希望日を保存するにはデータベースの更新が必要です。");
 
             var order = new THattyu
             {
@@ -430,10 +441,55 @@ public static class PurchaseOrderService
             };
             db.THattyus.Add(order);
             db.SaveChanges();
+            if (requestedReceiptDate is { } desiredDate)
+            {
+                db.Database.ExecuteSqlInterpolated($"""
+                    UPDATE dbo.T_Hattyu SET HaRequestedReceiptDate = {desiredDate.Date} WHERE HaID = {order.HaId};
+                    IF @@ROWCOUNT <> 1 THROW 51000, N'入庫希望日を保存できませんでした。', 1;
+                    """);
+            }
             transaction.Commit();
             return new(true, order.HaId, $"発注 {FormatCode(order.HaId)} を登録しました。入庫管理に渡すには、発注詳細から発注を確定してください。");
         }
         finally { Volatile.Write(ref registrationInProgress, 0); }
+    }
+
+    private static bool HasRequestedReceiptDateColumn(SalesManagementContext db) =>
+        ReadRequestedReceiptDateScalar(db, """
+            SELECT CASE WHEN COL_LENGTH(N'dbo.T_Hattyu', N'HaRequestedReceiptDate') IS NULL THEN 0 ELSE 1 END;
+            """) is 1;
+
+    private static DateTime? ReadRequestedReceiptDate(SalesManagementContext db, int orderId)
+    {
+        // Defer compilation of the column reference so existing databases can still open purchase details.
+        var value = ReadRequestedReceiptDateScalar(db, """
+            IF COL_LENGTH(N'dbo.T_Hattyu', N'HaRequestedReceiptDate') IS NOT NULL
+                EXEC sys.sp_executesql
+                    N'SELECT HaRequestedReceiptDate FROM dbo.T_Hattyu WHERE HaID = @id',
+                    N'@id int', @id = @purchaseId;
+            """, orderId);
+        return value is DateTime date ? date : null;
+    }
+
+    private static object? ReadRequestedReceiptDateScalar(SalesManagementContext db, string sql, int? orderId = null)
+    {
+        db.Database.OpenConnection();
+        try
+        {
+            using var command = db.Database.GetDbConnection().CreateCommand();
+            command.Transaction = db.Database.CurrentTransaction?.GetDbTransaction();
+            command.CommandText = sql;
+            if (orderId is int id)
+            {
+                var parameter = command.CreateParameter();
+                parameter.ParameterName = "@purchaseId";
+                parameter.DbType = DbType.Int32;
+                parameter.Value = id;
+                command.Parameters.Add(parameter);
+            }
+            return command.ExecuteScalar();
+        }
+        finally { db.Database.CloseConnection(); }
     }
 
     public static PurchaseOperationResult Confirm(int actorId, int orderId)
@@ -489,13 +545,13 @@ public static class PurchaseOrderService
 
     private static IReadOnlyList<PurchaseProductOption> LoadProductOptions(SalesManagementContext db)
     {
-        var orderedByLine = db.THattyuDetails.AsNoTracking()
-            .Where(x => x.Ha.HaFlag == ActiveFlag || x.Ha.HaFlag == HiddenFlag)
+        var eligibleProducts = ProductService.LoadRegistrationProducts(db, requireActiveMaker: true);
+        if (eligibleProducts.Count == 0) return [];
+
+        var orderedByLine = OutstandingOrders(db)
             .GroupBy(x => new { x.HaId, x.PrId })
             .Select(g => new LineAggregate(g.Key.HaId, g.Key.PrId, g.Sum(x => x.HaQuantity))).ToList();
-        var receivedByLine = db.TWarehousingDetails.AsNoTracking()
-            .Where(x => (x.Wa.Ha.HaFlag == ActiveFlag || x.Wa.Ha.HaFlag == HiddenFlag)
-                && x.Wa.WaFlag == ActiveFlag && x.Wa.WaShelfFlag == 1)
+        var receivedByLine = OutstandingReceipts(db)
             .GroupBy(x => new { x.Wa.HaId, x.PrId })
             .Select(g => new LineAggregate(g.Key.HaId, g.Key.PrId, g.Sum(x => x.WaQuantity))).ToList()
             .ToDictionary(x => (x.OrderId, x.ProductId), x => x.Quantity);
@@ -503,14 +559,28 @@ public static class PurchaseOrderService
             .GroupBy(x => x.ProductId)
             .ToDictionary(g => g.Key, g => g.Sum(line => Math.Max(0,
                 line.Quantity - receivedByLine.GetValueOrDefault((line.OrderId, line.ProductId)))));
-        var eligibleProducts = db.MProducts.AsNoTracking().Where(x => x.PrFlag == ActiveFlag && x.Ma.MaFlag == ActiveFlag)
-            .OrderBy(x => x.Ma.MaName).ThenBy(x => x.PrName)
-            .Select(x => new { x.PrId, x.MaId, Code = x.PrJcode ?? "", x.PrName, MakerName = x.Ma.MaName, x.PrSafetyStock })
-            .ToList();
-        var stocks = InventoryService.ReadCurrentStock(db, eligibleProducts.Select(x => x.PrId).ToArray());
-        return eligibleProducts.Select(x => new PurchaseProductOption(x.PrId, x.MaId, x.Code, x.PrName, x.MakerName,
-            stocks[x.PrId].Quantity, x.PrSafetyStock, outstandingByProduct.GetValueOrDefault(x.PrId))
-            { StockState = stocks[x.PrId].State }).ToArray();
+        var stocks = InventoryService.ReadCurrentStock(db, eligibleProducts.Select(x => x.Id).ToArray());
+        return eligibleProducts.Select(x => new PurchaseProductOption(x.Id, x.MakerId, x.Code, x.Name, x.Maker,
+            stocks[x.Id].Quantity, x.SafetyStock, outstandingByProduct.GetValueOrDefault(x.Id))
+            { StockState = stocks[x.Id].State, JanCode = x.JanCode }).ToArray();
+    }
+
+    private static IQueryable<THattyuDetail> OutstandingOrders(SalesManagementContext db) =>
+        db.THattyuDetails.AsNoTracking().Where(x => x.Ha.HaFlag == ActiveFlag || x.Ha.HaFlag == HiddenFlag);
+
+    private static IQueryable<TWarehousingDetail> OutstandingReceipts(SalesManagementContext db) =>
+        db.TWarehousingDetails.AsNoTracking().Where(x => (x.Wa.Ha.HaFlag == ActiveFlag || x.Wa.Ha.HaFlag == HiddenFlag)
+            && x.Wa.WaFlag == ActiveFlag && x.Wa.WaShelfFlag == 1);
+
+    internal static async Task<int> ReadOutstandingPurchaseQuantityAsync(SalesManagementContext db, int productId)
+    {
+        var ordered = await OutstandingOrders(db).Where(row => row.PrId == productId).GroupBy(row => row.HaId)
+            .Select(group => new { Id = group.Key, Quantity = group.Sum(row => (long)row.HaQuantity) }).ToListAsync();
+        if (ordered.Count == 0) return 0;
+        var received = await OutstandingReceipts(db).Where(row => row.PrId == productId).GroupBy(row => row.Wa.HaId)
+            .Select(group => new { Id = group.Key, Quantity = group.Sum(row => (long)row.WaQuantity) })
+            .ToDictionaryAsync(row => row.Id, row => row.Quantity);
+        return (int)Math.Min(int.MaxValue, ordered.Sum(row => Math.Max(0, row.Quantity - received.GetValueOrDefault(row.Id))));
     }
 
     private static PurchaseActor? ResolveActor(SalesManagementContext db, int actorId)

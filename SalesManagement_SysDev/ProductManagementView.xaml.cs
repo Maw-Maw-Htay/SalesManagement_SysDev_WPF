@@ -34,14 +34,9 @@ public partial class ProductManagementView : UserControl
 
     private void UpdateTabVisuals(ProductStatusTab active)
     {
-        foreach (var (button, tab) in new[]
-        {
-            (AllTab, ProductStatusTab.All), (VisibleTab, ProductStatusTab.Visible), (HiddenTab, ProductStatusTab.Hidden)
-        })
-        {
-            var selected = tab == active;
-            button.Tag = selected ? "StatusActive" : null;
-        }
+        AllTab.IsChecked = active == ProductStatusTab.All;
+        VisibleTab.IsChecked = active == ProductStatusTab.Visible;
+        HiddenTab.IsChecked = active == ProductStatusTab.Hidden;
     }
 
     private void ToggleFilters_Click(object sender, RoutedEventArgs e) => ViewModel.IsFiltersExpanded = !ViewModel.IsFiltersExpanded;
@@ -86,7 +81,7 @@ public partial class ProductManagementView : UserControl
     private void ClearSelection_Click(object sender, RoutedEventArgs e) => ViewModel.ClearSelection();
     private void SelectAll_Click(object sender, RoutedEventArgs e) => ViewModel.SelectAllVisible(ViewModel.VisibleSelectionState != true);
 
-    internal void OpenRegistration()
+    private void OpenRegistration_Click(object sender, RoutedEventArgs e)
     {
         if (!ViewModel.CanRegister) return;
         var dialog = new ProductEditorDialog(ViewModel, null, Window.GetWindow(this));

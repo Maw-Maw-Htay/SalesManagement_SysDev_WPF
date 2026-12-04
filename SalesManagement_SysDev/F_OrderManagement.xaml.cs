@@ -85,6 +85,19 @@ public sealed partial class F_OrderManagement
         _ = InitializeFilterDataAsync();
     }
 
+    internal void SetRegistrationVisibility(bool showRegistration)
+    {
+        registerOrderButton.Visibility = showRegistration && AppSession.CanManageOrders
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+    }
+
+    private void OpenOrderRegistration_Click(object sender, RoutedEventArgs e)
+    {
+        if (NavigationOwner is F_Main { IsOrderWorkspaceActive: true, Title: "受注管理" } shell && AppSession.CanManageOrders)
+            shell.ShowOrderRegistration();
+    }
+
     public UIElement DetachView()
     {
         if (Content is not Grid shell) throw new InvalidOperationException("受注管理画面を読み込めませんでした。");

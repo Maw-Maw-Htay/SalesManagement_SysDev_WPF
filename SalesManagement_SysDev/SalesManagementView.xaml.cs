@@ -67,7 +67,6 @@ public partial class SalesManagementView : UserControl
         Grid.SetColumnSpan(BulkActions, wrapActions ? 2 : 1);
         Grid.SetRow(ListHint, wrapActions ? 2 : 1);
         BulkActions.Margin = new Thickness(0, wrapActions ? 8 : 0, 0, 0);
-        ListHint.Margin = new Thickness(0, wrapActions ? 4 : 6, 0, 0);
     }
 
     private void OpenDetail_Click(object sender, RoutedEventArgs e)
@@ -77,8 +76,12 @@ public partial class SalesManagementView : UserControl
 
     private void SalesGrid_DoubleClick(object sender, MouseButtonEventArgs e)
     {
-        if (IsInsideActionControl(e.OriginalSource as DependencyObject)) return;
-        if (SalesGrid.SelectedItem is SalesRow row) OpenDetail(row);
+        if (e.ChangedButton != MouseButton.Left || e.OriginalSource is not DependencyObject source
+            || IsInsideActionControl(source)
+            || ItemsControl.ContainerFromElement(SalesGrid, source) is not DataGridRow { Item: SalesRow row }) return;
+
+        e.Handled = true;
+        OpenDetail(row);
     }
 
     private async void OpenDetail(SalesRow row)

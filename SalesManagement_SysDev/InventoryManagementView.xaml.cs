@@ -15,6 +15,7 @@ namespace SalesManagement_SysDev;
 public partial class InventoryManagementView : UserControl
 {
     private CancellationTokenSource? saveCancellation;
+    private bool operationOpen;
     private InventoryManagementViewModel ViewModel => (InventoryManagementViewModel)DataContext;
     public InventoryManagementView() : this(new InventoryManagementViewModel()) { }
 
@@ -47,22 +48,21 @@ public partial class InventoryManagementView : UserControl
     private async void AllTab_Click(object sender, RoutedEventArgs e) => await SetTabAsync(null);
     private async void NormalTab_Click(object sender, RoutedEventArgs e) => await SetTabAsync(InventoryCondition.Normal);
     private async void LowTab_Click(object sender, RoutedEventArgs e) => await SetTabAsync(InventoryCondition.Low);
-    private async void EmptyTab_Click(object sender, RoutedEventArgs e) => await SetTabAsync(InventoryCondition.Empty);
-    private async Task SetTabAsync(InventoryCondition? condition)
+    private async void HiddenTab_Click(object sender, RoutedEventArgs e) => await SetTabAsync(null, hidden: true);
+    private async Task SetTabAsync(InventoryCondition? condition, bool hidden = false)
     {
-        UpdateTabs(condition);
-        await ViewModel.SelectConditionAsync(condition);
+        UpdateTabs(condition, hidden);
+        await ViewModel.SelectConditionAsync(condition, hidden);
     }
-    private void UpdateTabs(InventoryCondition? selected)
+    private void UpdateTabs(InventoryCondition? selected, bool hidden = false)
     {
-        AllTab.IsChecked = selected == null;
+        AllTab.IsChecked = !hidden && selected == null;
         NormalTab.IsChecked = selected == InventoryCondition.Normal;
         LowTab.IsChecked = selected == InventoryCondition.Low;
-        EmptyTab.IsChecked = selected == InventoryCondition.Empty;
+        HiddenTab.IsChecked = hidden;
     }
     private void ClearQuickSearch_Click(object sender, RoutedEventArgs e) { ViewModel.QuickSearch = ""; QuickSearch.Focus(); }
     private void ToggleFilters_Click(object sender, RoutedEventArgs e) => ViewModel.ToggleFilters();
-    private void MovementHistory_Click(object sender, RoutedEventArgs e) => BusinessHistoryWindow.OpenFor(this, "在庫管理");
     private async void ClearConditions_Click(object sender, RoutedEventArgs e) => await ViewModel.ClearConditionsAsync();
     private async void Reload_Click(object sender, RoutedEventArgs e) => await ViewModel.LoadAsync();
     private async void Previous_Click(object sender, RoutedEventArgs e) => await ViewModel.GoToPageAsync(ViewModel.CurrentPage - 1);
@@ -169,9 +169,7 @@ public partial class InventoryManagementView : UserControl
 
     private void InventoryView_SizeChanged(object sender, SizeChangedEventArgs e)
     {
-        SummaryCards.Columns = e.NewSize.Width < 535 && e.NewSize.Height >= 520 ? 2 : 4;
         AdvancedFilters.Columns = e.NewSize.Width < 610 ? 2 : 3;
-        FiltersScroll.MaxHeight = Math.Clamp(e.NewSize.Height - 365, 44, 130);
     }
     private void QuickSearchRow_SizeChanged(object sender, SizeChangedEventArgs e)
     {
@@ -183,7 +181,7 @@ public partial class InventoryManagementView : UserControl
     }
     private void StatusFiltersRow_SizeChanged(object sender, SizeChangedEventArgs e)
     {
-        var wrapActions = e.NewSize.Width < 850;
+        var wrapActions = e.NewSize.Width < 545;
         Grid.SetRow(StatusActions, wrapActions ? 1 : 0);
         Grid.SetColumn(StatusActions, wrapActions ? 0 : 1);
         Grid.SetColumnSpan(StatusActions, wrapActions ? 2 : 1);
@@ -191,18 +189,102 @@ public partial class InventoryManagementView : UserControl
     }
     private void InventoryGrid_DoubleClick(object sender, MouseButtonEventArgs e)
     {
-        if (e.OriginalSource is not DependencyObject source) return;
+        if (e.ChangedButton != MouseButton.Left || e.OriginalSource is not DependencyObject source) return;
         for (DependencyObject? node = source; node != null; node = node is Visual ? VisualTreeHelper.GetParent(node) : LogicalTreeHelper.GetParent(node))
         {
             if (node is ButtonBase) return;
-            if (node is DataGridRow { Item: InventoryRowData row }) { OpenDetails(row); return; }
+            if (node is DataGridRow { Item: InventoryRowData row }) { e.Handled = true; OpenDetails(row); return; }
             if (ReferenceEquals(node, InventoryGrid)) return;
         }
     }
 
-    private void Details_Click(object sender, RoutedEventArgs e)
+    private void SelectPage_Click(object sender, RoutedEventArgs e) => ViewModel.TogglePageSelection();
+
+    private void RowSelection_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is Button { DataContext: InventoryRowData row }) OpenDetails(row);
+        if (sender is CheckBox checkbox) checkbox.GetBindingExpression(ToggleButton.IsCheckedProperty)?.UpdateSource();
+        ViewModel.NotifySelection();
+    }
+
+    private async void Adjust_Click(object sender, RoutedEventArgs e)
+    {
+        if (ViewModel.CanAdjustSelected) await ShowOperationAsync(new InventoryAdjustmentDialogModel(ViewModel.Selection));
+    }
+
+    private async void Visibility_Click(object sender, RoutedEventArgs e)
+    {
+        if (ViewModel.CanChangeSelectedVisibility)
+            await ShowOperationAsync(new InventoryVisibilityDialogModel(ViewModel.Selection, !ViewModel.IsHiddenTab));
+    }
+
+    private void RowMenu_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { DataContext: InventoryRowData row, ContextMenu: { } menu } button) return;
+        foreach (var item in menu.Items.OfType<MenuItem>())
+        {
+            item.IsEnabled = item.Tag switch
+            {
+                "adjust" => ViewModel.CanAdjust(row),
+                "reorder" => ViewModel.CanSetPolicy(row),
+                "visibility" => ViewModel.CanChangeVisibility(row),
+                "history" => ViewModel.CanOpenHistory,
+                _ => false
+            };
+            if (Equals(item.Tag, "visibility"))
+            {
+                item.Header = ViewModel.VisibilityActionText;
+                item.Icon = FindResource(ViewModel.IsHiddenTab ? "IconUndo" : "IconEyeOff");
+            }
+        }
+        menu.DataContext = row;
+        menu.PlacementTarget = button;
+        menu.IsOpen = true;
+    }
+
+    private async void RowAction_Click(object sender, RoutedEventArgs e)
+    {
+        if (operationOpen || sender is not MenuItem { DataContext: InventoryRowData row, Tag: string action }) return;
+        switch (action)
+        {
+            case "adjust" when ViewModel.CanAdjust(row):
+                await ShowOperationAsync(new InventoryAdjustmentDialogModel([row]));
+                break;
+            case "visibility" when ViewModel.CanChangeVisibility(row):
+                await ShowOperationAsync(new InventoryVisibilityDialogModel([row], !ViewModel.IsHiddenTab));
+                break;
+            case "history" when ViewModel.CanOpenHistory:
+                await ShowOperationAsync(new InventoryHistoryDialogModel(row));
+                break;
+            case "reorder" when ViewModel.CanSetPolicy(row):
+                InventoryReorderSnapshot snapshot;
+                operationOpen = true;
+                try { snapshot = await InventoryService.LoadReorderAsync(row.ProductId); }
+                catch (Exception ex)
+                {
+                    System.Diagnostics.Debug.WriteLine(ex);
+                    if (IsLoaded) F_OrderNotice.Show(Window.GetWindow(this), "発注方式設定", "設定を読み込めませんでした。", OrderNoticeKind.Error);
+                    return;
+                }
+                finally { operationOpen = false; }
+                if (IsLoaded && ViewModel.Rows.Contains(row) && ViewModel.CanSetPolicy(row))
+                    await ShowOperationAsync(new InventoryReorderDialogModel(row, snapshot), refresh: false);
+                break;
+        }
+    }
+
+    private async Task ShowOperationAsync(InventoryDialogModel model, bool refresh = true)
+    {
+        if (operationOpen) return;
+        operationOpen = true;
+        try
+        {
+            var owner = Window.GetWindow(this);
+            var dialog = new InventoryOperationDialog(model, owner);
+            if (dialog.ShowDialog() != true || !IsLoaded) return;
+            if (refresh) await ViewModel.RefreshAfterMutationAsync();
+            if (IsLoaded) F_OrderNotice.Show(owner, model.Title, dialog.ResultMessage, OrderNoticeKind.Success);
+        }
+        finally { operationOpen = false; }
     }
 
     private void OpenDetails(InventoryRowData row)
@@ -233,7 +315,6 @@ internal sealed class InventoryDetailDialog : Window
         fields.Children.Add(Card("在庫情報", ("現在庫数", row.QuantityText), ("安全在庫数", row.SafetyStockText), ("在庫状態", row.ConditionDetail),
             ("最終更新日時", row.LastUpdatedText), ("管理状態", row.ManagementLabel)));
         content.Children.Add(fields);
-        content.Children.Add(Card("最近の在庫移動", ("記録状況", "在庫の増減前後や操作担当者を確認できる記録はありません。")));
         root.Children.Add(new ScrollViewer { Content = content, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled });
         Content = root;

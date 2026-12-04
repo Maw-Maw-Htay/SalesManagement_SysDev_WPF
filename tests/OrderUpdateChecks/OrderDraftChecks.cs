@@ -572,10 +572,10 @@ internal static partial class Program
         var sidebar = ((FrameworkElement)shell.FindName("mainSidebar")).DataContext as SidebarViewModel;
         var orders = sidebar!.MenuItems.Single(entry => entry.Label == "受注管理");
         var products = sidebar.MenuItems.Single(entry => entry.Label == "商品管理");
-        Button HeaderButton(string name) => (Button)shell.FindName(name);
         void OpenOrders() => orders.NavigateCommand.Execute(null);
-        void NewRegistration() => HeaderButton("orderHeaderRegisterButton").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         FrameworkElement OrdersRoot() => (FrameworkElement)host.Content;
+        Button RegistrationButton() => Descendants<Button>(OrdersRoot()).Single(button => button.Name == "registerOrderButton");
+        void NewRegistration() => RegistrationButton().RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         OrderManagementViewModel OrderList() => (OrderManagementViewModel)Descendants<Grid>(OrdersRoot()).Single(grid => grid.Name == "orderRoot").DataContext;
         string TabCount(string name) => Descendants<TextBlock>(OrdersRoot()).Single(text => text.Name == name).Text;
         void OpenTab(string name)
@@ -598,8 +598,8 @@ internal static partial class Program
             WaitUntil(() => !OrderList().IsLoading && OrderList().TotalCount > 0);
             var allBeforeSave = OrderList().TotalCount;
             var pendingBeforeSave = int.Parse(TabCount("pendingCount"));
-            Check(shell.FindName("orderHeaderDraftsButton") == null && HeaderButton("orderHeaderRegisterButton").IsVisible,
-                "order header keeps registration as its only visible action");
+            Check(shell.FindName("orderHeaderDraftsButton") == null && RegistrationButton() is { IsVisible: true, Parent: StackPanel { Name: "searchActions" } },
+                "order workspace shows the registration action in the search toolbar");
             NewRegistration();
             FlushBindings();
             var model = Registration();

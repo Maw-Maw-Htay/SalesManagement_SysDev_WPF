@@ -5,16 +5,6 @@
         Title="販売管理システム" Width="1100" Height="760" MinWidth="760" MinHeight="540" Style="{StaticResource {x:Type Window}}"
         WindowStartupLocation="CenterScreen" FontFamily="{StaticResource TypographyFontFamily}" Background="{StaticResource ThemeCanvas}" FontSize="{StaticResource TypographyBodySize}" FontWeight="{StaticResource TypographyRegular}">
     <Window.Resources>
-        <Style x:Key="OrderHeaderRegisterButton" TargetType="Button" BasedOn="{StaticResource ThemeButton}">
-            <Setter Property="Height" Value="36" />
-            <Setter Property="MinWidth" Value="124" />
-            <Setter Property="Padding" Value="12,4" />
-            <Setter Property="Background" Value="{StaticResource ThemePrimary}" />
-            <Setter Property="BorderBrush" Value="{StaticResource ThemePrimary}" />
-            <Setter Property="Foreground" Value="{StaticResource ThemeSurface}" />
-            <Setter Property="FontSize" Value="{StaticResource TypographyButtonSize}" />
-            <Setter Property="FontWeight" Value="{StaticResource TypographySemiBold}" />
-        </Style>
         <local:IconResourceConverter x:Key="SidebarIconResource" />
         <PathGeometry x:Key="SidebarChevronLeft" Figures="m15 18-6-6 6-6" />
         <PathGeometry x:Key="SidebarChevronRight" Figures="m9 18 6-6-6-6" />
@@ -366,32 +356,15 @@
                                         <Trigger Property="Text" Value="受注登録">
                                             <Setter Property="FontWeight" Value="{StaticResource TypographyBold}" />
                                         </Trigger>
+                                        <Trigger Property="Text" Value="発注登録">
+                                            <Setter Property="FontWeight" Value="{StaticResource TypographyBold}" />
+                                        </Trigger>
                                     </Style.Triggers>
                                 </Style>
                             </TextBlock.Style>
                         </TextBlock>
                     </StackPanel>
                     <DockPanel Grid.Column="1" LastChildFill="True" VerticalAlignment="Center" Margin="16,0,0,0">
-                        <Button x:Name="productHeaderRegisterButton" DockPanel.Dock="Right" Click="OpenProductRegistration_Click"
-                                Style="{StaticResource OrderHeaderRegisterButton}" Margin="16,0,0,0" Visibility="Collapsed"
-                                IsEnabled="{Binding CanRegister, FallbackValue=False}" Content="＋ 商品登録" AutomationProperties.Name="商品登録" />
-                        <Button x:Name="customerHeaderRegisterButton" DockPanel.Dock="Right" Click="OpenCustomerRegistration_Click"
-                                Style="{StaticResource OrderHeaderRegisterButton}" Margin="16,0,0,0" Visibility="Collapsed"
-                                IsEnabled="{Binding CanRegister, FallbackValue=False}" Content="＋ 顧客登録" AutomationProperties.Name="顧客登録" />
-                        <Button x:Name="employeeHeaderRegisterButton" DockPanel.Dock="Right" Click="OpenEmployeeRegistration_Click"
-                                Style="{StaticResource OrderHeaderRegisterButton}" Margin="16,0,0,0" Visibility="Collapsed"
-                                IsEnabled="{Binding CanCreate, FallbackValue=False}" Content="＋ 社員登録" AutomationProperties.Name="社員登録" />
-                        <Button x:Name="purchaseHeaderRegisterButton" DockPanel.Dock="Right" Click="OpenPurchaseRegistration_Click"
-                                Style="{StaticResource OrderHeaderRegisterButton}" Margin="16,0,0,0" Visibility="Collapsed"
-                                Content="＋ 発注登録" AutomationProperties.Name="発注登録" />
-                        <Button x:Name="orderHeaderRegisterButton" DockPanel.Dock="Right" Click="OpenOrderRegistration_Click"
-                                Style="{StaticResource OrderHeaderRegisterButton}" Margin="16,0,0,0" Visibility="Collapsed"
-                                AutomationProperties.Name="受注登録">
-                            <StackPanel Orientation="Horizontal">
-                                <local:LucideIcon Data="{StaticResource IconPlus}" Width="15" Height="15" Stroke="{StaticResource ThemeSurface}" Margin="0,0,7,0" />
-                                <TextBlock Text="受注登録" VerticalAlignment="Center" />
-                            </StackPanel>
-                        </Button>
                         <TextBlock x:Name="orderHeaderSystemTitle" Text="販売・在庫管理システム" Foreground="White" Margin="24,0,0,0" VerticalAlignment="Center" FontSize="14" FontWeight="{StaticResource TypographyMedium}" Visibility="Collapsed" />
                         <ContentPresenter x:Name="orderEntrySession" DockPanel.Dock="Right" Visibility="Collapsed" VerticalAlignment="Center"
                                           ContentTemplate="{DynamicResource OrderEntrySessionHeader}">

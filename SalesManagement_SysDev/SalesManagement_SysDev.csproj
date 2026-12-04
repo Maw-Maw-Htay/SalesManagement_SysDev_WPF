@@ -25,6 +25,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="OrderUpdateChecks" />
+    <InternalsVisibleTo Include="ProductManagementChecks" />
   </ItemGroup>
 
 <ItemGroup>

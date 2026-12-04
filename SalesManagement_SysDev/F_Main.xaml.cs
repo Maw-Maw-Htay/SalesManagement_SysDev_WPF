@@ -19,10 +19,14 @@ public partial class F_Main : Window
     private SidebarEntry? historyNavigationItem;
     private readonly Dictionary<string, SidebarEntry> navigationItems = [];
     private readonly string standardSessionText;
+    private readonly Func<PurchaseOrderRegisterViewModel> createPurchaseRegistration;
     private bool allowWindowClose;
 
-    public F_Main()
+    public F_Main() : this(() => new PurchaseOrderRegisterViewModel()) { }
+
+    internal F_Main(Func<PurchaseOrderRegisterViewModel> createPurchaseRegistration)
     {
+        this.createPurchaseRegistration = createPurchaseRegistration;
         InitializeComponent();
         activeNavigationButton = homeButton;
         Closing += async (_, e) =>
@@ -42,6 +46,7 @@ public partial class F_Main : Window
         Closed += (_, _) =>
         {
             HistoryNotificationService.UnreadCountChanged -= OnHistoryUnreadCountChanged;
+            if (pageHost.Content is F_HattyuRegister purchase) purchase.Leave();
             activeListPage?.Dispose();
             activeOrderRegistration?.Dispose();
             activeOrderUpdate?.Dispose();
@@ -70,7 +75,7 @@ public partial class F_Main : Window
 
         AddCategory("在庫・物流管理");
         Add("在庫管理", "Inventory", () => ShowListPage(() => new F_Stock()), AppSession.IsAdmin || AppSession.IsLogistics);
-        Add("発注管理", "Purchase", () => ShowListPage(() => new F_Hattyu()), AppSession.IsAdmin || AppSession.IsLogistics);
+        Add("発注管理", "Purchase", ShowPurchaseList, AppSession.IsAdmin || AppSession.IsLogistics);
         Add("入庫管理", "Inbound", () => ShowListPage(() => new F_Warehousing()), AppSession.IsAdmin || AppSession.IsLogistics);
         Add("出庫管理", "Outbound", () => ShowListPage(() => new F_Syukko()), AppSession.IsAdmin || AppSession.IsLogistics);
         Add("入荷管理", "Arrival", () => ShowListPage(() => new F_Arrival()), AppSession.IsAdmin || AppSession.IsSales);
@@ -142,6 +147,7 @@ public partial class F_Main : Window
             ordersView = activeOrdersWindow.DetachView();
         }
 
+        activeOrdersWindow.SetRegistrationVisibility(!showHistory);
         ShowBusinessView(showHistory ? "受注履歴" : "受注管理", ordersView!);
         activeListPage?.Dispose();
         activeListPage = null;
@@ -250,47 +256,30 @@ public partial class F_Main : Window
 
     private void ShowBusinessView(string title, UIElement view)
     {
-        DisposeOrderRegistrationIfLeaving(view);
+        DisposeEntryIfLeaving(view);
         Title = title;
         var isOrderPage = title is "受注管理" or "受注履歴";
-        var isOrderEntryPage = title is "受注登録" or "受注更新";
+        var isOrderEntryPage = title is "受注登録" or "受注更新" or "発注登録";
         mainHeaderTitle.Text = isOrderPage ? "受注管理" : title;
         ApplyStandardHeaderStyle();
-        if (view is F_Product { Content: ProductManagementView product } && ProductService.CanEdit)
+        if (isOrderPage || view is ManagementListPage)
         {
-            productHeaderRegisterButton.DataContext = product.DataContext;
-            productHeaderRegisterButton.Visibility = Visibility.Visible;
-        }
-        if (view is F_Client { Content: CustomerManagementView customer } && CustomerService.CanEdit)
-        {
-            customerHeaderRegisterButton.DataContext = customer.DataContext;
-            customerHeaderRegisterButton.Visibility = Visibility.Visible;
-        }
-        if (view is F_Employee { Content: EmployeeManagementView employee } && EmployeeService.CanManage)
-        {
-            employeeHeaderRegisterButton.DataContext = employee.DataContext;
-            employeeHeaderRegisterButton.Visibility = Visibility.Visible;
-        }
-        if (view is F_Hattyu && PurchaseOrderService.CanRegister)
-            purchaseHeaderRegisterButton.Visibility = Visibility.Visible;
-        if (isOrderPage)
-        {
-            mainHeader.Background = (Brush)FindResource("ThemeSurface");
-            mainHeader.BorderBrush = (Brush)FindResource("ThemeBorder");
             mainHeaderTitle.Foreground = (Brush)FindResource("ThemePrimary");
             status.Visibility = Visibility.Collapsed;
             orderEntrySession.Content = OrderEntrySession.Create();
             orderEntrySession.Visibility = Visibility.Visible;
-            orderHeaderRegisterButton.Visibility = title == "受注管理" && AppSession.CanManageOrders
-                ? Visibility.Visible
-                : Visibility.Collapsed;
         }
         else if (isOrderEntryPage)
         {
             mainHeaderTitle.SetResourceReference(TextBlock.ForegroundProperty, "ThemeOrderEntryNavy");
             mainHeaderTitle.FontSize = 24;
             orderHeaderIcon.Width = orderHeaderIcon.Height = 25;
-            orderHeaderIcon.SetResourceReference(LucideIcon.DataProperty, title == "受注登録" ? "IconOrder" : "IconClipboardPlus");
+            orderHeaderIcon.SetResourceReference(LucideIcon.DataProperty, title switch
+            {
+                "受注登録" => "IconOrder",
+                "発注登録" => "IconPurchase",
+                _ => "IconClipboardPlus"
+            });
             orderHeaderIcon.SetResourceReference(LucideIcon.StrokeProperty, "ThemeOrderEntryAccent");
             orderHeaderIcon.Visibility = Visibility.Visible;
             status.Visibility = Visibility.Collapsed;
@@ -312,51 +301,32 @@ public partial class F_Main : Window
         mainHeaderTitle.FontSize = 18;
         orderHeaderIcon.Visibility = Visibility.Collapsed;
         orderHeaderSystemTitle.Visibility = Visibility.Collapsed;
-        orderHeaderRegisterButton.Visibility = Visibility.Collapsed;
-        purchaseHeaderRegisterButton.Visibility = Visibility.Collapsed;
-        employeeHeaderRegisterButton.Visibility = Visibility.Collapsed;
-        employeeHeaderRegisterButton.DataContext = null;
-        customerHeaderRegisterButton.Visibility = Visibility.Collapsed;
-        customerHeaderRegisterButton.DataContext = null;
-        productHeaderRegisterButton.Visibility = Visibility.Collapsed;
-        productHeaderRegisterButton.DataContext = null;
         status.Text = standardSessionText;
         status.Visibility = Visibility.Visible;
         orderEntrySession.Visibility = Visibility.Collapsed;
         orderEntrySession.Content = null;
     }
 
-    private void OpenOrderRegistration_Click(object sender, RoutedEventArgs e)
-    {
-        if (Title == "受注管理" && AppSession.CanManageOrders) ShowOrderRegistration();
-    }
-
     internal bool IsOrderWorkspaceActive => ordersView != null && ReferenceEquals(pageHost.Content, ordersView);
 
-    private void OpenEmployeeRegistration_Click(object sender, RoutedEventArgs e)
+    internal void ShowPurchaseRegistration(PurchaseOrderManagementView purchase)
     {
-        if (pageHost.Content is F_Employee { Content: EmployeeManagementView employee })
-            employee.OpenRegistration();
+        if (pageHost.Content is not F_Hattyu page || !ReferenceEquals(page.Content, purchase) || !purchase.CanOpenRegistration) return;
+        var registration = new F_HattyuRegister(createPurchaseRegistration(), ShowPurchaseList,
+            async detailId =>
+            {
+                ShowPurchaseList();
+                await purchase.RefreshAfterRegistrationAsync(detailId);
+            });
+        ShowBusinessView("発注登録", registration);
     }
 
-    private void OpenCustomerRegistration_Click(object sender, RoutedEventArgs e)
+    private void ShowPurchaseList()
     {
-        if (pageHost.Content is F_Client { Content: CustomerManagementView customer })
-            customer.OpenRegistration();
-    }
-
-    private void OpenProductRegistration_Click(object sender, RoutedEventArgs e)
-    {
-        if (pageHost.Content is F_Product { Content: ProductManagementView product })
-            product.OpenRegistration();
-    }
-
-    private async void OpenPurchaseRegistration_Click(object sender, RoutedEventArgs e)
-    {
-        if (pageHost.Content is not F_Hattyu { Content: PurchaseOrderManagementView purchase }) return;
-        purchaseHeaderRegisterButton.IsEnabled = false;
-        try { await purchase.OpenRegistrationAsync(); }
-        finally { purchaseHeaderRegisterButton.IsEnabled = true; }
+        if (pageHost.Content is F_HattyuRegister && activeListPage is F_Hattyu purchase)
+            ShowBusinessView(purchase.PageTitle, purchase);
+        else
+            ShowListPage(() => new F_Hattyu());
     }
 
     internal void ShowOrderRegistration(OrderDraftSnapshot? draft = null)
@@ -408,12 +378,15 @@ public partial class F_Main : Window
 
     private async Task<bool> TryApprovePageLeaveAsync()
     {
+        if (pageHost.Content is F_HattyuRegister purchase) return purchase.TryApproveNavigation();
         if (pageHost.Content is F_OrderRegistration registration) return await registration.TryApproveNavigationAsync();
         return activeOrderUpdate == null || !ReferenceEquals(pageHost.Content, orderUpdateView) || activeOrderUpdate.TryApproveNavigation();
     }
 
-    private void DisposeOrderRegistrationIfLeaving(UIElement nextView)
+    private void DisposeEntryIfLeaving(UIElement nextView)
     {
+        if (pageHost.Content is F_HattyuRegister purchase && !ReferenceEquals(nextView, purchase))
+            purchase.Leave();
         if (activeOrderUpdate != null && !ReferenceEquals(nextView, orderUpdateView)
             && ReferenceEquals(pageHost.Content, orderUpdateView))
         {
@@ -442,7 +415,7 @@ public partial class F_Main : Window
     private async void LoginManagement_Click(object sender, RoutedEventArgs e)
     {
         if (!await TryApprovePageLeaveAsync()) return;
-        DisposeOrderRegistrationIfLeaving(homeView);
+        DisposeEntryIfLeaving(homeView);
         SetActiveNavigation(accountButton);
         ResetPasswordForm();
         Title = "ログイン管理";
@@ -535,7 +508,7 @@ public partial class F_Main : Window
     private async void Home_Click(object sender, RoutedEventArgs e)
     {
         if (!await TryApprovePageLeaveAsync()) return;
-        DisposeOrderRegistrationIfLeaving(homeView);
+        DisposeEntryIfLeaving(homeView);
         SetActiveNavigation(homeButton);
         Title = "販売管理システム";
         mainHeaderTitle.Text = "販売管理システム";

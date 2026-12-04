@@ -96,8 +96,20 @@ public sealed class EmployeeManagementViewModel : ViewModelBase
     public bool CanHide => CanEdit && SelectedCount == 1 && Rows.Any(x => x.IsSelected && x.IsSelectable);
     public bool CanClearSelection => Rows.Any(x => x.IsSelected);
     public int SelectedCount => Rows.Count(x => x.IsSelected);
-    public string FilterError { get => filterError; private set { if (Set(ref filterError, value)) Notify(nameof(HasFilterError)); } }
+    public string FilterError
+    {
+        get => filterError;
+        private set
+        {
+            if (!Set(ref filterError, value)) return;
+            Notify(nameof(HasFilterError));
+            Notify(nameof(HasConditions));
+        }
+    }
     public bool HasFilterError => FilterError.Length != 0;
+    public bool HasConditions => HasFilterError || !string.IsNullOrWhiteSpace(QuickSearch) || !string.IsNullOrWhiteSpace(IdFilter)
+        || !string.IsNullOrWhiteSpace(NameFilter) || !string.IsNullOrWhiteSpace(PhoneFilter) || OfficeFilter.HasValue
+        || RoleFilter.HasValue || ManagementFilter.HasValue || LoginFilter.HasValue || HiredFrom.HasValue || HiredTo.HasValue;
     public bool IsEmpty => Rows.Count == 0;
     public bool ShowEmptyState => hasLoaded && !IsLoading && IsEmpty && !HasFilterError;
     public int TotalCount => sourceRows.Count;
@@ -256,6 +268,7 @@ public sealed class EmployeeManagementViewModel : ViewModelBase
         if (criteria == value) return;
         criteria = value;
         Notify(property);
+        Notify(nameof(HasConditions));
         debounce.Stop(); debounce.Start();
     }
 

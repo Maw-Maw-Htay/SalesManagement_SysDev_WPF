@@ -24,11 +24,9 @@ public partial class EmployeeManagementView : UserControl
     private void SetTab(EmployeeStatusTab tab) { ViewModel.SelectTab(tab); UpdateTabs(tab); }
     private void UpdateTabs(EmployeeStatusTab active)
     {
-        foreach (var (button, tab) in new[] { (AllTab, EmployeeStatusTab.All), (VisibleTab, EmployeeStatusTab.Visible), (HiddenTab, EmployeeStatusTab.Hidden) })
-        {
-            var selected = active == tab;
-            button.Tag = selected ? "StatusActive" : null;
-        }
+        AllTab.IsChecked = active == EmployeeStatusTab.All;
+        VisibleTab.IsChecked = active == EmployeeStatusTab.Visible;
+        HiddenTab.IsChecked = active == EmployeeStatusTab.Hidden;
     }
     private void ToggleFilters_Click(object sender, RoutedEventArgs e) => ViewModel.ToggleFilters();
     private void StatusToolbar_SizeChanged(object sender, SizeChangedEventArgs e)
@@ -62,7 +60,7 @@ public partial class EmployeeManagementView : UserControl
         ViewModel.SortBy(e.Column.SortMemberPath, direction);
     }
     private void ClearSelection_Click(object sender, RoutedEventArgs e) => ViewModel.ClearSelection();
-    internal void OpenRegistration()
+    private void OpenRegistration_Click(object sender, RoutedEventArgs e)
     {
         if (!ViewModel.CanCreate) return;
         var dialog = new EmployeeEditorDialog(ViewModel, null, Window.GetWindow(this));

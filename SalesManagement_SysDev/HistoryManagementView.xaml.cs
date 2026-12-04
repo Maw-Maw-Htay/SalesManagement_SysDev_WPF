@@ -60,6 +60,7 @@ public partial class HistoryManagementView : UserControl
         Loaded += View_Loaded;
         Unloaded += View_Unloaded;
         UpdateSearchPlaceholder();
+        UpdateClearFiltersButton();
     }
 
     private void View_Loaded(object sender, RoutedEventArgs e)
@@ -109,6 +110,7 @@ public partial class HistoryManagementView : UserControl
     {
         e.ThrowException = false;
         invalidDate = sender as DatePicker;
+        UpdateClearFiltersButton();
         searchTimer.Stop(); loadCancellation?.Cancel();
         ShowError("日付を確認してください（例：2026/11/16）。");
     }
@@ -151,6 +153,15 @@ public partial class HistoryManagementView : UserControl
         UpdateModuleTabs();
         AdvancedFilters.Visibility = Visibility.Collapsed;
         ScheduleReload(resetPage: true, immediate: true);
+    }
+
+    private void UpdateClearFiltersButton()
+    {
+        var hasConditions = !Equals(ModuleFilter.SelectedItem, defaultModule) || OperationFilter.SelectedIndex > 0
+            || FromDate.SelectedDate.HasValue || ToDate.SelectedDate.HasValue || invalidDate != null
+            || !string.IsNullOrWhiteSpace(SearchBox.Text) || !string.IsNullOrWhiteSpace(ActorFilter.Text)
+            || !string.IsNullOrWhiteSpace(TargetNumberFilter.Text) || !string.IsNullOrWhiteSpace(TargetNameFilter.Text);
+        ClearFiltersButton.Visibility = hasConditions ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void Reload_Click(object sender, RoutedEventArgs e) => _ = ReloadAsync();
@@ -230,6 +241,7 @@ public partial class HistoryManagementView : UserControl
         loadCancellation?.Cancel();
         searchTimer.Stop();
         if (invalidDate != null && DateTime.TryParse(invalidDate.Text, CultureInfo.CurrentCulture, DateTimeStyles.None, out _)) invalidDate = null;
+        UpdateClearFiltersButton();
         if (invalidDate != null) { ShowError("操作日時を正しい日付で入力するか、条件をクリアしてください。"); return; }
         if (immediate) _ = ReloadAsync();
         else searchTimer.Start();

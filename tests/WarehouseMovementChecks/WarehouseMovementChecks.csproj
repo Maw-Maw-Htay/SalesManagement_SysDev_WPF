@@ -8,6 +8,7 @@
     <UseAppHost>false</UseAppHost>
   </PropertyGroup>
   <ItemGroup>
+    <None Include="../../tools/Database/Add-InventoryManagementStorage.sql" Link="Add-InventoryManagementStorage.sql" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="../../SalesManagement_SysDev/SalesManagement_SysDev.csproj"
                       AdditionalProperties="OutDir=build_verify/warehouse-movement-checks-app/;UseAppHost=false" />
   </ItemGroup>

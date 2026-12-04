@@ -78,17 +78,26 @@
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <Border BorderBrush="{StaticResource ThemeInputBorder}" BorderThickness="1" CornerRadius="6" Background="White" MinHeight="38">
+                <Border x:Name="QuickSearchField" BorderBrush="{StaticResource ThemeInputBorder}" BorderThickness="1" CornerRadius="6" Background="White" MinHeight="38">
                     <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
                         <TextBox x:Name="SearchBox" TextChanged="SearchBox_TextChanged" BorderThickness="0" Background="Transparent"
-                                 Padding="38,7,10,7" VerticalContentAlignment="Center" FontSize="13"
+                                 Padding="38,7,6,7" VerticalContentAlignment="Center" FontSize="13"
                                  ToolTip="記録済みの伝票番号・商品名・顧客名・担当者・変更内容で検索します"
                                  AutomationProperties.Name="履歴キーワード検索" />
                         <local:LucideIcon Data="{StaticResource IconSearch}" Width="16" Height="16" Margin="12,0,0,0"
                                           HorizontalAlignment="Left" IsHitTestVisible="False" Stroke="{StaticResource ThemeSecondaryText}" />
                         <TextBlock x:Name="SearchPlaceholder" Text="伝票番号・商品名・顧客名・担当者・変更内容で検索..."
                                    Margin="38,0,8,0" VerticalAlignment="Center" Foreground="{StaticResource ThemeSecondaryText}"
-                                   IsHitTestVisible="False" FontSize="13" />
+                                   IsHitTestVisible="False" TextTrimming="CharacterEllipsis" FontSize="13" />
+                        <Button x:Name="ClearFiltersButton" Grid.Column="1" Click="ClearFilters_Click" Style="{StaticResource ThemeIconButton}"
+                                VerticalAlignment="Center" Margin="0,0,3,0" Visibility="Collapsed"
+                                ToolTip="すべての検索条件をクリア" AutomationProperties.Name="条件クリア">
+                            <local:LucideIcon Data="{StaticResource IconOrderReset}" Width="16" Height="16" Stroke="{StaticResource ThemeText}" />
+                        </Button>
                     </Grid>
                 </Border>
                 <Button Grid.Column="1" Click="ToggleFilters_Click" Margin="8,0,0,0" Padding="11,7"
@@ -111,7 +120,7 @@
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition /><ColumnDefinition /><ColumnDefinition /><ColumnDefinition />
                 </Grid.ColumnDefinitions>
-                <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+                <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
                 <StackPanel Grid.Column="0" Margin="0,0,10,0">
                     <TextBlock Text="業務区分" Style="{StaticResource FormLabel}" Margin="0,0,0,5" />
                     <ComboBox x:Name="ModuleFilter" SelectionChanged="Filter_SelectionChanged" Style="{StaticResource HistoryFilterInput}"
@@ -143,7 +152,6 @@
                 </StackPanel>
                 <StackPanel Grid.Row="1" Grid.Column="3" Margin="0,8,0,0"><TextBlock Text="処理結果" Style="{StaticResource FormLabel}" Margin="0,0,0,5" />
                     <TextBox Text="未記録" IsReadOnly="True" IsEnabled="False" Style="{StaticResource HistoryFilterInput}" AutomationProperties.Name="処理結果は未記録" /></StackPanel>
-                <Button Grid.Row="2" Grid.Column="3" Content="条件クリア" Click="ClearFilters_Click" HorizontalAlignment="Right" Margin="0,8,0,0" Style="{StaticResource OrderToolbarButton}" />
             </Grid>
         </Border>
 
@@ -203,7 +211,12 @@
                 <Border x:Name="ErrorOverlay" Background="{StaticResource ThemeSurface}" Visibility="Collapsed">
                     <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="520" Margin="24">
                         <TextBlock x:Name="ErrorText" Text="履歴を取得できませんでした。" TextWrapping="Wrap" TextAlignment="Center" Foreground="{StaticResource ThemeDangerText}" />
-                        <Button Content="再読込" Click="Reload_Click" HorizontalAlignment="Center" Margin="0,12,0,0" Padding="14,6" />
+                        <Button Click="Reload_Click" HorizontalAlignment="Center" Margin="0,12,0,0" Padding="14,6" AutomationProperties.Name="再読込">
+                            <StackPanel Orientation="Horizontal">
+                                <local:LucideIcon Data="{StaticResource IconRefresh}" Width="15" Height="15" Margin="0,0,6,0" />
+                                <TextBlock Text="再読込" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
                     </StackPanel>
                 </Border>
             </Grid>

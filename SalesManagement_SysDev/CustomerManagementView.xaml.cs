@@ -32,12 +32,9 @@ public partial class CustomerManagementView : UserControl
 
     private void UpdateTabVisuals(CustomerStatusTab active)
     {
-        var tabs = new[] { (AllTab, CustomerStatusTab.All), (VisibleTab, CustomerStatusTab.Visible), (HiddenTab, CustomerStatusTab.Hidden) };
-        foreach (var (button, tab) in tabs)
-        {
-            var selected = tab == active;
-            button.Tag = selected ? "StatusActive" : null;
-        }
+        AllTab.IsChecked = active == CustomerStatusTab.All;
+        VisibleTab.IsChecked = active == CustomerStatusTab.Visible;
+        HiddenTab.IsChecked = active == CustomerStatusTab.Hidden;
     }
 
     private void ToggleFilters_Click(object sender, RoutedEventArgs e) => ViewModel.IsFiltersExpanded = !ViewModel.IsFiltersExpanded;
@@ -61,7 +58,7 @@ public partial class CustomerManagementView : UserControl
     private void SelectAll_Click(object sender, RoutedEventArgs e) => ViewModel.SelectAllVisible(ViewModel.VisibleSelectionState != true);
     private void ClearSelection_Click(object sender, RoutedEventArgs e) => ViewModel.ClearSelection();
 
-    internal async void OpenRegistration()
+    private async void OpenRegistration_Click(object sender, RoutedEventArgs e)
     {
         if (!ViewModel.CanRegister) return;
         var editor = new CustomerEditorViewModel(ViewModel.Offices);

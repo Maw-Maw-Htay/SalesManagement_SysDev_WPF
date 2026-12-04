@@ -683,6 +683,7 @@ public partial class SalesManagementContext : DbContext
                 .HasConstraintName("FK_T_WarehousingDetail_ToT_Warehousing");
         });
 
+        MapInventoryRecords(modelBuilder);
         OnModelCreatingPartial(modelBuilder);
     }
 

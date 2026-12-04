@@ -110,7 +110,13 @@ internal sealed class BusinessHistoryWindow : HistoryReadOnlyWindow
         modules.SelectedItem = authorized.Contains(module) ? module : authorized.FirstOrDefault();
         AutomationProperties.SetName(modules, "業務区分"); AutomationProperties.SetName(search, "伝票番号・名称で検索");
         var filters = new DockPanel(); filters.Children.Add(modules);
-        var reload = new Button { Content = "再読込", Margin = new Thickness(8,0,0,0) };
+        var reloadIcon = new LucideIcon { Width = 15, Height = 15, Margin = new Thickness(0, 0, 6, 0) };
+        reloadIcon.SetResourceReference(LucideIcon.DataProperty, "IconRefresh");
+        var reloadContent = new StackPanel { Orientation = Orientation.Horizontal };
+        reloadContent.Children.Add(reloadIcon);
+        reloadContent.Children.Add(new TextBlock { Text = "再読込", VerticalAlignment = VerticalAlignment.Center });
+        var reload = new Button { Content = reloadContent, Margin = new Thickness(8,0,0,0) };
+        AutomationProperties.SetName(reload, "再読込");
         DockPanel.SetDock(reload, Dock.Right); filters.Children.Add(reload); filters.Children.Add(search);
         Body.RowDefinitions.Add(new() { Height = GridLength.Auto }); Body.RowDefinitions.Add(new() { Height = GridLength.Auto }); Body.RowDefinitions.Add(new());
         Body.Children.Add(filters); Grid.SetRow(message, 1); Body.Children.Add(message); Grid.SetRow(grid, 2); Body.Children.Add(grid);
