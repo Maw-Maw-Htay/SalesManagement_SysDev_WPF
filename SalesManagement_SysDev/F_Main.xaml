@@ -246,15 +246,21 @@
                         </StackPanel>
                     </Button>
                 </StackPanel>
-                <Button x:Name="accountButton" DockPanel.Dock="Bottom" Click="LoginManagement_Click" Style="{StaticResource NavigationButton}" ToolTip="アカウント設定" AutomationProperties.Name="アカウント設定">
+                <Button x:Name="accountButton" DockPanel.Dock="Bottom" Click="AccountButton_Click" MouseEnter="AccountMenu_MouseEnter" MouseLeave="AccountMenu_MouseLeave" Style="{StaticResource NavigationButton}" ToolTip="アカウント設定" AutomationProperties.Name="アカウント設定">
                     <StackPanel Orientation="Horizontal">
                         <local:LucideIcon Data="{StaticResource IconCustomer}" Width="18" Height="18" Style="{StaticResource SidebarIcon}" />
                         <TextBlock Text="アカウント設定" Style="{StaticResource SidebarLabel}" />
                     </StackPanel>
                 </Button>
-                <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Height="20" Margin="0,4,0,0" VerticalAlignment="Center" Style="{StaticResource SidebarExpandedContent}">
-                    <TextBlock Text="設定" Style="{StaticResource SidebarCategoryLabel}" />
-                </StackPanel>
+                <Popup x:Name="accountMenuPopup" PlacementTarget="{Binding ElementName=accountButton}" Placement="Top" VerticalOffset="-6" AllowsTransparency="True" StaysOpen="True" PopupAnimation="Fade">
+                    <Border x:Name="accountMenuSurface" Width="208" Padding="8" Background="{StaticResource ThemeSurface}" BorderBrush="{StaticResource ThemeBorder}" BorderThickness="1" CornerRadius="10" MouseEnter="AccountMenu_MouseEnter" MouseLeave="AccountMenu_MouseLeave">
+                        <StackPanel>
+                            <Button Content="プロフィール" Click="ProfileMenu_Click" Style="{StaticResource ThemeButton}" Height="38" HorizontalContentAlignment="Left" Margin="0,0,0,4" />
+                            <Button Content="ヘルプ" Click="HelpMenu_Click" Style="{StaticResource ThemeButton}" Height="38" HorizontalContentAlignment="Left" Margin="0,0,0,4" />
+                            <Button Content="ログアウト" Click="Logout_Click" Style="{StaticResource ThemeButton}" Height="38" HorizontalContentAlignment="Left" Foreground="{StaticResource ThemeDangerText}" Background="{StaticResource ThemeDangerSurface}" BorderBrush="{StaticResource ThemeDangerBorder}" />
+                        </StackPanel>
+                    </Border>
+                </Popup>
                 <Border DockPanel.Dock="Bottom" Height="1" Background="{StaticResource ThemeSidebarSeparator}" Margin="16,8,16,8" />
                 <ScrollViewer Background="{Binding Background, ElementName=mainSidebar}" HorizontalScrollBarVisibility="Disabled">
                     <ScrollViewer.Template>
@@ -417,13 +423,36 @@
                             <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
                         <Grid Grid.Row="0" Margin="0,0,0,16">
-                            <TextBlock Text="ログイン管理" Foreground="{StaticResource ThemeText}" VerticalAlignment="Center" FontSize="{StaticResource TypographyPageTitleSize}" FontWeight="{StaticResource TypographyBold}" />
+                            <TextBlock x:Name="accountPageTitle" Text="プロフィール" Foreground="{StaticResource ThemeText}" VerticalAlignment="Center" FontSize="{StaticResource TypographyPageTitleSize}" FontWeight="{StaticResource TypographyBold}" />
                         </Grid>
-                        <StackPanel Grid.Row="1" MaxWidth="680" HorizontalAlignment="Stretch">
+                        <StackPanel x:Name="profilePageContent" Grid.Row="1" MaxWidth="680" HorizontalAlignment="Stretch">
                             <Border Background="{StaticResource ThemeSurface}" BorderBrush="{StaticResource ThemeBorder}" BorderThickness="1" CornerRadius="8" Padding="24" Margin="0,0,0,16">
                                 <StackPanel>
-                                    <TextBlock Text="ログイン中の社員" Foreground="{StaticResource ThemeText}" FontSize="{StaticResource TypographySectionSize}" FontWeight="{StaticResource TypographySemiBold}" />
-                                    <Grid Margin="0,14,0,0">
+                                    <TextBlock Text="個人情報" Foreground="{StaticResource ThemeText}" FontSize="{StaticResource TypographySectionSize}" FontWeight="{StaticResource TypographySemiBold}" />
+                                    <Grid Margin="0,14,0,16">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="108" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <Grid Grid.Column="0" Width="88" Height="88" HorizontalAlignment="Left">
+                                            <Ellipse Fill="{StaticResource ThemePaleBlue}" />
+                                            <Image x:Name="profilePhoto" Width="88" Height="88" Stretch="UniformToFill" Visibility="Collapsed">
+                                                <Image.Clip>
+                                                    <EllipseGeometry Center="44,44" RadiusX="44" RadiusY="44" />
+                                                </Image.Clip>
+                                            </Image>
+                                            <TextBlock x:Name="profileInitials" Text="?" Foreground="{StaticResource ThemePrimary}" FontSize="32" FontWeight="{StaticResource TypographyBold}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                        </Grid>
+                                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                            <TextBlock Text="プロフィール写真" Foreground="{StaticResource ThemeSecondaryText}" FontSize="{StaticResource TypographyLabelSize}" FontWeight="{StaticResource TypographyMedium}" />
+                                            <StackPanel Orientation="Horizontal" Margin="0,9,0,0">
+                                                <Button Content="写真を変更" Click="ChangeProfilePhoto_Click" Style="{StaticResource ThemeButton}" Height="36" Padding="10,4" />
+                                                <Button Content="写真を削除" Click="DeleteProfilePhoto_Click" Style="{StaticResource ThemeButton}" Height="36" Padding="10,4" Margin="8,0,0,0" Foreground="{StaticResource ThemeDangerText}" />
+                                            </StackPanel>
+                                            <TextBlock x:Name="profilePhotoMessage" Foreground="{StaticResource ThemeSecondaryText}" Margin="0,5,0,0" FontSize="{StaticResource TypographyValidationSize}" TextWrapping="Wrap" />
+                                        </StackPanel>
+                                    </Grid>
+                                    <Grid Margin="0,0,0,0">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="110" />
                                             <ColumnDefinition Width="*" />
@@ -432,13 +461,22 @@
                                             <RowDefinition Height="Auto" />
                                             <RowDefinition Height="Auto" />
                                             <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="Auto" />
                                         </Grid.RowDefinitions>
                                         <TextBlock Grid.Row="0" Text="名前" Foreground="{StaticResource ThemeText}" Margin="0,0,0,10" FontSize="{StaticResource TypographyLabelSize}" FontWeight="{StaticResource TypographyMedium}" />
                                         <TextBlock x:Name="loginName" Grid.Row="0" Grid.Column="1" Foreground="{StaticResource ThemeText}" Margin="0,0,0,10" TextWrapping="Wrap" FontSize="{StaticResource TypographyBodySize}" FontWeight="{StaticResource TypographyRegular}" />
                                         <TextBlock Grid.Row="1" Text="社員ID" Foreground="{StaticResource ThemeText}" Margin="0,0,0,10" FontSize="{StaticResource TypographyLabelSize}" FontWeight="{StaticResource TypographyMedium}" />
                                         <TextBlock x:Name="loginId" Grid.Row="1" Grid.Column="1" Foreground="{StaticResource ThemeText}" Margin="0,0,0,10" FontSize="{StaticResource TypographyBodySize}" FontWeight="{StaticResource TypographyRegular}" />
-                                        <TextBlock Grid.Row="2" Text="携帯電話" Foreground="{StaticResource ThemeText}" FontSize="{StaticResource TypographyLabelSize}" FontWeight="{StaticResource TypographyMedium}" />
-                                        <TextBlock x:Name="loginPhone" Grid.Row="2" Grid.Column="1" Foreground="{StaticResource ThemeText}" TextWrapping="Wrap" FontSize="{StaticResource TypographyBodySize}" FontWeight="{StaticResource TypographyRegular}" />
+                                        <TextBlock Grid.Row="2" Text="役職" Foreground="{StaticResource ThemeText}" Margin="0,0,0,10" FontSize="{StaticResource TypographyLabelSize}" FontWeight="{StaticResource TypographyMedium}" />
+                                        <TextBlock x:Name="loginRole" Grid.Row="2" Grid.Column="1" Foreground="{StaticResource ThemeText}" Margin="0,0,0,10" FontSize="{StaticResource TypographyBodySize}" FontWeight="{StaticResource TypographyRegular}" />
+                                        <TextBlock Grid.Row="3" Text="営業所" Foreground="{StaticResource ThemeText}" Margin="0,0,0,10" FontSize="{StaticResource TypographyLabelSize}" FontWeight="{StaticResource TypographyMedium}" />
+                                        <TextBlock x:Name="loginOffice" Grid.Row="3" Grid.Column="1" Foreground="{StaticResource ThemeText}" Margin="0,0,0,10" TextWrapping="Wrap" FontSize="{StaticResource TypographyBodySize}" FontWeight="{StaticResource TypographyRegular}" />
+                                        <TextBlock Grid.Row="4" Text="携帯電話" Foreground="{StaticResource ThemeText}" Margin="0,0,0,10" FontSize="{StaticResource TypographyLabelSize}" FontWeight="{StaticResource TypographyMedium}" />
+                                        <TextBlock x:Name="loginPhone" Grid.Row="4" Grid.Column="1" Foreground="{StaticResource ThemeText}" Margin="0,0,0,10" TextWrapping="Wrap" FontSize="{StaticResource TypographyBodySize}" FontWeight="{StaticResource TypographyRegular}" />
+                                        <TextBlock Grid.Row="5" Text="入社日" Foreground="{StaticResource ThemeText}" FontSize="{StaticResource TypographyLabelSize}" FontWeight="{StaticResource TypographyMedium}" />
+                                        <TextBlock x:Name="loginHireDate" Grid.Row="5" Grid.Column="1" Foreground="{StaticResource ThemeText}" FontSize="{StaticResource TypographyBodySize}" FontWeight="{StaticResource TypographyRegular}" />
                                     </Grid>
                                 </StackPanel>
                             </Border>
@@ -455,21 +493,6 @@
                                     <TextBlock x:Name="passwordMessage" Margin="0,10,0,0" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" FontSize="{StaticResource TypographyValidationSize}" FontWeight="{StaticResource TypographyRegular}" />
                                     <Button x:Name="changePasswordButton" Content="パスワードを変更" Click="ChangePassword_Click" Width="176" Height="40" HorizontalAlignment="Left"
                                             Style="{StaticResource ThemePrimaryButton}" Margin="0,14,0,0" Cursor="Hand" IsEnabled="False" FontSize="{StaticResource TypographyButtonSize}" FontWeight="{StaticResource TypographySemiBold}" />
-                                </StackPanel>
-                            </Border>
-                            <Border Background="{StaticResource ThemeSurface}" BorderBrush="{StaticResource ThemeBorder}" BorderThickness="1" CornerRadius="8" Padding="24">
-                                <StackPanel>
-                                    <TextBlock Text="ログアウト" Foreground="{StaticResource ThemeText}" FontSize="{StaticResource TypographySectionSize}" FontWeight="{StaticResource TypographySemiBold}" />
-                                    <TextBlock Text="作業を終える場合は、ログアウトしてログイン画面へ戻ります。" Foreground="{StaticResource ThemeText}" Margin="0,6,0,14" TextWrapping="Wrap" FontSize="{StaticResource TypographyValidationSize}" FontWeight="{StaticResource TypographyRegular}" />
-                                    <Button Click="Logout_Click" Width="136" Height="40" HorizontalAlignment="Right"
-                                            Background="{StaticResource ThemeSurface}" Foreground="{StaticResource ThemeText}" BorderBrush="{StaticResource ThemeBorder}"
-                                            Cursor="Hand" AutomationProperties.Name="ログアウト" FontSize="{StaticResource TypographyButtonSize}" FontWeight="{StaticResource TypographySemiBold}">
-                                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                                            <local:LucideIcon Data="{StaticResource IconLogout}" Width="16" Height="16" Stroke="{StaticResource ThemeIconPrimary}" />
-                                            <Border Width="8" />
-                                            <TextBlock Text="ログアウト" />
-                                        </StackPanel>
-                                    </Button>
                                 </StackPanel>
                             </Border>
                         </StackPanel>

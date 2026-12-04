@@ -1,10 +1,12 @@
 using System.Reflection;
+using System.IO;
+using System.Text;
 using SalesManagement_SysDev;
 
 internal static partial class Program
 {
     private static int checks;
-    private static int Main(string[] args)
+    private static async Task<int> Main(string[] args)
     {
         try
         {
@@ -15,6 +17,8 @@ internal static partial class Program
             }
             CheckSearchAndFormatting();
             CheckMonthlyVisibleSummary();
+            CheckAnalytics();
+            await CheckCsvOutputAsync();
             CheckPermissionsAndHideValidation();
             Console.WriteLine($"PASS: {checks} sales management checks.");
             return 0;
@@ -22,6 +26,101 @@ internal static partial class Program
         catch (Exception ex) { Console.Error.WriteLine(ex); return 1; }
         finally { AppSession.Employee = null; }
     }
+
+    private static void CheckAnalytics()
+    {
+        var sales = new[]
+        {
+            Sale(1, new DateTime(2025, 2, 2), 1, "顧客A", 4, "社員A", 8, "営業所A", 400m),
+            Sale(2, new DateTime(2025, 2, 18), 1, "顧客A", 4, "社員A", 9, "営業所B", 100m),
+            Sale(3, new DateTime(2025, 3, 10), 2, "顧客B", 5, "社員B", 8, "営業所A", 300m),
+            Sale(4, new DateTime(2025, 3, 12), 3, "非表示顧客", 6, "非表示社員", 9, "営業所B", 900m)
+                with { ManagementFlag = SalesService.HiddenFlag }
+        };
+
+        var monthly = SalesService.BuildMonthlySeries(sales, new DateTime(2025, 2, 1), new DateTime(2025, 4, 30));
+        Check(monthly.Count == 3, "monthly chart creates every month in the selected range");
+        Check(monthly[0] == new SalesMonthPoint(new DateTime(2025, 2, 1), 2, 500m), "monthly chart groups stored totals and counts");
+        Check(monthly[1] == new SalesMonthPoint(new DateTime(2025, 3, 1), 1, 300m), "monthly chart excludes hidden records");
+        Check(monthly[2] == new SalesMonthPoint(new DateTime(2025, 4, 1), 0, 0m), "monthly chart fills empty months with zero");
+
+        var customers = SalesService.BuildRanking(sales, new DateTime(2025, 2, 1), new DateTime(2025, 3, 31), SalesRankingCategory.Customer);
+        Check(customers.Count == 2 && customers[0].Name == "顧客A" && customers[0].Amount == 500m
+            && customers[0].Count == 2 && customers[0].SharePercent == 62.5m, "customer ranking sorts totals and calculates share");
+        var employees = SalesService.BuildRanking(sales, new DateTime(2025, 2, 1), new DateTime(2025, 3, 31), SalesRankingCategory.Employee);
+        Check(employees[0].Name == "社員A" && employees[0].Amount == 500m && employees[0].AverageAmount == 250m,
+            "employee ranking calculates average sale amount");
+        var offices = SalesService.BuildRanking(sales, new DateTime(2025, 2, 1), new DateTime(2025, 3, 31), SalesRankingCategory.Office);
+        Check(offices[0].Name == "営業所A" && offices[0].Amount == 700m && offices[0].SharePercent == 87.5m,
+            "office ranking aggregates sales and calculates share");
+
+        var many = Enumerable.Range(1, 12).Select(i => Sale(i, new DateTime(2025, 2, 1), i,
+            $"顧客{i:00}", 1, "担当", 1, "営業所", i * 10m)).ToArray();
+        var topTen = SalesService.BuildRanking(many, new DateTime(2025, 2, 1), new DateTime(2025, 2, 28), SalesRankingCategory.Customer);
+        Check(topTen.Count == 10 && topTen[0].Amount == 120m && topTen[0].Rank == 1 && topTen[9].Amount == 30m,
+            "ranking returns the ten highest totals in descending order");
+        var emptyAnalytics = new SalesAnalyticsViewModel([]);
+        Check(!emptyAnalytics.HasRankingRows && emptyAnalytics.RankingEmptyMessage.Contains("ありません", StringComparison.Ordinal),
+            "empty rankings provide a helpful no-data message");
+
+        var criteria = new SalesSearchCriteria("顧客A", new DateTime(2025, 2, 1), new DateTime(2025, 2, 28),
+            4, 8, 300m, 500m);
+        var filtered = SalesFilter.Filter(sales, criteria, SalesStatusTab.Visible);
+        Check(filtered.Count == 1 && filtered[0].Id == 1, "shared list filters return all matching visible records");
+        Check(SalesFilter.Filter(sales, criteria with { Keyword = "", EndDate = new DateTime(2025, 3, 31), EmployeeId = null, OfficeId = null,
+            MinimumAmount = null, MaximumAmount = null }, SalesStatusTab.Hidden).Count == 1,
+            "shared list filters honor the hidden status tab");
+        var allMatching = new[]
+        {
+            Sale(10, new DateTime(2025, 2, 5), 1, "顧客A", 4, "社員A", 8, "営業所A", 400m),
+            Sale(11, new DateTime(2025, 2, 20), 1, "顧客A", 4, "社員A", 8, "営業所A", 350m)
+        };
+        Check(SalesFilter.Filter(allMatching, criteria, SalesStatusTab.Visible).Count == 2,
+            "CSV filter source includes every matching record rather than one displayed row");
+
+        var thisMonth = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
+        var analytics = new SalesAnalyticsViewModel([
+            Sale(20, thisMonth.AddMonths(-1), 1, "顧客", 4, "社員", 8, "営業所", 300m),
+            Sale(21, thisMonth, 1, "顧客", 4, "社員", 8, "営業所", 500m)
+        ]);
+        Check(analytics.Months.Count == 12, "analytics window defaults to the latest twelve months");
+        Check(analytics.ComparisonText.Contains("+200円", StringComparison.Ordinal)
+            && analytics.ComparisonText.Contains("+66.7%", StringComparison.Ordinal),
+            "analytics window compares the last displayed month with its previous month");
+    }
+
+    private static async Task CheckCsvOutputAsync()
+    {
+        AppSession.Employee = Employee("管理者");
+        var sale = Sale(1, new DateTime(2025, 2, 1), 1, "=1+1,\"x\"\n二行目", 2,
+            "社員, \"一\"", 3, "東京営業所", 1234m);
+        using var text = new StringWriter();
+        await SalesService.WriteCsvAsync([sale], text);
+        var csv = text.ToString();
+        Check(csv.StartsWith("売上番号,売上日,注文番号,顧客名,担当社員,営業所,売上金額,管理状態", StringComparison.Ordinal),
+            "CSV writes the expected Japanese header");
+        Check(csv.Contains("\"'=1+1,\"\"x\"\"\n二行目\"", StringComparison.Ordinal),
+            "CSV quotes commas, newlines, quotes, and formula-like text safely");
+        Check(csv.Contains("\"社員, \"\"一\"\"\"", StringComparison.Ordinal), "CSV escapes embedded quotation marks");
+
+        using var bytes = new MemoryStream();
+        await using (var writer = new StreamWriter(bytes, new UTF8Encoding(encoderShouldEmitUTF8Identifier: true), 1024, leaveOpen: true))
+        {
+            await SalesService.WriteCsvAsync([sale], writer);
+            await writer.FlushAsync();
+        }
+        var output = bytes.ToArray();
+        Check(output.Length >= 3 && output[0] == 0xEF && output[1] == 0xBB && output[2] == 0xBF,
+            "CSV stream starts with a UTF-8 BOM for Excel");
+        var decoded = new UTF8Encoding(encoderShouldEmitUTF8Identifier: true).GetString(output, 0, output.Length);
+        Check(decoded.StartsWith("\uFEFF売上番号,売上日", StringComparison.Ordinal), "BOM CSV round-trips its Japanese header as UTF-8");
+        AppSession.Employee = null;
+    }
+
+    private static SalesRecord Sale(int id, DateTime date, int customerId, string customerName,
+        int employeeId, string employeeName, int officeId, string officeName, decimal amount) =>
+        new(id, date, id + 100, customerId, customerName, officeId, officeName, employeeId, employeeName,
+            SalesService.ActiveFlag, null, 1, amount);
 
     private static void CheckSearchAndFormatting()
     {

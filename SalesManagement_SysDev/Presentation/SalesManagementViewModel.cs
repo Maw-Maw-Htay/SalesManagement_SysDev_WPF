@@ -100,6 +100,8 @@ public sealed class SalesManagementViewModel : ViewModelBase, IDisposable
     public bool IsLoading { get => isLoading; private set { if (Set(ref isLoading, value)) NotifyActions(); } }
     public bool IsBusy { get => isBusy; private set { if (Set(ref isBusy, value)) NotifyActions(); } }
     public bool CanReload => !IsLoading && !IsBusy;
+    public bool CanExport => !IsLoading && !IsBusy && SalesService.CanView;
+    public bool CanOpenAnalytics => !IsLoading && !IsBusy && SalesService.CanView;
     public bool CanHideSales => SalesService.CanHide;
     public bool CanHideSelected => CanHideSales && CanReload && SelectedRow is { IsSelectable: true }
         && ActiveTab != SalesStatusTab.Hidden;
@@ -226,6 +228,28 @@ public sealed class SalesManagementViewModel : ViewModelBase, IDisposable
         finally { IsBusy = false; }
     }
 
+    public IReadOnlyList<SalesRecord> GetAnalyticsSalesSnapshot() => sourceRows.Select(x => x.Data).ToArray();
+
+    public bool TryGetExportRows(out IReadOnlyList<SalesRecord> sales, out string error)
+    {
+        sales = [];
+        if (!SalesService.CanView)
+        {
+            error = "売上情報を出力する権限がありません。";
+            return false;
+        }
+        var parseError = SalesFilter.ParseAmountRange(MinimumAmount, MaximumAmount, out var minimum, out var maximum);
+        var criteria = new SalesSearchCriteria(Keyword, StartDate, EndDate,
+            EmployeeSelection > 0 ? EmployeeSelection : null,
+            OfficeSelection > 0 ? OfficeSelection : null, minimum, maximum);
+        error = parseError ?? SalesFilter.Validate(criteria) ?? "";
+        if (error.Length > 0) return false;
+
+        // Use the complete authorized source collection, not the grid's visual rows or realized containers.
+        sales = SalesFilter.Filter(sourceRows.Select(x => x.Data), criteria, ActiveTab);
+        return true;
+    }
+
     private void ScheduleSearch()
     {
         Notify(nameof(HasConditions));
@@ -240,10 +264,10 @@ public sealed class SalesManagementViewModel : ViewModelBase, IDisposable
             EmployeeSelection > 0 ? EmployeeSelection : null,
             OfficeSelection > 0 ? OfficeSelection : null, minimum, maximum);
         SearchError = parseError ?? SalesFilter.Validate(criteria) ?? "";
-        IEnumerable<SalesRow> filtered = string.IsNullOrWhiteSpace(SearchError)
-            ? sourceRows.Where(row => SalesFilter.Matches(row.Data, criteria, ActiveTab))
-            : [];
-        var matches = filtered.ToArray();
+        var matchedIds = string.IsNullOrWhiteSpace(SearchError)
+            ? SalesFilter.Filter(sourceRows.Select(row => row.Data), criteria, ActiveTab).Select(sale => sale.Id).ToHashSet()
+            : new HashSet<int>();
+        var matches = sourceRows.Where(row => matchedIds.Contains(row.Data.Id)).ToArray();
         var ids = matches.Select(x => x.Data.Id).ToHashSet();
         if (SelectedRow != null && !ids.Contains(SelectedRow.Data.Id)) ClearSelection();
         Rows.Clear(); foreach (var row in matches) Rows.Add(row);
@@ -282,7 +306,8 @@ public sealed class SalesManagementViewModel : ViewModelBase, IDisposable
 
     private void NotifyActions()
     {
-        Notify(nameof(CanReload)); Notify(nameof(CanHideSelected)); Notify(nameof(ShowEmptyState));
+        Notify(nameof(CanReload)); Notify(nameof(CanExport)); Notify(nameof(CanOpenAnalytics));
+        Notify(nameof(CanHideSelected)); Notify(nameof(ShowEmptyState));
     }
 
     public static string FormatCurrency(decimal amount) => "¥" + amount.ToString("#,##0;-#,##0", CultureInfo.GetCultureInfo("ja-JP"));
