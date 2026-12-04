@@ -33,7 +33,7 @@
 
 - `Entity/SalesManagementContext.cs` が既存SQL Serverスキーマのテーブル、外部キー、列型を定義します。通常起動は環境変数 `SALESMANAGEMENT_CONNECTION_STRING` があればその接続先を使います。既定ではLocalDBの `SalesManagement` にWindows認証で接続します。練習・デモ起動では専用のLocalDBを使います。
 - 受注確定で注文を作成し、注文確定で在庫を減らして出庫を作成します。出庫確定で入荷、入荷確定で出荷を作成します。出荷確定で売上を作成し、条件が一致する既存売上があれば再利用します。発注と入庫は発注明細と入庫の実績を共有し、棚入れ確定で在庫が増えます。各段階の状態、取引データの論理取消、重複防止、拠点、履歴を変えるPRは隣接機能と一緒に確認します。
-- 通常起動は接続を確認した後、不足している社員認証・納品希望日・履歴の列やテーブルを準備します。更新できない場合は、DB管理者がスキーマと更新権限を確認します。初回起動の前に開発用DBとテストアカウントを用意してください。練習起動では専用DBにサンプルデータも準備します。
+- 通常起動は接続を確認した後、不足している社員認証・納品希望日・履歴の列やテーブルと、発注の営業所列を確認します。既存LocalDBにDB所有者で接続した場合は不足分を準備します。更新できない場合は、DB管理者がスキーマと更新権限を確認します。初回起動の前に開発用DBとテストアカウントを用意してください。練習起動では専用DBにサンプルデータも準備します。
 
 ## 共有ファイルを変更するとき
 
@@ -187,11 +187,11 @@
 
    ```powershell
    SqlLocalDB info MSSQLLocalDB
-   sqlcmd -S '(localdb)\MSSQLLocalDB' -E -d 'SalesManagement' -l 5 -b -Q "SET NOCOUNT ON; SELECT DB_NAME() AS db, COL_LENGTH(N'dbo.M_Employee', N'EmPasswordHash') AS employee_hash_column, COL_LENGTH(N'dbo.T_Order', N'OrDeliveryDate') AS order_delivery_column, OBJECT_ID(N'dbo.T_EmployeeAssignmentHistory', N'U') AS employee_history_table, OBJECT_ID(N'dbo.T_OrderOperationHistory', N'U') AS order_history_table;"
+   sqlcmd -S '(localdb)\MSSQLLocalDB' -E -d 'SalesManagement' -l 5 -b -Q "SET NOCOUNT ON; SELECT DB_NAME() AS db, COL_LENGTH(N'dbo.M_Employee', N'EmPasswordHash') AS employee_hash_column, COL_LENGTH(N'dbo.T_Order', N'OrDeliveryDate') AS order_delivery_column, OBJECT_ID(N'dbo.T_EmployeeAssignmentHistory', N'U') AS employee_history_table, OBJECT_ID(N'dbo.T_OrderOperationHistory', N'U') AS order_history_table, COL_LENGTH(N'dbo.T_Hattyu', N'RegisteredOfficeId') AS purchase_office_column;"
    ```
 
    接続できない場合はインスタンス名とLocalDBの状態を確認し、開発用インスタンスを起動して再試行します。列・テーブルの確認結果が `NULL` の場合は、DB担当が開発用スキーマを確認します。既存スキーマの準備を行う `DatabaseInitializer` の処理にはDDLやデータ投入もあるため、適用範囲を確認した開発用DBで扱います。
-4. `SalesManagement_SysDev` をスタートアッププロジェクトにして、開発用DBでF5起動します。ログイン成功時に旧形式の認証情報が更新される場合があるため、開発用アカウントで確認します。接続結果、入力エラー、正常ログイン、ログアウト、メニューとホームの遷移を確認します。上表のロールを使い、表示対象、所属営業所の範囲、権限のない操作の拒否を確認します。受注では一覧→詳細→更新→一覧、編集中の離脱、明細取消と履歴を確認します。連携を変えた場合は、関係する確定処理と二重実行時の挙動も開発用データで確認します。
+4. `SalesManagement_SysDev` をスタートアッププロジェクトにして、開発用DBでF5起動します。開発用アカウントで確認します。接続結果、入力エラー、正常ログイン、ログアウト、メニューとホームの遷移を確認します。上表のロールを使い、表示対象、所属営業所の範囲、権限のない操作の拒否を確認します。受注では一覧→詳細→更新→一覧、編集中の離脱、明細取消と履歴を確認します。連携を変えた場合は、関係する確定処理と二重実行時の挙動も開発用データで確認します。
 
 ### この作業での確認結果
 

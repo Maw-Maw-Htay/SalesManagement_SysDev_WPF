@@ -648,11 +648,6 @@ internal static class Program
         Console.WriteLine($"READ ONLY {model.OrderNumber}: {snapshot.Lines.Count} detail lines, {records.Count} audit records, total ¥{model.Total:N0}.");
         host.Close();view.Close();owner.Close();
         Check(!db.ChangeTracker.HasChanges(),"read-only verification leaves the existing database unchanged");
-        var login=new LoginViewModel(()=>throw new InvalidOperationException("Connection checks must not authenticate."),()=>{});
-        var prepare = login.PrepareDatabaseAsync();
-        Wait(prepare);
-        Check(prepare.Result && login.DatabaseReady && login.LoginLabel=="ログイン",
-            "the login screen's actual connection check reaches Ready without authenticating or initializing data");
     }
     private static OrderHideResult Hide(int id, string? reason=" 重複登録\r\n確認済み ", int? employee=null)
     {
@@ -728,25 +723,39 @@ internal static class Program
         Environment.SetEnvironmentVariable(setting, testConnection);
         try
         {
+            using (var db = Context())
+                db.Database.ExecuteSqlRaw("ALTER TABLE dbo.T_Hattyu DROP COLUMN RegisteredOfficeId;");
+            var login = new LoginViewModel(() => throw new InvalidOperationException("Schema checks must not authenticate."), () => { });
+            var prepare = login.PrepareDatabaseAsync();
+            Wait(prepare);
+            if (!new SqlConnectionStringBuilder(testConnection).DataSource.StartsWith("(localdb)\\", StringComparison.OrdinalIgnoreCase))
+            {
+                Check(!prepare.Result && !login.DatabaseReady && login.Message.Contains("T_Hattyu.RegisteredOfficeId"),
+                    "login names the missing purchase office column when automatic preparation is unavailable");
+                using (var db = Context()) PurchaseSchemaInitializer.EnsureReady(db);
+                prepare = login.PrepareDatabaseAsync();
+                Wait(prepare);
+            }
+            Check(prepare.Result && login.DatabaseReady && login.LoginLabel == "ログイン",
+                $"login reaches Ready with the purchase office column prepared: {login.Message}");
+            using (var db = Context())
+                Check(db.THattyus.Single().RegisteredOfficeId == null,
+                    "startup preserves the legacy purchase and leaves its office unset");
+
             var rejected = BusinessService.LoginAsync(1, "wrong");
             Wait(rejected);
             Check(rejected.Result == null, "async login rejects an incorrect password");
             using (var db = Context())
-                Check(db.MEmployees.Single().EmPasswordHash == null, "an incorrect password does not migrate legacy credentials");
+                Check(db.MEmployees.Single() is { EmPassword: "test", EmPasswordHash: null },
+                    "an incorrect password leaves the stored credentials unchanged");
 
-            var migrated = BusinessService.LoginAsync(1, "test");
-            Wait(migrated);
-            Check(migrated.Result is { EmId: 1, Po.PoName: "営業", EmPasswordHash: null },
-                "async login returns the assigned role without the password hash");
-            using (var db = Context())
-            {
-                var employee = db.MEmployees.Single();
-                Check(employee.EmPassword != "test" && EmployeePasswordHasher.Verify("test", employee.EmPasswordHash),
-                    "async login migrates the valid legacy password in the disposable database");
-            }
             var signedIn = BusinessService.LoginAsync(1, "test");
             Wait(signedIn);
-            Check(signedIn.Result?.EmId == 1, "async login accepts the migrated password on the next attempt");
+            Check(signedIn.Result is { EmId: 1, Po.PoName: "営業", EmPasswordHash: null } session
+                && session.EmPassword != "test", "async login returns the assigned role without the stored credentials");
+            using (var db = Context())
+                Check(db.MEmployees.Single() is { EmPassword: "test", EmPasswordHash: null },
+                    "a successful login leaves the stored credentials unchanged");
         }
         finally { Environment.SetEnvironmentVariable(setting, original); }
     }
@@ -760,6 +769,7 @@ internal static class Program
             Sc=new MSmallClassification {ScName="入力機器",Mc=new MMajorClassification {McName="電子機器"}},Ma=new MMaker {MaName="検証メーカー"}};
         foreach (var index in Enumerable.Range(1,5)) db.Add(new TOrder {So=office,Em=employee,Cl=customer,OrDate=DateTime.Today,
             OrStateFlag=index==5?1:0,TOrderDetails=[new TOrderDetail {Pr=product,OrQuantity=2,OrTotalPrice=2000}]});
+        db.Add(new THattyu { Ma=product.Ma, Em=employee, HaDate=DateTime.Today, WaWarehouseFlag=0 });
         db.Add(new TStock {Pr=product,StQuantity=50});
         foreach (var entry in db.ChangeTracker.Entries())
         foreach (var property in entry.Properties.Where(p=>p.Metadata.ClrType==typeof(string) && !p.Metadata.IsNullable && p.CurrentValue==null)) property.CurrentValue="test";

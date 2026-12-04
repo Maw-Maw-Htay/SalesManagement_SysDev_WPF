@@ -106,7 +106,7 @@ public sealed class LoginViewModel : ViewModelBase
             SetConnection("Failed");
             ClearFieldErrors();
             ShowFeedback(schemaCheckFailed
-                ? "必要な社員・受注履歴テーブルや列を準備できませんでした。DB管理者に接続先のスキーマを確認してもらい、「接続を再試行」を押してください。"
+                ? "DBの準備ができませんでした。DB管理者に社員・受注の列と履歴テーブル、および発注の営業所列（T_Hattyu.RegisteredOfficeId）の確認を依頼し、「接続を再試行」を押してください。"
                 : SalesManagementContext.IsDemoMode
                 ? "SalesManagement_Demo の準備を確認できませんでした。デモデータを準備してから「接続を再試行」を押してください。"
                 : "接続を確認できませんでした。SQL Server LocalDB (MSSQLLocalDB) と SalesManagement データベースの状態を確認し、「接続を再試行」を押してください。",
@@ -119,6 +119,11 @@ public sealed class LoginViewModel : ViewModelBase
 
     private static async Task EnsureLoginSchemaAsync(SalesManagementContext db, CancellationToken cancellationToken)
     {
+        const int missingEmployeeSchema = 1;
+        const int missingOrderSchema = 2;
+        const int missingPurchaseSchema = 4;
+        const int canPrepareSchema = 8;
+
         var connection = db.Database.GetDbConnection();
         if (connection.State != System.Data.ConnectionState.Open)
             await connection.OpenAsync(cancellationToken);
@@ -128,21 +133,23 @@ public sealed class LoginViewModel : ViewModelBase
                 OR OBJECT_ID(N'dbo.T_EmployeeAssignmentHistory', N'U') IS NULL THEN 1 ELSE 0 END
               + CASE WHEN COL_LENGTH(N'dbo.T_Order', N'OrDeliveryDate') IS NULL
                 OR OBJECT_ID(N'dbo.T_OrderOperationHistory', N'U') IS NULL THEN 2 ELSE 0 END
-              + CASE WHEN SERVERPROPERTY('IsLocalDB') = 1 AND USER_NAME() = N'dbo' THEN 4 ELSE 0 END;
+              + CASE WHEN COL_LENGTH(N'dbo.T_Hattyu', N'RegisteredOfficeId') IS NULL THEN 4 ELSE 0 END
+              + CASE WHEN SERVERPROPERTY('IsLocalDB') = 1 AND USER_NAME() = N'dbo' THEN 8 ELSE 0 END;
             """;
         var flags = (int)(await command.ExecuteScalarAsync(cancellationToken))!;
-        if ((flags & 3) == 0) return;
-        if ((flags & 4) == 0)
-            throw new InvalidOperationException("Required employee or order history schema is missing.");
+        if ((flags & (missingEmployeeSchema | missingOrderSchema | missingPurchaseSchema)) == 0) return;
+        if ((flags & canPrepareSchema) == 0)
+            throw new InvalidOperationException("Required employee, order, or purchase schema is missing.");
 
         await Task.Run(() =>
         {
-            if ((flags & 1) != 0) EmployeeSchemaInitializer.EnsureReady(db);
-            if ((flags & 2) != 0)
+            if ((flags & missingEmployeeSchema) != 0) EmployeeSchemaInitializer.EnsureReady(db);
+            if ((flags & missingOrderSchema) != 0)
             {
                 OrderSchemaInitializer.EnsureReady(db);
                 OrderHistoryService.EnsureReady(db);
             }
+            if ((flags & missingPurchaseSchema) != 0) PurchaseSchemaInitializer.EnsureReady(db);
         }, cancellationToken);
     }
 
