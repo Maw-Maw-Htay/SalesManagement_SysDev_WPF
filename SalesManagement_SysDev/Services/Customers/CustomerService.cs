@@ -66,10 +66,10 @@ public static class CustomerService
     public const int ActiveFlag = 0;
     // Existing customer data uses 1 with a recorded hide reason. Older WPF builds
     // wrote 2 with a required reason; reasonless 2 records are not safe to restore.
-    public const int HiddenFlag = 1;
-    private const int PreviousWpfHiddenFlag = 2;
+    public const int HiddenFlag = 2;
+    private const int LegacyHiddenFlag = 1;
     public static bool IsRestorable(int flag, string? reason) =>
-        flag == HiddenFlag || flag == PreviousWpfHiddenFlag && !string.IsNullOrWhiteSpace(reason);
+        flag == LegacyHiddenFlag || flag == HiddenFlag && !string.IsNullOrWhiteSpace(reason);
 
     internal sealed record ActorScope(int Id, int OfficeId, string Role)
     {

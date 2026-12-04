@@ -19,7 +19,7 @@ public partial class TWarehousing
 
     public int WaFlag { get; set; }
 
-    public virtual MEmployee Em { get; set; } = null!;
+    public virtual MEmployee? Em { get; set; }
 
     public virtual THattyu Ha { get; set; } = null!;
 

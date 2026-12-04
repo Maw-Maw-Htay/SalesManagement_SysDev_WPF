@@ -45,6 +45,7 @@ internal static partial class Program
                 return 0;
             }
             CheckSearchAndTabs();
+            CheckPendingReceiptMapping();
             CheckValidationAndTransitions();
             CheckPermissionsAndHideReason();
             CheckOutboundUi();
@@ -53,6 +54,16 @@ internal static partial class Program
         }
         catch (Exception ex) { Console.Error.WriteLine(ex); return 1; }
         finally { AppSession.Employee = null; }
+    }
+
+    private static void CheckPendingReceiptMapping()
+    {
+        using var db = new SalesManagementContext();
+        var mapping = db.Model.FindEntityType(typeof(TWarehousing))!;
+        var sql = db.TWarehousings.Select(row => row.Em == null ? "未設定" : row.Em.EmName).ToQueryString();
+        Check(mapping.FindProperty(nameof(TWarehousing.EmId))!.IsNullable
+            && sql.Contains("LEFT JOIN [M_Employee]", StringComparison.Ordinal),
+            "pending receipts allow an unassigned employee and appear in lists");
     }
 
     private static void CheckReadOnlyDatabase(int employeeId, int officeId)

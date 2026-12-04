@@ -74,6 +74,33 @@ public static partial class PurchaseOrderService
                 IF EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.T_Warehousing')
                     AND name = N'WaDate' AND is_nullable = 0)
                     ALTER TABLE dbo.T_Warehousing ALTER COLUMN WaDate date NULL;
+                IF EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.T_Warehousing')
+                    AND name = N'EmID' AND is_nullable = 0)
+                BEGIN
+                    -- Preserve the employee foreign key on the legacy schema during the column change.
+                    DECLARE @legacyEmployeeFk int = OBJECT_ID(N'dbo.FK_T_Warehousing_ToM_Employee', N'F');
+                    DECLARE @hasStandardEmployeeFk bit = CASE WHEN EXISTS (
+                        SELECT 1 FROM sys.foreign_keys AS fk
+                        JOIN sys.foreign_key_columns AS col ON col.constraint_object_id = fk.object_id
+                        WHERE fk.object_id = @legacyEmployeeFk
+                            AND fk.parent_object_id = OBJECT_ID(N'dbo.T_Warehousing')
+                            AND fk.referenced_object_id = OBJECT_ID(N'dbo.M_Employee')
+                            AND COL_NAME(col.parent_object_id, col.parent_column_id) = N'EmID'
+                            AND COL_NAME(col.referenced_object_id, col.referenced_column_id) = N'EmID'
+                            AND fk.delete_referential_action = 1 AND fk.update_referential_action = 0
+                            AND fk.is_disabled = 0 AND fk.is_not_trusted = 0 AND fk.is_not_for_replication = 0
+                            AND (SELECT COUNT(*) FROM sys.foreign_key_columns
+                                WHERE constraint_object_id = fk.object_id) = 1
+                    ) THEN 1 ELSE 0 END;
+                    IF @hasStandardEmployeeFk = 1
+                        ALTER TABLE dbo.T_Warehousing DROP CONSTRAINT FK_T_Warehousing_ToM_Employee;
+
+                    ALTER TABLE dbo.T_Warehousing ALTER COLUMN EmID int NULL;
+
+                    IF @hasStandardEmployeeFk = 1
+                        ALTER TABLE dbo.T_Warehousing WITH CHECK ADD CONSTRAINT FK_T_Warehousing_ToM_Employee
+                            FOREIGN KEY (EmID) REFERENCES dbo.M_Employee (EmID) ON DELETE CASCADE;
+                END;
                 """);
             var receipt = new TWarehousing { HaId = order.HaId, WaFlag = ActiveFlag, WaShelfFlag = 0 };
             foreach (var line in order.THattyuDetails)

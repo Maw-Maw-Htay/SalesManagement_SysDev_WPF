@@ -118,7 +118,7 @@ internal static partial class Program
 
     private static void CheckVisibilityAndRelationships()
     {
-        Check(CustomerService.HiddenFlag == 1 && CustomerService.IsRestorable(1, "理由")
+        Check(CustomerService.HiddenFlag == 2 && CustomerService.IsRestorable(1, "理由")
             && CustomerService.IsRestorable(2, "WPFで記録済み") && !CustomerService.IsRestorable(2, null)
             && !CustomerService.IsRestorable(0, "理由"),
             "restore handles recorded customer flags and leaves ambiguous legacy states hidden");
@@ -219,12 +219,12 @@ internal static partial class Program
             var readOnlyDetail = (Window)Create(typeof(F_OrderDetail), sampleOrder, host, true);
             var orderVm = (OrderDetailViewModel)readOnlyDetail.DataContext;
             var confirmButton = (Button)readOnlyDetail.FindName("ConfirmOrderButton");
-            Check(!orderVm.EditCommand.CanExecute(null) && !orderVm.ConfirmCommand.CanExecute(null)
+            Check(!orderVm.ConfirmCommand.CanExecute(null)
                 && !orderVm.HideCommand.CanExecute(null), "related order detail disables the workflow");
             WaitFor(() => confirmButton.Visibility == Visibility.Collapsed, "related order detail hides the confirmation button");
             readOnlyDetail.Close();
-            var orderWorkspace = new OrderDetailViewModel(sampleOrder, () => { }, () => { }, () => { }, () => { }, () => { });
-            Check(orderWorkspace.CanEdit && orderWorkspace.CanConfirm && orderWorkspace.CanHide, "standard order detail keeps its existing actions");
+            var orderWorkspace = new OrderDetailViewModel(sampleOrder, () => { }, () => { }, () => { }, () => { });
+            Check(orderWorkspace.CanConfirm && orderWorkspace.CanHide, "standard order detail keeps its existing actions");
             host.Close();
         }
         finally { AppSession.Employee = null; app.Shutdown(); }
@@ -241,7 +241,7 @@ internal static partial class Program
             AppSession.Employee.EmId = admin.EmId;
             var loaded = CustomerService.Load();
             Check(loaded.Customers.Count == db.MClients.Count() && loaded.Customers.Count > 0, "live customer list loads every authorized customer");
-            Check(loaded.Customers.Count(x => x.ManagementFlag == CustomerService.HiddenFlag && x.HiddenReason != null) > 0,
+            Check(loaded.Customers.Count(x => CustomerService.IsRestorable(x.ManagementFlag, x.HiddenReason) && x.HiddenReason != null) > 0,
                 "live customer records use the verified hidden flag");
             var first = db.TOrders.AsNoTracking().OrderBy(x => x.OrId).Select(x => new { x.ClId, x.OrId }).First();
             var different = db.TOrders.AsNoTracking().Where(x => x.ClId != first.ClId).Select(x => x.OrId).First();

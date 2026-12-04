@@ -75,11 +75,11 @@ public sealed class LoginViewModel : ViewModelBase
         var resetPool = connectionState == "Failed";
         SetBusy(true);
         SetConnection("Pending");
+        var schemaCheckFailed = false;
         try
         {
             for (var attempt = 0; attempt < 2; attempt++)
             {
-                // Login health checks must not create schema or seed data. They only probe the existing database.
                 try
                 {
                     using var db = new SalesManagementContext();
@@ -88,6 +88,8 @@ public sealed class LoginViewModel : ViewModelBase
                     if (!(SalesManagementContext.IsDemoMode ? await IsDemoReadyAsync(db, lifetime) : await db.Database.CanConnectAsync(lifetime)))
                         throw new InvalidOperationException($"{SalesManagementContext.CatalogName} に接続できません。");
 
+                    schemaCheckFailed = true;
+                    await EnsureLoginSchemaAsync(db, lifetime);
                     lifetime.ThrowIfCancellationRequested();
                     SetConnection("Ready");
                     ClearFieldErrors();
@@ -103,7 +105,9 @@ public sealed class LoginViewModel : ViewModelBase
             }
             SetConnection("Failed");
             ClearFieldErrors();
-            ShowFeedback(SalesManagementContext.IsDemoMode
+            ShowFeedback(schemaCheckFailed
+                ? "必要な社員・受注履歴テーブルや列を準備できませんでした。DB管理者に接続先のスキーマを確認してもらい、「接続を再試行」を押してください。"
+                : SalesManagementContext.IsDemoMode
                 ? "SalesManagement_Demo の準備を確認できませんでした。デモデータを準備してから「接続を再試行」を押してください。"
                 : "接続を確認できませんでした。SQL Server LocalDB (MSSQLLocalDB) と SalesManagement データベースの状態を確認し、「接続を再試行」を押してください。",
                 LoginFeedback.ConnectionError);
@@ -111,6 +115,35 @@ public sealed class LoginViewModel : ViewModelBase
         }
         catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { return false; }
         finally { SetBusy(false); }
+    }
+
+    private static async Task EnsureLoginSchemaAsync(SalesManagementContext db, CancellationToken cancellationToken)
+    {
+        var connection = db.Database.GetDbConnection();
+        if (connection.State != System.Data.ConnectionState.Open)
+            await connection.OpenAsync(cancellationToken);
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT CASE WHEN COL_LENGTH(N'dbo.M_Employee', N'EmPasswordHash') IS NULL
+                OR OBJECT_ID(N'dbo.T_EmployeeAssignmentHistory', N'U') IS NULL THEN 1 ELSE 0 END
+              + CASE WHEN COL_LENGTH(N'dbo.T_Order', N'OrDeliveryDate') IS NULL
+                OR OBJECT_ID(N'dbo.T_OrderOperationHistory', N'U') IS NULL THEN 2 ELSE 0 END
+              + CASE WHEN SERVERPROPERTY('IsLocalDB') = 1 AND USER_NAME() = N'dbo' THEN 4 ELSE 0 END;
+            """;
+        var flags = (int)(await command.ExecuteScalarAsync(cancellationToken))!;
+        if ((flags & 3) == 0) return;
+        if ((flags & 4) == 0)
+            throw new InvalidOperationException("Required employee or order history schema is missing.");
+
+        await Task.Run(() =>
+        {
+            if ((flags & 1) != 0) EmployeeSchemaInitializer.EnsureReady(db);
+            if ((flags & 2) != 0)
+            {
+                OrderSchemaInitializer.EnsureReady(db);
+                OrderHistoryService.EnsureReady(db);
+            }
+        }, cancellationToken);
     }
 
     private static async Task<bool> IsDemoReadyAsync(SalesManagementContext db, CancellationToken cancellationToken)

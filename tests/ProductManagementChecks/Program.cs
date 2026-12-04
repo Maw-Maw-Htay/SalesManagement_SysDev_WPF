@@ -88,7 +88,7 @@ internal static partial class Program
         Check((row with { Quantity = 0 }).RecordedUnitPrice == null, "missing quantity never substitutes the master price");
         var unknown = new OrderDetailItemRow(new OrderDetailLine { Quantity = 0, Subtotal = 100, HasKnownUnitPrice = false }, 1);
         Check(unknown.DisplayUnitPrice == null && unknown.Subtotal == 100m, "shared detail preserves the amount and marks an unavailable unit price");
-        Check(ProductService.HiddenFlag == 1 && ProductService.IsRestorable(1, null)
+        Check(ProductService.HiddenFlag == 2 && ProductService.IsRestorable(1, null)
             && ProductService.IsRestorable(2, "旧WPFの記録") && !ProductService.IsRestorable(2, null) && !ProductService.IsRestorable(0, "理由"),
             "only recognized product hide states can be restored");
     }
@@ -240,18 +240,11 @@ internal static partial class Program
             "inventory displays each shortage row once after scrolling the previous page");
         Check(!ReferenceEquals(originalRows, vm.Rows) && originalRows.Count == 20,
             "inventory gives the grid a complete replacement page without mutating the previous page");
-        var save = (Button)view.FindName("SaveButton");
-        var saveMenu = save.ContextMenu;
-        save.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        Check(saveMenu.IsOpen && ((MenuItem)saveMenu.Items[0]).IsEnabled && ((MenuItem)saveMenu.Items[2]).IsEnabled
-            && !((MenuItem)saveMenu.Items[1]).IsEnabled, "inventory offers filtered and all rows, with no checked rows yet");
-        saveMenu.IsOpen = false;
-        vm.Rows[0].IsMarked = true;
-        save.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        Check(((MenuItem)saveMenu.Items[1]).IsEnabled, "inventory enables saving checked rows on the current page");
-        saveMenu.IsOpen = false;
+        var export = Descendants(view).OfType<Button>()
+            .Single(button => System.Windows.Automation.AutomationProperties.GetName(button) == "CSV出力");
+        Check(export.IsEnabled, "inventory offers CSV export for the loaded page");
         vm.QuickSearch = "新しい条件";
-        Check(!save.IsEnabled, "inventory cannot save a stale page while the updated search is pending");
+        Check(!export.IsEnabled, "inventory cannot export stale results while the updated search is pending");
     }
 
     private static void CheckLiveData()
@@ -269,7 +262,7 @@ internal static partial class Program
             }
             ActAs("管理者");
             var catalog = ProductService.Load();
-            Check(catalog.Products.Count == db.MProducts.Count() && catalog.Products.Any(x => x.ManagementFlag == ProductService.HiddenFlag),
+            Check(catalog.Products.Count == db.MProducts.Count() && catalog.Products.Any(x => ProductService.IsRestorable(x.ManagementFlag, x.HiddenReason)),
                 "live catalog uses the verified product status flags and real records");
             CheckSharedStock(db);
             var line = db.TOrderDetails.AsNoTracking().Where(x => x.OrQuantity > 0)

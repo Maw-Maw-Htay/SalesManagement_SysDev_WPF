@@ -26,9 +26,10 @@ public static class ProductService
 {
     public const int ActiveFlag = 0;
     // M_Product uses 1 for hidden records; older WPF code provisionally wrote 2.
-    public const int HiddenFlag = 1;
+    public const int HiddenFlag = 2;
+    private const int LegacyHiddenFlag = 1;
     public static bool IsRestorable(int flag, string? reason) =>
-        flag == HiddenFlag || flag == 2 && !string.IsNullOrWhiteSpace(reason);
+        flag == LegacyHiddenFlag || flag == HiddenFlag && !string.IsNullOrWhiteSpace(reason);
 
     public static bool CanView => AppSession.Employee is { EmFlag: 0, Po.PoFlag: 0 }
         && (AppSession.IsAdmin || AppSession.IsLogistics);

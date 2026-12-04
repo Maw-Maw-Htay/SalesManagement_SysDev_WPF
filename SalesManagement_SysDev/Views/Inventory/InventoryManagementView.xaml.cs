@@ -1,4 +1,3 @@
-using System.Collections.Specialized;
 using System.ComponentModel;
 using System.IO;
 using System.Text;
@@ -20,11 +19,6 @@ public partial class InventoryManagementView : UserControl
     {
         InitializeComponent();
         DataContext = viewModel;
-        viewModel.Rows.CollectionChanged += (_, e) =>
-        {
-            if (e.Action == NotifyCollectionChangedAction.Add && e.NewStartingIndex == 0)
-                InventoryGrid.ScrollIntoView(e.NewItems![0]);
-        };
         UpdateTabs(null);
     }
 
