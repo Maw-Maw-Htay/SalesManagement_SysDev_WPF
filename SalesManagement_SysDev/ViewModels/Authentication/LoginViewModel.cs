@@ -161,10 +161,17 @@ public sealed class LoginViewModel : ViewModelBase
             {
                 PurchaseSchemaInitializer.EnsureReady(db);
             }
-            catch (SqlException exception) when ((flags & missingPurchaseSchema) == 0
-                && connection.State == System.Data.ConnectionState.Open && !cancellationToken.IsCancellationRequested)
+            catch (SqlException exception) when (connection.State == System.Data.ConnectionState.Open
+                && !cancellationToken.IsCancellationRequested)
             {
-                // The existing purchase column is enough for login. Confirmation checks the receipt columns.
+                if ((flags & missingPurchaseSchema) != 0)
+                {
+                    command.CommandText = """
+                        SELECT CASE WHEN COL_LENGTH(N'dbo.T_Hattyu', N'RegisteredOfficeId') IS NULL THEN 0 ELSE 1 END;
+                        """;
+                    if (command.ExecuteScalar() is not 1) throw;
+                }
+                // Confirmation checks receipt columns separately after login.
                 System.Diagnostics.Trace.TraceWarning("入庫日・担当社員IDの列を準備できませんでした: {0}", exception);
             }
         }, cancellationToken);

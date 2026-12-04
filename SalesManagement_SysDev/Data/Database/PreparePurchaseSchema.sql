@@ -4,15 +4,23 @@ BEGIN TRY
     DECLARE @lockResult int;
     EXEC @lockResult = sys.sp_getapplock @Resource = N'SalesManagement.PurchaseSchema.Setup',
         @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = 15000;
-    IF @lockResult < 0 THROW 51000, N'発注・入庫のテーブルを準備できませんでした。', 1;
+    IF @lockResult < 0 THROW 51000, N'発注の営業所列を準備できませんでした。', 1;
 
-    IF OBJECT_ID(N'dbo.T_Hattyu', N'U') IS NULL OR OBJECT_ID(N'dbo.T_Warehousing', N'U') IS NULL
-        THROW 51000, N'発注・入庫テーブルがあるデータベースを選択してください。', 1;
-    IF COL_LENGTH(N'dbo.T_Warehousing', N'WaDate') IS NULL OR COL_LENGTH(N'dbo.T_Warehousing', N'EmID') IS NULL
-        THROW 51000, N'入庫テーブルに入庫日列または担当社員ID列がありません。', 1;
+    IF OBJECT_ID(N'dbo.T_Hattyu', N'U') IS NULL
+        THROW 51000, N'発注テーブルがあるデータベースを選択してください。', 1;
 
     IF COL_LENGTH(N'dbo.T_Hattyu', N'RegisteredOfficeId') IS NULL
         ALTER TABLE dbo.T_Hattyu ADD RegisteredOfficeId int NULL;
+    COMMIT TRANSACTION;
+
+    -- Commit the login requirement before changing columns used only by purchase confirmation.
+    BEGIN TRANSACTION;
+    EXEC @lockResult = sys.sp_getapplock @Resource = N'SalesManagement.PurchaseSchema.Setup',
+        @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = 15000;
+    IF @lockResult < 0 THROW 51000, N'入庫の担当社員IDと入庫日列を準備できませんでした。', 1;
+
+    IF COL_LENGTH(N'dbo.T_Warehousing', N'WaDate') IS NULL OR COL_LENGTH(N'dbo.T_Warehousing', N'EmID') IS NULL
+        THROW 51000, N'入庫テーブルに入庫日列または担当社員ID列がありません。', 1;
 
     IF EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.T_Warehousing')
         AND name = N'WaDate' AND is_nullable = 0)

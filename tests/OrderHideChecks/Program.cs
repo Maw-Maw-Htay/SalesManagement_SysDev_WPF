@@ -788,11 +788,16 @@ internal static class Program
     {
         using (var db = Context())
         {
-            db.Database.ExecuteSqlRaw("ALTER TABLE dbo.T_Warehousing ALTER COLUMN WaDate date NOT NULL;");
+            db.Database.ExecuteSqlRaw("""
+                ALTER TABLE dbo.T_Hattyu DROP COLUMN RegisteredOfficeId;
+                ALTER TABLE dbo.T_Warehousing ALTER COLUMN WaDate date NOT NULL;
+                """);
             db.Database.ExecuteSqlRaw("""
                 CREATE TRIGGER OrderHideChecksRejectReceiptPreparation ON DATABASE FOR ALTER_TABLE AS
                 BEGIN
-                    THROW 51000, N'OrderHideChecks receipt preparation failure', 1;
+                    DECLARE @event xml = EVENTDATA();
+                    IF @event.value('(/EVENT_INSTANCE/ObjectName)[1]', 'nvarchar(128)') = N'T_Warehousing'
+                        THROW 51000, N'OrderHideChecks receipt preparation failure', 1;
                 END;
                 """);
         }
@@ -802,9 +807,11 @@ internal static class Program
             var prepare = login.PrepareDatabaseAsync();
             Wait(prepare);
             Check(prepare.Result && login.DatabaseReady && login.LoginLabel == "ログイン",
-                $"login remains available when only receipt column preparation fails: {login.Message}");
+                $"first login remains available when purchase office preparation succeeds and receipt preparation fails: {login.Message}");
 
             using var db = Context();
+            Check(db.THattyus.Single().RegisteredOfficeId == null,
+                "the new purchase office column remains available after the receipt change fails");
             Check(db.Database.SqlQueryRaw<int>("""
                 SELECT COLUMNPROPERTY(OBJECT_ID(N'dbo.T_Warehousing'), N'WaDate', 'AllowsNull') AS [Value]
                 """).Single() == 0, "the rejected receipt schema change did not modify the date column");
