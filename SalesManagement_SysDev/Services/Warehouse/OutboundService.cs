@@ -145,7 +145,8 @@ public static partial class OutboundService
             var officeIsActive = db.MSalesOffices.AsNoTracking().Any(x => x.SoId == outbound.SoId && x.SoFlag == ActiveFlag);
             // Validate the office against the saved order below, even if the customer has since moved.
             var customerExists = db.MClients.AsNoTracking().Any(x => x.ClId == outbound.ClId
-                && (x.ClFlag == ActiveFlag || x.ClFlag == HiddenFlag));
+                && (x.ClFlag == CustomerService.ActiveFlag || x.ClFlag == CustomerService.HiddenFlag
+                    || x.ClFlag == CustomerService.LegacyHiddenFlag));
             var orderIsActive = db.TOrders.AsNoTracking().Any(x => x.OrId == outbound.OrId
                 && x.ClId == outbound.ClId && x.SoId == outbound.SoId && x.OrStateFlag == 1);
             if (!officeIsActive || !customerExists || !orderIsActive)
@@ -164,7 +165,8 @@ public static partial class OutboundService
             var productIds = lines.Select(x => x.ProductId).Distinct().ToArray();
             // Product visibility governs selection for new orders. Confirmed source lines remain valid.
             if (db.MProducts.Count(x => productIds.Contains(x.PrId)
-                && (x.PrFlag == ActiveFlag || x.PrFlag == HiddenFlag)) != productIds.Length)
+                && (x.PrFlag == ProductService.ActiveFlag || x.PrFlag == ProductService.HiddenFlag
+                    || x.PrFlag == ProductService.LegacyHiddenFlag)) != productIds.Length)
                 return Denied("出庫明細に無効または未登録の商品が含まれています。");
 
             // T_Arrival has no SyID. Lock and check the existing order/customer/office key to make

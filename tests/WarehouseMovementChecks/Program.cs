@@ -112,10 +112,10 @@ internal static partial class Program
             logistics.EmPhone = "";
             logistics.EmPassword = "";
             var otherOffice = new MSalesOffice { SoName = "別営業所", SoAddress = "", SoPhone = "", SoPostal = "", SoFax = "" };
-            var customer = new MClient { ClName = "テスト顧客", So = office, ClAddress = "", ClPhone = "", ClPostal = "", ClFax = "" };
+            var customer = new MClient { ClName = "テスト顧客", So = office, ClAddress = "", ClPhone = "", ClPostal = "", ClFax = "", ClFlag = 1 };
             var product = new MProduct
             {
-                PrName = "テスト商品", PrModelNumber = "TEST", PrColor = "", PrReleaseDate = DateTime.Today,
+                PrName = "テスト商品", PrModelNumber = "TEST", PrColor = "", PrReleaseDate = DateTime.Today, PrFlag = 1,
                 Sc = new MSmallClassification { ScName = "分類", Mc = new MMajorClassification { McName = "分類" } },
                 Ma = new MMaker { MaName = "仕入先", MaAddress = "", MaPhone = "", MaPostal = "", MaFax = "" }
             };
@@ -132,7 +132,7 @@ internal static partial class Program
             var confirm = typeof(OutboundService).GetMethod("ConfirmInContext", BindingFlags.Static | BindingFlags.NonPublic)!;
             WarehouseMovementOperationResult Confirm() => (WarehouseMovementOperationResult)confirm.Invoke(null, [db, employee.EmId, outbound.SyId])!;
             var result = Confirm();
-            Check(result.Succeeded, $"Isolated outbound confirmation succeeds: {result.Message}");
+            Check(result.Succeeded, $"Outbound confirmation accepts a legacy hidden customer and product: {result.Message}");
             db.ChangeTracker.Clear();
             var arrival = db.TArrivals.AsNoTracking().Include(x => x.TArrivalDetails).Single();
             Check(arrival.ArId == result.RelatedRecordId && arrival.ArStateFlag == 0 && arrival.ArDate == null && arrival.EmId == null
