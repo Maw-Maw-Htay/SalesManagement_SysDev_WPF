@@ -724,7 +724,14 @@ internal static class Program
         try
         {
             using (var db = Context())
-                db.Database.ExecuteSqlRaw("ALTER TABLE dbo.T_Hattyu DROP COLUMN RegisteredOfficeId;");
+                db.Database.ExecuteSqlRaw("""
+                    ALTER TABLE dbo.T_Hattyu DROP COLUMN RegisteredOfficeId;
+                    ALTER TABLE dbo.T_Warehousing ALTER COLUMN WaDate date NOT NULL;
+                    ALTER TABLE dbo.T_Warehousing DROP CONSTRAINT FK_T_Warehousing_ToM_Employee;
+                    ALTER TABLE dbo.T_Warehousing ALTER COLUMN EmID int NOT NULL;
+                    ALTER TABLE dbo.T_Warehousing WITH CHECK ADD CONSTRAINT FK_T_Warehousing_ToM_Employee
+                        FOREIGN KEY (EmID) REFERENCES dbo.M_Employee (EmID) ON DELETE CASCADE;
+                    """);
             var login = new LoginViewModel(() => throw new InvalidOperationException("Schema checks must not authenticate."), () => { });
             var prepare = login.PrepareDatabaseAsync();
             Wait(prepare);
@@ -739,8 +746,22 @@ internal static class Program
             Check(prepare.Result && login.DatabaseReady && login.LoginLabel == "ログイン",
                 $"login reaches Ready with the purchase office column prepared: {login.Message}");
             using (var db = Context())
-                Check(db.THattyus.Single().RegisteredOfficeId == null,
+            {
+                var purchase = db.THattyus.Single();
+                Check(purchase.RegisteredOfficeId == null,
                     "startup preserves the legacy purchase and leaves its office unset");
+                db.TWarehousings.Add(new TWarehousing { HaId = purchase.HaId, WaShelfFlag = 0 });
+                db.SaveChanges();
+                Check(db.TWarehousings.AsNoTracking().Single() is { EmId: null, WaDate: null },
+                    "the prepared legacy schema accepts a pending receipt with no employee or receipt date");
+                Check(db.Database.SqlQueryRaw<int>("""
+                    SELECT CAST(delete_referential_action AS int) AS [Value]
+                    FROM sys.foreign_keys
+                    WHERE object_id = OBJECT_ID(N'dbo.FK_T_Warehousing_ToM_Employee', N'F')
+                        AND is_disabled = 0 AND is_not_trusted = 0
+                    """).Single() == 1,
+                    "preparing the receipt columns preserves the trusted employee cascade foreign key");
+            }
 
             var rejected = BusinessService.LoginAsync(1, "wrong");
             Wait(rejected);
