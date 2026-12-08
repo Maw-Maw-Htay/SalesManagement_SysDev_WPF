@@ -1,6 +1,9 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.IO;
+using Microsoft.Win32;
 using Microsoft.EntityFrameworkCore;
 
 namespace SalesManagement_SysDev;
@@ -57,6 +60,11 @@ public partial class F_Main : Window
         loginName.Text = employee.EmName;
         loginId.Text = employee.EmId.ToString();
         loginPhone.Text = string.IsNullOrWhiteSpace(employee.EmPhone) ? "未登録" : employee.EmPhone;
+        loginRole.Text = employee.Po?.PoName ?? "未設定";
+        loginOffice.Text = employee.So?.SoName ?? "未設定";
+        loginHireDate.Text = employee.EmHiredate.ToString("yyyy年M月d日");
+        profileInitials.Text = string.IsNullOrWhiteSpace(employee.EmName) ? "?" : employee.EmName.Trim()[0].ToString();
+        LoadProfilePhoto();
         if (AppSession.IsAdmin || AppSession.IsSales)
         {
             AddCategory("販売管理");
@@ -415,7 +423,7 @@ public partial class F_Main : Window
         DisposeOrderRegistrationIfLeaving(homeView);
         SetActiveNavigation(accountButton);
         ResetPasswordForm();
-        Title = "ログイン管理";
+        Title = "アカウント設定";
         mainHeaderTitle.Text = "アカウント設定";
         ApplyStandardHeaderStyle();
         pageHost.Content = homeView;
@@ -425,6 +433,120 @@ public partial class F_Main : Window
         mainSidebar.Visibility = Visibility.Visible;
         pageHost.Visibility = Visibility.Collapsed;
         loginManagementView.Visibility = Visibility.Visible;
+    }
+
+    private string ProfilePhotoDirectory => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "SalesManagement_SysDev", "Profiles");
+
+    private string[] GetProfilePhotoPaths()
+    {
+        var employeeId = AppSession.Employee!.EmId;
+        return new[] { ".png", ".jpg", ".jpeg" }
+            .Select(extension => Path.Combine(ProfilePhotoDirectory, $"{employeeId}{extension}"))
+            .ToArray();
+    }
+
+    private void LoadProfilePhoto()
+    {
+        try
+        {
+            var path = GetProfilePhotoPaths().FirstOrDefault(File.Exists);
+            if (path == null)
+            {
+                profilePhoto.Source = null;
+                profilePhoto.Visibility = Visibility.Collapsed;
+                profileInitials.Visibility = Visibility.Visible;
+                return;
+            }
+
+            profilePhoto.Source = ReadProfilePhoto(path);
+            profilePhoto.Visibility = Visibility.Visible;
+            profileInitials.Visibility = Visibility.Collapsed;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.NotSupportedException
+            or InvalidOperationException or ArgumentException or FormatException)
+        {
+            profilePhoto.Source = null;
+            profilePhoto.Visibility = Visibility.Collapsed;
+            profileInitials.Visibility = Visibility.Visible;
+            profilePhotoMessage.Foreground = AppTheme.DangerText;
+            profilePhotoMessage.Text = "プロフィール写真を読み込めませんでした。別の画像を選択してください。";
+        }
+    }
+
+    private void ChangeProfilePhoto_Click(object sender, RoutedEventArgs e)
+    {
+        var picker = new OpenFileDialog
+        {
+            Title = "プロフィール写真を選択",
+            Filter = "画像ファイル (*.png;*.jpg;*.jpeg)|*.png;*.jpg;*.jpeg",
+            CheckFileExists = true,
+            Multiselect = false
+        };
+        if (picker.ShowDialog(this) != true) return;
+
+        try
+        {
+            var destination = Path.Combine(ProfilePhotoDirectory,
+                $"{AppSession.Employee!.EmId}{Path.GetExtension(picker.FileName).ToLowerInvariant()}");
+            _ = ReadProfilePhoto(picker.FileName);
+            Directory.CreateDirectory(ProfilePhotoDirectory);
+            if (!string.Equals(Path.GetFullPath(picker.FileName), Path.GetFullPath(destination), StringComparison.OrdinalIgnoreCase))
+                File.Copy(picker.FileName, destination, overwrite: true);
+            foreach (var oldPath in GetProfilePhotoPaths()
+                .Where(path => !string.Equals(path, destination, StringComparison.OrdinalIgnoreCase) && File.Exists(path)))
+                File.Delete(oldPath);
+
+            profilePhotoMessage.Text = "プロフィール写真を更新しました。";
+            profilePhotoMessage.Foreground = AppTheme.SuccessText;
+            LoadProfilePhoto();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException
+            or System.NotSupportedException or InvalidOperationException or FormatException)
+        {
+            profilePhotoMessage.Text = "写真を保存できませんでした。PNG、JPG、JPEG形式の画像を選択してください。";
+            profilePhotoMessage.Foreground = AppTheme.DangerText;
+        }
+    }
+
+    private static BitmapImage ReadProfilePhoto(string path)
+    {
+        var image = new BitmapImage();
+        image.BeginInit();
+        image.CacheOption = BitmapCacheOption.OnLoad;
+        image.UriSource = new Uri(path, UriKind.Absolute);
+        image.EndInit();
+        image.Freeze();
+        return image;
+    }
+
+    private void DeleteProfilePhoto_Click(object sender, RoutedEventArgs e)
+    {
+        var paths = GetProfilePhotoPaths().Where(File.Exists).ToArray();
+        if (paths.Length == 0)
+        {
+            profilePhotoMessage.Text = "削除できるプロフィール写真はありません。";
+            profilePhotoMessage.Foreground = AppTheme.SecondaryText;
+            return;
+        }
+        if (MessageBox.Show(this, "プロフィール写真を削除しますか？", "写真の削除", MessageBoxButton.YesNo,
+            MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+
+        try
+        {
+            foreach (var path in paths) File.Delete(path);
+            profilePhoto.Source = null;
+            profilePhoto.Visibility = Visibility.Collapsed;
+            profileInitials.Visibility = Visibility.Visible;
+            profilePhotoMessage.Text = "プロフィール写真を削除しました。";
+            profilePhotoMessage.Foreground = AppTheme.SuccessText;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            profilePhotoMessage.Text = "プロフィール写真を削除できませんでした。";
+            profilePhotoMessage.Foreground = AppTheme.DangerText;
+        }
     }
 
     private void ChangePassword_Click(object sender, RoutedEventArgs e)
