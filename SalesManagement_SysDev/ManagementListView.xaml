@@ -3,35 +3,40 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:local="clr-namespace:SalesManagement_SysDev"
              Background="{StaticResource ThemeCanvas}" Style="{StaticResource {x:Type UserControl}}">
-    <UserControl.Resources>
-        <ResourceDictionary>
-            <ResourceDictionary.MergedDictionaries>
-                <ResourceDictionary Source="Resources/OrderManagement.xaml" />
-                <ResourceDictionary Source="Resources/OrderList.xaml" />
-            </ResourceDictionary.MergedDictionaries>
-        </ResourceDictionary>
-    </UserControl.Resources>
-    <Grid Margin="12">
+    <Grid Margin="24">
         <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" /><RowDefinition Height="*" />
+            <RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" />
         </Grid.RowDefinitions>
-        <local:SearchToolbarGrid Margin="0,0,0,8">
-            <local:SearchBarControl Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" Placeholder="一覧のID・名前などで検索..."
-                                    AutomationProperties.Name="一覧を検索" ToolTip="ID・名前など、一覧の項目から検索できます" />
-            <Button Command="{Binding ReloadCommand}" Style="{StaticResource OrderToolbarButton}" Height="{StaticResource SearchToolbarControlHeight}"
-                    HorizontalAlignment="Right" AutomationProperties.Name="再読込">
-                <StackPanel Orientation="Horizontal"><local:LucideIcon Data="{StaticResource IconRefresh}" Width="15" Height="15" Margin="0,0,6,0" /><TextBlock Text="再読込" /></StackPanel>
-            </Button>
-        </local:SearchToolbarGrid>
-        <Border Grid.Row="1" Style="{StaticResource ManagementListCard}">
+        <StackPanel Margin="0,0,0,24">
+            <TextBlock Text="{Binding PageTitle}" Style="{StaticResource TypographyPageTitle}" />
+            <TextBlock Text="{Binding Description}" Style="{StaticResource PageSubtitle}" />
+        </StackPanel>
+        <Border Grid.Row="1" Style="{StaticResource SectionCard}" Padding="16">
+            <Grid>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="*" MaxWidth="480" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                <StackPanel Margin="0,0,16,0">
+                    <TextBlock Text="キーワード検索" Style="{StaticResource FormLabel}" />
+                    <Grid>
+                        <TextBox Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" Padding="36,6,12,6"
+                                 AutomationProperties.Name="一覧を検索" ToolTip="ID・名前など、一覧の項目から検索できます" />
+                        <local:LucideIcon Data="{StaticResource IconSearch}" Width="16" Height="16" Margin="12,0,0,0"
+                                          HorizontalAlignment="Left" IsHitTestVisible="False" />
+                    </Grid>
+                </StackPanel>
+                <Button Grid.Column="2" Command="{Binding ReloadCommand}" VerticalAlignment="Bottom" AutomationProperties.Name="再読込">
+                    <StackPanel Orientation="Horizontal"><local:LucideIcon Data="{StaticResource IconRefresh}" Width="16" Height="16" Margin="0,0,8,0" /><TextBlock Text="再読込" /></StackPanel>
+                </Button>
+            </Grid>
+        </Border>
+        <Border Grid.Row="2" Style="{StaticResource ThemeCard}" Padding="0">
             <Grid>
                 <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
-                <WrapPanel Margin="0,0,0,6">
-                    <TextBlock Text="{Binding ListTitle}" Style="{StaticResource ManagementListTitle}" />
-                    <TextBlock Text="{Binding ResultSummary}" Style="{StaticResource ManagementListCount}" />
-                </WrapPanel>
+                <DockPanel Margin="16">
+                    <TextBlock Text="{Binding ListTitle}" Style="{StaticResource TypographyLabel}" />
+                    <TextBlock Text="{Binding ResultSummary}" Foreground="{StaticResource ThemeSecondaryText}" Margin="12,0,0,0" />
+                </DockPanel>
                 <DataGrid x:Name="RowsGrid" Grid.Row="1" ItemsSource="{Binding Rows}" AutoGenerateColumns="True" IsReadOnly="True"
-                          Style="{StaticResource ManagementListGrid}" CanUserAddRows="False" CanUserDeleteRows="False" SelectionMode="Single"
+                          CanUserAddRows="False" CanUserDeleteRows="False" SelectionMode="Single" BorderThickness="0,1,0,0"
                           ColumnWidth="*" MinColumnWidth="100" AutoGeneratingColumn="FormatColumn" />
                 <StackPanel Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="24" IsHitTestVisible="False"
                             Visibility="{Binding IsEmpty, Converter={StaticResource BooleanVisibility}}">

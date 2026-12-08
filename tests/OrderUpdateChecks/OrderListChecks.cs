@@ -14,7 +14,7 @@ internal static partial class Program
 {
     private const string OrderListFixture = "一覧検証";
 
-    private static void CheckOrderListWorkspace(SalesManagementContext db, bool exportOnly)
+    private static void CheckOrderListWorkspace(SalesManagementContext db)
     {
         var admin = AppSession.Employee!;
         var sales = ReadEmployee(3);
@@ -115,9 +115,6 @@ internal static partial class Program
             }
 
             Search(OrderListFixture);
-            Check(model.Rows.Count > 0 && model.Rows.All(row => row.StateFlag == 0 && !row.IsHidden),
-                "the initial order list shows visible unconfirmed orders");
-            SelectTab("allOrdersMenuItem");
             Check(model.TotalCount == visible.Length && model.Rows.Count == 20 && model.PageNumber == 1
                 && model.PageRange == $"{visible.Length}件中 1～20件を表示"
                 && model.Rows.All(row => row.IsRegisteredOrder && !row.IsHidden && row.StateFlag is 0 or 1),
@@ -125,14 +122,13 @@ internal static partial class Program
             Check(Find<TextBlock>("allCount").Text == visible.Length.ToString()
                 && Find<TextBlock>("pendingCount").Text == visible.Count(order => (order.OrStateFlag ?? 0) == 0).ToString()
                 && Find<TextBlock>("confirmedCount").Text == visible.Count(order => order.OrStateFlag == 1).ToString()
-                && !Descendants<TextBlock>(root).Any(text => text.Name == "hiddenCount")
+                && Find<TextBlock>("hiddenCount").Text == orders.Count(order => order.OrFlag == 2).ToString()
                 && Find<TextBlock>("draftCount").Text == drafts.Length.ToString(),
                 "All is the sum of pending and confirmed, and the filtered draft count includes only the current employee's drafts");
             var tabs = Find<Menu>("statusMenu").Items.OfType<MenuItem>().ToArray();
             Check(tabs.Select(tab => System.Windows.Automation.AutomationProperties.GetName(tab))
-                .SequenceEqual(new[] { "未確定", "確定済み", "すべて", "下書き" })
-                && tabs[0].ActualHeight > 0 && tabs.All(tab => Math.Abs(tab.ActualHeight - tabs[0].ActualHeight) < 1),
-                "the four business filters appear in the requested order with equal height");
+                .SequenceEqual(new[] { "すべて", "未確定", "確定済み", "下書き", "非表示", "受注履歴" })
+                && tabs.All(tab => tab.ActualHeight == 32), "the six status tabs appear in the requested order with equal height");
             Check(model.Rows.Select(row => row.OrderId).SequenceEqual(visible.OrderByDescending(order => order.OrDate)
                 .ThenByDescending(order => order.OrId).Take(20).Select(order => order.OrId)), "default list order is newest with a stable ID tie-break");
             var sample = model.Rows.First();
@@ -141,9 +137,8 @@ internal static partial class Program
             Check(sample.LineCount == persisted.TOrderDetails.Count - 1 && sample.Total == subtotal + Math.Round(subtotal / 10, 0, MidpointRounding.AwayFromZero)
                 && sample.EmployeeName == employeeNames[persisted.EmId] && sample.OfficeName == officeNames[persisted.SoId],
                 "list uses active detail records, document-level tax, and each order's assigned employee and branch");
-            CheckOrderListLayouts(shell, root, grid, pagination, model);
+            CheckOrderListLayouts(shell, root, grid, pagination);
             CheckOrderWorkspaceExport(db, root, model, orders, drafts);
-            if (exportOnly) return;
             CheckOrderRowMenus(root, grid, model);
 
             var headers = Descendants<DataGridColumnHeader>(grid).ToArray();
@@ -267,7 +262,7 @@ internal static partial class Program
             CheckBadge("確定", Color.FromRgb(0xBB, 0xF7, 0xD0));
             var confirmed = model.Rows[0];
             confirmed.IsChecked = true;
-            CheckBulkButtons(root, [true, false]);
+            CheckBulkButtons(root, [false, true, true]);
             confirmed.IsChecked = false;
             var confirmedMenu = OpenOrderMenu(grid, confirmed);
             var disabledActions = confirmedMenu.Items.OfType<MenuItem>().Where(item => !item.IsEnabled && item.Visibility == Visibility.Visible).ToArray();
@@ -280,15 +275,14 @@ internal static partial class Program
             foreach (var item in disabledActions) item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
             Check(confirmedMenu.IsOpen && shell.Title == "受注管理" && !model.IsBusy, "disabled row actions cannot run even when invoked programmatically");
             confirmedMenu.IsOpen = false;
-            Check(!Descendants<MenuItem>(root).Any(item => item.Name == "hiddenMenuItem") && model.Rows.All(row => !row.IsHidden),
-                "hidden data is excluded from the operational view");
-            var sidebar = (SidebarViewModel)((FrameworkElement)shell.FindName("mainSidebar")).DataContext;
-            sidebar.MenuItems.Single(item => item.Label == "履歴管理").NavigateCommand.Execute(null);
-            FlushBindings();
-            var pageHost = (ContentControl)shell.FindName("pageHost");
-            Check(pageHost.Content is HistoryManagementView, "central history opens from the sidebar");
-            navigate();
-            WaitUntil(() => !model.IsLoading && pagination.IsVisible);
+            SelectTab("hiddenMenuItem");
+            Check(model.Rows.Count == 3 && model.Rows.All(row => row.StatusText == "非表示"), "hidden orders have a separate tab and status");
+            CheckBadge("非表示", Color.FromRgb(0xE2, 0xE8, 0xF0));
+            var hiddenMenu = OpenOrderMenu(grid, model.Rows[0]);
+            Check(VisibleMenuItems(hiddenMenu).Select(item => item.Header).SequenceEqual(new[] { "詳細を見る", "復元する" }),
+                "hidden orders show details and the existing admin restore action");
+            SelectTab("historyMenuItem");
+            Check(!hiddenMenu.IsOpen && Find<Grid>("historyPanel").IsVisible && !pagination.IsVisible, "switching to history closes the menu and keeps the independent audit view");
             SelectTab("allOrdersMenuItem");
 
             model.SortDescendingCommand.Execute(nameof(OrderListSort.OrderId));
@@ -335,7 +329,6 @@ internal static partial class Program
             Check(shell.Title == "受注更新", "edit menu reuses the existing order editor");
             navigate();
             WaitUntil(() => !model.IsLoading);
-            SelectTab("allOrdersMenuItem");
             Search($"ORD-{linked.OrId:000000}");
             Check(!model.Rows.Single().CanEdit && !model.Rows.Single().CanConfirm, "pending rows already linked to an order cannot be edited or confirmed");
 
@@ -364,7 +357,7 @@ internal static partial class Program
             Check(model.PageNumber == 1 && model.TotalCount == drafts.Length && model.Rows.All(row => row.IsDraft)
                 && model.QuickSearchText == OrderListFixture && Find<TextBlock>("allCount").Text == allCount.ToString(),
                 "switching from page two to drafts resets the page, preserves the filter, and keeps the official count separate");
-            CheckBulkButtons(root, [false], ["選択を削除"]);
+            CheckBulkButtons(root, [false, false], ["選択を削除", "選択を解除"]);
             CheckBadge("下書き", Color.FromRgb(0xDB, 0xEA, 0xFE));
             var draftRow = model.Rows[0];
             var draftCheckBox = Descendants<CheckBox>(RealizeOrderRow(grid, draftRow)).Single();
@@ -378,7 +371,7 @@ internal static partial class Program
                 && draftRow.LineCount == draftForm.Lines.Count && draftRow.Subtotal == draftSubtotal
                 && draftRow.OfficeName == offices[draftForm.Header.Office.Id!.Value] && draftRow.EmployeeName == admin.EmName,
                 "checking a draft updates the count without enabling registered-order actions");
-            CheckBulkButtons(root, [true], ["選択を削除"]);
+            CheckBulkButtons(root, [true, true], ["選択を削除", "選択を解除"]);
             Render((FrameworkElement)shell.Content, "order-list-drafts");
             model.PageSize = 10;
             WaitUntil(() => !model.IsLoading);
@@ -431,7 +424,7 @@ internal static partial class Program
             secondDraft.IsChecked = true;
             var selectedIds = new[] { firstDraft.DraftToken!.Id, secondDraft.DraftToken!.Id };
             var storedDraftIds = draftStore.List().Select(draft => draft.Token.Id).ToHashSet();
-            var delete = Descendants<Button>(Find<Grid>("listActions")).Single(button => Equals(button.Content, "選択を削除"));
+            var delete = Find<WrapPanel>("listActions").Children.OfType<Button>().Single(button => Equals(button.Content, "選択を削除"));
             void InvokeDelete() => delete.Command.Execute(null);
             bool DraftsAreUnchanged() => storedDraftIds.SetEquals(draftStore.List().Select(draft => draft.Token.Id));
             InteractWithModal(shell, InvokeDelete, modal =>
@@ -478,7 +471,8 @@ internal static partial class Program
             }).ToArray();
             db.TOrders.AddRange(hiddenFixtures);
             db.SaveChanges();
-            CheckOrderBulkRestore(db, hiddenFixtures.ToDictionary(order => order.OrId, order => order.OrStateFlag));
+            SelectTab("hiddenMenuItem");
+            CheckOrderBulkRestore(db, shell, root, model, hiddenFixtures.ToDictionary(order => order.OrId, order => order.OrStateFlag));
         }
         finally { if (shell.IsVisible) shell.Close(); }
 
@@ -495,13 +489,19 @@ internal static partial class Program
             Check(model.Rows.Count > 0 && model.Rows.All(row => row.OfficeId == sales.SoId)
                 && model.TotalCount == orders.Count(order => order.SoId == sales.SoId && order.OrFlag != 2),
                 "SQL list search and counts respect the salesperson's office scope");
-            var scope = HiddenDataService.ReadAsync(new() { Module = "受注管理", PageSize = 100 });
-            Wait(scope);
-            Check(scope.Result.Rows.Count > 0 && scope.Result.Rows.All(row => row.OfficeId == sales.SoId && !row.CanRestore),
-                "sales can see hidden orders for their own office and has no restore permission");
-            var denied = HiddenDataService.RestoreAsync([scope.Result.Rows[0]], "権限の確認");
-            Wait(denied);
-            Check(!denied.Result.Succeeded, "the service denies a salesperson's order restore request");
+            Descendants<MenuItem>(root).Single(tab => tab.Name == "hiddenMenuItem").RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            WaitUntil(() => !model.IsLoading);
+            var grid = Descendants<DataGrid>(root).Single(element => element.Name == "grid");
+            var hiddenRow = model.Rows.Single();
+            var hiddenMenu = OpenOrderMenu(grid, hiddenRow);
+            Check(VisibleMenuItems(hiddenMenu).Select(item => item.Header).SequenceEqual(new[] { "詳細を見る" }),
+                "the hidden-order menu omits restore for a salesperson");
+            hiddenMenu.IsOpen = false;
+            hiddenRow.IsChecked = true;
+            CheckBulkButtons(root, [true], ["選択を解除"]);
+            Check(!model.RestoreSelectedCommand.CanExecute(null)
+                && !BusinessService.SetOrderVisibility(hiddenRow.OrderId, sales.EmId, false, "権限の確認", out _),
+                "sales cannot restore a hidden order through the toolbar or service");
         }
         finally { if (salesShell.IsVisible) salesShell.Close(); AppSession.Employee = admin; }
         if (interactiveOrderMenu) ShowInteractiveOrderMenu();
@@ -600,23 +600,12 @@ internal static partial class Program
         return button.ContextMenu;
     }
 
-    private static void CheckOrderListLayouts(F_Main shell, FrameworkElement root, DataGrid grid, Border pagination, OrderManagementViewModel model)
+    private static void CheckOrderListLayouts(F_Main shell, FrameworkElement root, DataGrid grid, Border pagination)
     {
         var shellRoot = (FrameworkElement)shell.Content;
         var header = (FrameworkElement)shell.FindName("mainHeader");
         var tabs = Descendants<Menu>(root).Single(menu => menu.Name == "statusMenu").Items.OfType<MenuItem>().ToArray();
-        var fileButton = Descendants<Button>(root).Single(button => button.Name == "orderFileButton");
-        var searchActions = Descendants<StackPanel>(root).Single(panel => panel.Name == "searchActions");
-        var bulkActions = Descendants<Grid>(root).Single(panel => panel.Name == "listActions");
-        var clearButton = Descendants<Button>(bulkActions).Single(button => Equals(button.Content, "解除"));
-        var bulkButtons = Descendants<Button>(bulkActions).Where(button => button.IsVisible && button != clearButton).ToArray();
-        var selection = Descendants<TextBlock>(bulkActions).Single(text => text.Name == "selectionCount");
-        var title = Descendants<TextBlock>(bulkActions).Single(text => text.Name == "pageTitle");
-        var resultCount = Descendants<TextBlock>(bulkActions).Single(text => text.Name == "resultCount");
-        var sidebar = (SidebarViewModel)((FrameworkElement)shell.FindName("mainSidebar")).DataContext;
-        var originalSidebarState = sidebar.IsSidebarExpanded;
-        var selectedRow = model.Rows[0];
-        Rect Bounds(FrameworkElement element) => element.TransformToAncestor(shellRoot).TransformBounds(new Rect(element.RenderSize));
+        var statusActions = Descendants<StackPanel>(root).Single(panel => panel.Name == "statusActions");
         try
         {
             foreach (var (width, height) in new[] { (1280, 720), (1366, 768), (1920, 1080) })
@@ -627,69 +616,26 @@ internal static partial class Program
                 shell.UpdateLayout();
                 FlushBindings();
                 shellRoot.Arrange(new Rect(0, 0, width, height));
+                Rect Bounds(FrameworkElement element) => element.TransformToAncestor(shellRoot).TransformBounds(new Rect(element.RenderSize));
                 var scroller = Descendants<ScrollViewer>(grid).First();
                 Check(Math.Abs(shellRoot.ActualWidth - width) < 1 && Math.Abs(shellRoot.ActualHeight - height) < 1
                     && header.IsVisible && Bounds(header).Bottom <= Bounds(grid).Top && Bounds(grid).Bottom <= Bounds(pagination).Top + 1
                     && Bounds(pagination).Bottom <= shellRoot.ActualHeight + 1 && scroller.ScrollableHeight > 0
                     && scroller.ScrollableWidth < 1 && grid.Columns.Count == 9,
                     $"header and pager stay fixed while the full grid fits and scrolls at {width}×{height}");
-                Check(tabs.All(tab => Bounds(tab).Top >= Bounds(searchActions).Bottom),
-                    $"the status tabs remain below the search toolbar at {width}×{height}");
-                Check(fileButton.IsVisible && Math.Abs(fileButton.ActualHeight - 40) < 1
-                    && searchActions.Children.OfType<Button>().Last() == fileButton && Bounds(fileButton).Right <= width,
-                    $"one File button fits beside the search and registration controls at {width}×{height}");
+                Check(tabs.All(tab => Math.Abs(Bounds(tab).Top - Bounds(statusActions).Top) < 1)
+                    && Bounds(tabs[^1]).Right <= Bounds(statusActions).Left,
+                    $"the status tabs and file actions share one row without overlap at {width}×{height}");
+                var fileActions = statusActions.Children.OfType<Button>().ToArray();
+                Check(fileActions.Select(System.Windows.Automation.AutomationProperties.GetName).SequenceEqual(new[] { "CSV取込", "印刷", "保存" })
+                    && fileActions.All(button => button.IsVisible && Math.Abs(button.ActualHeight - 32) < 1)
+                    && Bounds(fileActions[^1]).Right <= Bounds(shellRoot).Right,
+                    $"file actions appear at equal height in the requested order at {width}×{height}");
                 Render(shellRoot, $"order-list-{width}x{height}");
-            }
-            foreach (var expanded in new[] { true, false })
-            {
-                sidebar.IsSidebarExpanded = expanded;
-                foreach (var scale in new[] { 1d, 1.25d, 1.5d })
-                {
-                    shellRoot.Width = 1280 / scale;
-                    shellRoot.Height = Math.Max(shell.MinHeight, 720 / scale);
-                    shell.UpdateLayout();
-                    FlushBindings();
-                    shellRoot.Arrange(new Rect(0, 0, shellRoot.Width, shellRoot.Height));
-                    var emptyHeight = bulkActions.ActualHeight;
-                    var emptyGridTop = Bounds(grid).Top;
-                    Check(clearButton.Visibility == Visibility.Collapsed && selection.Visibility == Visibility.Collapsed,
-                        "the empty list selection consumes no space in the heading");
-                    selectedRow.IsChecked = true;
-                    FlushBindings();
-                    shellRoot.Arrange(new Rect(0, 0, shellRoot.Width, shellRoot.Height));
-                    var clear = Bounds(clearButton);
-                    var hide = Bounds(bulkButtons[0]);
-                    var confirm = Bounds(bulkButtons[1]);
-                    var barBounds = Bounds(bulkActions);
-                    var isSingleRow = Grid.GetRow(bulkActions.Children[1]) == 0;
-                    Check(clearButton.IsVisible && clearButton.IsEnabled && selection.IsVisible && selection.Text == "1件選択中"
-                        && Math.Abs(bulkActions.ActualHeight - emptyHeight) < 1 && Math.Abs(Bounds(grid).Top - emptyGridTop) < 1
-                        && Math.Abs(Bounds(resultCount).Left - Bounds(title).Right - 8) < 1
-                        && Math.Abs(Bounds(selection).Left - Bounds(resultCount).Right - 8) < 1
-                        && Math.Abs(clear.Left - Bounds(selection).Right - 8) < 1
-                        && Math.Abs(Bounds(title).Top + Bounds(title).Height / 2 - (clear.Top + clear.Height / 2)) < 1
-                        && confirm.Left - hide.Right is >= 8 and <= 12 && Math.Abs(hide.Top - confirm.Top) < 1
-                        && Math.Abs(confirm.Right - barBounds.Right) < 1
-                        && (isSingleRow
-                            ? Math.Abs(clear.Top + clear.Height / 2 - (hide.Top + hide.Height / 2)) < 1 && hide.Left > clear.Right
-                            : scale > 1 && clear.Bottom <= hide.Top),
-                        $"the inline selection uses 8-DIP gaps and keeps the header height at {scale:P0} width (sidebar expanded: {expanded})");
-                    Check(clearButton.Height == 28 && double.IsNaN(clearButton.Width) && clearButton.FontSize == 13
-                        && clearButton.BorderThickness == new Thickness(0) && Equals(clearButton.ToolTip, "選択をすべて解除")
-                        && HasColor(clearButton.Foreground, Color.FromRgb(0x64, 0x74, 0x8B))
-                        && HasColor(clearButton.Background, Colors.Transparent)
-                        && HasColor(selection.Background, Color.FromRgb(0xDB, 0xEA, 0xFE))
-                        && Descendants<LucideIcon>(clearButton).Single() is { Width: 14, Height: 14, Stroke: SolidColorBrush iconStroke }
-                        && HasColor(iconStroke, Color.FromRgb(0x64, 0x74, 0x8B)),
-                        "the compact clear button and selected count use the requested dimensions and colors");
-                    selectedRow.IsChecked = false;
-                }
             }
         }
         finally
         {
-            selectedRow.IsChecked = false;
-            sidebar.IsSidebarExpanded = originalSidebarState;
             shellRoot.ClearValue(FrameworkElement.WidthProperty);
             shellRoot.ClearValue(FrameworkElement.HeightProperty);
             shell.UpdateLayout();
@@ -705,27 +651,13 @@ internal static partial class Program
         WaitUntil(() => !model.IsLoading);
         model.Rows.Single(row => row.OrderId == first.OrId).IsChecked = true;
         model.Rows.Single(row => row.OrderId == second.OrId).IsChecked = true;
-        var alreadyConfirmed = model.Rows.First(row => row.IsConfirmed);
-        alreadyConfirmed.IsChecked = true;
-        var existingOrders = db.TChumons.Count(order => order.OrId == alreadyConfirmed.OrderId);
         var originalStock = db.TStocks.AsNoTracking().Sum(stock => stock.StQuantity);
         var (confirmations, locked) = AcceptOrderConfirmation(owner, model, () => model.ConfirmSelectedCommand.Execute(null));
         var ids = new[] { first.OrId, second.OrId };
-        Check(confirmations == 2 && locked && model.SelectedOrderIds.SequenceEqual(new[] { alreadyConfirmed.OrderId })
+        Check(confirmations == 2 && locked && !model.HasSelection
             && db.TOrders.AsNoTracking().Count(order => ids.Contains(order.OrId) && order.OrStateFlag == 1) == 2
-            && db.TChumons.Count(order => ids.Contains(order.OrId)) == 2
-            && db.TChumons.Count(order => order.OrId == alreadyConfirmed.OrderId) == existingOrders
-            && db.TStocks.AsNoTracking().Sum(stock => stock.StQuantity) == originalStock,
-            "mixed confirmation updates eligible orders once and retains the excluded selection");
-        model.ClearSelectionCommand.Execute(null);
-        Check(model.SelectionText == "0件選択中" && model.Rows.All(row => !row.IsChecked)
-            && db.TOrders.AsNoTracking().Any(order => order.OrId == alreadyConfirmed.OrderId && order.OrStateFlag == 1 && order.OrFlag == 0)
-            && db.TChumons.Count(order => order.OrId == alreadyConfirmed.OrderId) == existingOrders,
-            "clearing the remaining checks does not change the selected order");
-
-        var detailQuery = db.TOrderDetails.AsNoTracking().Where(line => ids.Contains(line.OrId))
-            .OrderBy(line => line.OrDetailId).Select(line => new { line.OrDetailId, line.OrQuantity, line.OrTotalPrice });
-        var originalDetails = detailQuery.ToArray();
+            && db.TChumons.Count(order => ids.Contains(order.OrId)) == 2 && db.TStocks.AsNoTracking().Sum(stock => stock.StQuantity) == originalStock,
+            "bulk confirmation uses the existing dialog, prevents resubmission, and refreshes both committed rows");
         foreach (var row in model.Rows.Where(row => ids.Contains(row.OrderId))) row.IsChecked = true;
         InteractWithModal(owner, () => model.HideSelectedCommand.Execute(null), modal =>
         {
@@ -736,45 +668,71 @@ internal static partial class Program
             modal.Close();
         });
         WaitUntil(() => !model.IsBusy);
-        var archive = HiddenDataService.ReadAsync(new() { Module = "受注管理", PageSize = 100 });
-        Wait(archive);
         Check(!model.HasSelection && model.Rows.All(row => !ids.Contains(row.OrderId))
-            && db.TOrders.AsNoTracking().Count(order => ids.Contains(order.OrId) && order.OrFlag == 2 && order.OrStateFlag == 1) == 2
-            && detailQuery.ToArray().SequenceEqual(originalDetails)
-            && db.TStocks.AsNoTracking().Sum(stock => stock.StQuantity) == originalStock
-            && ids.All(id => archive.Result.Rows.Any(row => row.Id == id)),
-            "bulk hide preserves the order, details, stock and access through the central hidden-data list");
+            && db.TOrders.AsNoTracking().Count(order => ids.Contains(order.OrId) && order.OrFlag == 2) == 2,
+            "bulk hide keeps the reason dialog and removes the hidden rows from the active list");
     }
 
-    private static void CheckOrderBulkRestore(SalesManagementContext db, IReadOnlyDictionary<int, int?> fixtureStates)
+    private static void CheckOrderBulkRestore(SalesManagementContext db, F_Main owner, FrameworkElement root,
+        OrderManagementViewModel model, IReadOnlyDictionary<int, int?> fixtureStates)
     {
         var adminId = AppSession.Employee!.EmId;
-        var read = HiddenDataService.ReadAsync(new() { Module = "受注管理", PageSize = 100 });
-        Wait(read);
-        var targets = read.Result.Rows.Where(row => fixtureStates.ContainsKey(row.Id)).Take(3).ToArray();
-        var restoredIds = targets.Take(2).Select(row => row.Id).ToArray();
-        var competing = Enumerable.Range(0, 2).Select(_ => HiddenDataService.RestoreAsync([targets[2]], "別画面で復元")).ToArray();
+        var initialCount = model.TotalCount;
+        CheckBulkButtons(root, [false, false], ["復元", "選択を解除"]);
+        var first = model.Rows.First(row => fixtureStates.ContainsKey(row.OrderId));
+        first.IsChecked = true;
+        model.NextPageCommand.Execute(null);
+        WaitUntil(() => !model.IsLoading);
+        var secondPage = model.Rows.Where(row => fixtureStates.ContainsKey(row.OrderId)).Take(2).ToArray();
+        foreach (var row in secondPage) row.IsChecked = true;
+        var restoredIds = new[] { first.OrderId, secondPage[0].OrderId };
+        var competingId = secondPage[1].OrderId;
+        var checkedIds = restoredIds.Append(competingId).ToArray();
+        CheckBulkButtons(root, [true, true], ["復元", "選択を解除"]);
+        var restore = Descendants<WrapPanel>(root).Single(panel => panel.Name == "listActions").Children.OfType<Button>()
+            .Single(button => Equals(button.Content, "復元"));
+        void InvokeRestore() => restore.Command.Execute(null);
+        InteractWithModal(owner, InvokeRestore, modal =>
+        {
+            var dialog = (OrderHideViewModel)modal.DataContext;
+            dialog.Reason = "　";
+            Check(modal.Title == "受注を復元" && dialog.TargetText.Contains("3件") && dialog.ConfirmLabel == "復元する"
+                && dialog.ReasonError == "復元理由を入力してください。" && !dialog.HideCommand.CanExecute(null) && !restore.IsEnabled,
+                "bulk restore asks for a reason for the checked orders across both pages");
+            dialog.CloseCommand.Execute(null);
+        });
+        Check(model.SelectionText == "3件選択中" && db.TOrders.Count(order => checkedIds.Contains(order.OrId) && order.OrFlag == 2) == 3,
+            "canceling restoration preserves all checked hidden orders");
+
+        bool RestoreFromAnotherWindow() => BusinessService.SetOrderVisibility(competingId, adminId, false, "別画面で復元", out _);
+        var competing = new[] { Task.Run(RestoreFromAnotherWindow), Task.Run(RestoreFromAnotherWindow) };
         Wait(Task.WhenAll(competing));
-        Check(competing.Count(attempt => attempt.Result.Succeeded) == 1, "concurrent restoration writes the hidden order only once");
+        Check(competing.Count(attempt => attempt.Result) == 1, "concurrent restoration writes the hidden order only once");
 
         var stock = db.TStocks.Sum(row => row.StQuantity);
-        var stale = HiddenDataService.RestoreAsync(targets, "一括で表示に戻す");
-        Wait(stale);
-        Check(!stale.Result.Succeeded && db.TOrders.Count(order => restoredIds.Contains(order.OrId) && order.OrFlag == 2) == 2,
-            "a stale selection rolls the whole restore back");
-        var retry = HiddenDataService.RestoreAsync(targets.Take(2).ToArray(), "  一括で表示に戻す  ");
-        Wait(retry);
-        Check(retry.Result.Succeeded && retry.Result.Count == 2, "valid rows restore in one transaction");
-        var checkedIds = targets.Select(row => row.Id).ToArray();
+        InteractWithModal(owner, InvokeRestore, modal =>
+        {
+            var dialog = (OrderHideViewModel)modal.DataContext;
+            dialog.Reason = "  一括で表示に戻す  ";
+            dialog.HideCommand.Execute(null);
+            WaitUntil(() => dialog.HasAttempted && dialog.CanClose);
+            Check(dialog.SuccessfulOrderIds.ToHashSet().SetEquals(restoredIds)
+                && dialog.Feedback.Contains("成功 2件 / 失敗 1件") && dialog.FailureDetails.Contains($"ORD-{competingId:000000}"),
+                "restoration reports orders committed from both pages and identifies the stale selection");
+            dialog.CloseCommand.Execute(null);
+        });
+        WaitUntil(() => !model.IsBusy);
         var histories = db.OrderOperationHistories.AsNoTracking()
             .Where(entry => checkedIds.Contains(entry.OrderId) && entry.Operation == OrderHistoryOperations.Restored).ToArray();
         var restored = db.TOrders.AsNoTracking().Where(order => checkedIds.Contains(order.OrId)).ToArray();
-        Check(restored.All(order => order.OrFlag == 0 && order.OrHidden == "復元確認用" && order.OrStateFlag == fixtureStates[order.OrId])
+        Check(model.SelectedTab == OrderStatusTab.Hidden && model.PageNumber == 2 && model.QuickSearchText == OrderListFixture
+            && !model.HasSelection && model.TotalCount == initialCount - checkedIds.Length
+            && restored.All(order => order.OrFlag == 0 && order.OrHidden == null && order.OrStateFlag == fixtureStates[order.OrId])
             && db.TStocks.Sum(row => row.StQuantity) == stock,
             "bulk restore refreshes the filtered list without changing confirmation state or stock");
         Check(histories.Length == checkedIds.Length && histories.Select(entry => entry.OrderId).ToHashSet().SetEquals(checkedIds)
             && histories.All(entry => entry.ActorEmployeeId == adminId && entry.BeforeManagement == 2 && entry.AfterManagement == 0)
-            && histories.Where(entry => restoredIds.Contains(entry.OrderId)).All(entry => entry.Details.Contains("表示復帰理由：一括で表示に戻す")),
+            && histories.Where(entry => restoredIds.Contains(entry.OrderId)).All(entry => entry.Details.Contains("表示復帰理由：一括で表示に戻す。")),
             "each restored order gets one audit entry with the actor, reason and visibility change");
     }
 

@@ -1,7 +1,6 @@
 using System.IO;
 using System.Reflection;
 using System.Windows;
-using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Media;
@@ -158,11 +157,7 @@ internal static class Program
 
     private static void CheckPurchaseScreens()
     {
-        AppSession.Employee = new MEmployee
-        {
-            EmId = 1, EmFlag = 0, Po = new MPosition { PoName = "管理者" },
-            EmName = "検証担当者", So = new MSalesOffice { SoName = "検証営業所" }
-        };
+        AppSession.Employee = new MEmployee { EmId = 1, EmFlag = 0, Po = new MPosition { PoName = "管理者" }, EmName = "検証担当者" };
         var app = CreateApplication();
         var orders = Enumerable.Range(1, 51).Select(i => Order(i, 0, 6, (i % 3) * 3) with { MakerName = "仕入先テスト" }).ToArray();
         var model = (PurchaseOrderManagementViewModel)New(typeof(PurchaseOrderManagementViewModel), false);
@@ -185,7 +180,7 @@ internal static class Program
             Pump();
             Check(model.Page == 1 && model.Rows.Count == 17 && model.ExportRows.Count == 17
                 && model.Rows.All(r => r.Data.ReceiptStatus == PurchaseReceiptStatus.Partial), "Receipt tabs reset paging and export the filtered result");
-            Check(((SolidColorBrush)tab.Background).Color == ((SolidColorBrush)view.FindResource("OrderListTabActive")).Color
+            Check(((SolidColorBrush)tab.Background).Color == Color.FromRgb(6, 26, 61)
                 && Descendants<TextBlock>(tab).All(t => ((SolidColorBrush)t.Foreground).Color == Colors.White)
                 && ((SolidColorBrush)Descendants<LucideIcon>(tab).Single().Stroke).Color == Colors.White, "Selected tab has navy background and white label, count and icon");
             model.OrderCode = "PO-000001";
@@ -237,224 +232,123 @@ internal static class Program
         finally { host.Close(); app.Shutdown(); }
     }
 
-    private static void CheckPurchaseRegistrationScreen(Window listHost)
+    private static void CheckPurchaseRegistrationScreen(Window host)
     {
         var first = new PurchaseMakerOption(1, "同名の試験仕入先");
         var other = new PurchaseMakerOption(2, "同名の試験仕入先");
         var empty = new PurchaseMakerOption(3, "商品なし");
-        var zeroStock = new PurchaseProductOption(10, first.Id, "", "在庫なし商品", first.Name, 0, 3, 0)
-            { JanCode = "4901234567894" };
+        var zeroStock = new PurchaseProductOption(10, first.Id, "", "在庫なし商品", first.Name, 0, 3, 0);
         var secondProduct = new PurchaseProductOption(11, first.Id, "", "追加商品", first.Name, 5, 3, 0);
         var unknownStock = new PurchaseProductOption(12, other.Id, "", "残高未登録商品", other.Name, null, 3, 0);
         var catalog = new PurchaseCatalog([first, other, empty], [zeroStock, secondProduct, unknownStock]);
-        PurchaseOrderRegisterViewModel CreateRegistration() =>
-            (PurchaseOrderRegisterViewModel)New(typeof(PurchaseOrderRegisterViewModel), (Func<PurchaseCatalog>)(() => catalog));
 
-        var shell = (F_Main)New(typeof(F_Main), (Func<PurchaseOrderRegisterViewModel>)CreateRegistration);
-        shell.Owner = listHost;
-        shell.ShowInTaskbar = false;
-        var list = (F_Hattyu)New(typeof(F_Hattyu), (Func<PurchaseOrderManagementView>)(() =>
-            (PurchaseOrderManagementView)New(typeof(PurchaseOrderManagementView),
-                New(typeof(PurchaseOrderManagementViewModel), false))));
-        typeof(F_Main).GetMethod("ShowListPage", BindingFlags.Instance | BindingFlags.NonPublic)!
-            .Invoke(shell, [(Func<ManagementListPage>)(() => list)]);
-        var pageHost = (ContentControl)shell.FindName("pageHost");
-        var listView = (PurchaseOrderManagementView)list.Content;
-        var registerButton = (Button)listView.FindName("RegisterPurchaseButton");
-        shell.Show();
+        var model = (PurchaseOrderRegisterViewModel)New(typeof(PurchaseOrderRegisterViewModel), (Func<PurchaseCatalog>)(() => catalog));
+        var register = (Window)New(typeof(F_HattyuRegister), model);
+        register.Owner = host;
+        register.Show();
         try
         {
-            Pump();
-            var windows = Application.Current.Windows.Count;
-            var searchActions = (WrapPanel)listView.FindName("SearchActions");
-            var actionButtons = searchActions.Children.OfType<Button>().ToArray();
-            Check(registerButton.IsVisible && registerButton.IsEnabled && actionButtons.Last() == registerButton
-                  && actionButtons.Select(AutomationProperties.GetName).SequenceEqual(new[] { "詳細条件", "再読込", "発注登録" })
-                  && Descendants<LucideIcon>(actionButtons[1]).Any(icon => icon.Data != null),
-                "authorized purchase list shows advanced search, icon-labeled reload, then registration at the right edge");
-            var searchField = (Border)listView.FindName("QuickSearchField");
-            var search = Descendants<SearchBarControl>(searchField).Single();
-            var reset = (Button)search.Template.FindName("PART_Clear", search);
-            var listModel = (PurchaseOrderManagementViewModel)listView.DataContext;
-            Check(!reset.IsVisible && reset.Content is LucideIcon, "purchase search shows the in-field clear icon for keywords");
-            listModel.OrderCode = "PO-1234";
-            Pump();
-            Check(!reset.IsVisible && !listModel.IsFiltersExpanded, "an advanced condition keeps the keyword clear icon hidden");
-            search.Text = "仕入先";
-            Pump();
-            Check(reset.IsVisible, "typing a keyword shows the clear icon");
-            Click(reset);
-            Pump();
-            Check(search.Text == "" && listModel.OrderCode == "PO-1234" && !reset.IsVisible && !listModel.IsFiltersExpanded,
-                "clearing the keyword preserves the advanced condition and the collapsed panel");
-            Click(registerButton);
-            Pump();
-            Check(pageHost.Content is F_HattyuRegister && shell.Title == "発注登録"
-                && Application.Current.Windows.Count == windows && shell.OwnedWindows.Count == 0,
-                "registration button opens the full page without adding a window");
-            var session = (ContentPresenter)shell.FindName("orderEntrySession");
-            Check(session.Content is OrderEntrySession { EmployeeName: "検証担当者", Role: "管理者", OfficeName: "検証営業所" } && session.IsVisible
-                && ((FrameworkElement)shell.FindName("mainSidebar")).IsVisible,
-                "registration keeps the authenticated session and sidebar visible");
-
-            var view = (F_HattyuRegister)pageHost.Content;
-            var model = (PurchaseOrderRegisterViewModel)view.DataContext;
             for (var attempt = 0; model.IsLoading && attempt < 40; attempt++) Pump();
-            var maker = (RegistrationLookup)view.FindName("MakerPicker");
-            var product = (RegistrationLookup)view.FindName("ProductPicker");
-            var save = (Button)view.FindName("RegisterButton");
-            var cancel = (Button)view.FindName("CancelButton");
-            var footer = (FrameworkElement)view.FindName("RegistrationFooter");
-            var deleteAll = (Button)view.FindName("ClearLinesButton");
-            var undo = (Button)view.FindName("UndoButton");
-            var details = (DataGrid)view.FindName("PurchaseItemsGrid");
-            bool HintVisible(string text) => Descendants<TextBlock>(view).Any(block => block.Text == text && block.IsVisible);
-            void SelectMaker(PurchaseMakerOption option) => maker.SelectCommand!.Execute(option);
-            void SelectProduct(PurchaseProductOption option) => product.SelectCommand!.Execute(option);
-            PurchaseProductOption[] Matches() => product.ItemsSource!.Cast<PurchaseProductOption>().ToArray();
+            var maker = (ComboBox)register.FindName("MakerPicker");
+            var product = (ComboBox)register.FindName("ProductPicker");
+            var save = (Button)register.FindName("RegisterButton");
+            bool HintVisible(string text) => Descendants<TextBlock>(register).Any(block => block.Text == text && block.IsVisible);
+            void SelectMaker(PurchaseMakerOption option) => maker.SetCurrentValue(ComboBox.SelectedItemProperty, option);
+            void SelectProduct(PurchaseProductOption option) => product.SetCurrentValue(ComboBox.SelectedItemProperty, option);
 
             Check(!model.IsLoading && maker.IsEnabled && !product.IsEnabled && !save.IsEnabled
-                && !deleteAll.IsEnabled && !undo.IsEnabled && !model.HasUnsavedChanges
-                && model.OrderDate == DateTime.Today && model.Lines.Count == 0,
-                "fresh registration starts on today with an empty draft and disabled product and actions");
-            maker.Text = "同名";
-            Check(maker.ItemsSource!.Cast<PurchaseMakerOption>().SequenceEqual([first, other]), "supplier lookup filters names");
+                && model.SelectedProduct == null && model.Lines.Count == 0,
+                "new registration starts with supplier enabled and product and save disabled");
             SelectMaker(first);
-            Check(product.IsEnabled && Matches().SequenceEqual([zeroStock, secondProduct]), "supplier A shows only its products");
-            foreach (var term in new[] { "P-0010", "在庫なし", "4901234567894" })
-            {
-                product.Text = term;
-                Check(Matches().SequenceEqual([zeroStock]), $"product lookup finds the matching code, name or JAN for {term}");
-            }
+            Check(product.IsEnabled && product.IsEditable && product.IsTextSearchEnabled
+                && product.Items.Cast<PurchaseProductOption>().SequenceEqual([zeroStock, secondProduct]),
+                "supplier A shows only its products and keeps name search");
+            product.Text = "前の検索入力";
             SelectMaker(other);
-            Check(Matches().SequenceEqual([unknownStock]) && product.Text.Length == 0,
+            Check(product.Items.Cast<PurchaseProductOption>().SequenceEqual([unknownStock]) && product.Text.Length == 0,
                 "supplier B filters by ID despite the same display name and clears prior product input");
             model.SelectedProduct = zeroStock;
             Check(model.SelectedProduct == null && !model.CanAddLine, "a stale product selection from another supplier is rejected");
             SelectProduct(unknownStock);
             Check(model.CanAddLine && model.InventoryReferenceText.Contains("現在庫 未登録") && !model.IsBelowReorderPoint,
-                "missing stock is displayed separately from zero and remains eligible");
+                "missing stock is displayed as unknown and remains eligible");
             SelectMaker(empty);
             Check(!product.IsEnabled && !model.CanAddLine && HintVisible("選択した仕入先に登録されている商品がありません。"),
                 "a supplier with no eligible products shows the empty state");
             SelectMaker(first);
             SelectMaker(other);
             SelectMaker(first);
-            Check(Matches().SequenceEqual([zeroStock, secondProduct]), "rapid supplier switching ends with the current supplier catalog");
+            Check(product.Items.Cast<PurchaseProductOption>().SequenceEqual([zeroStock, secondProduct]),
+                "rapid supplier switching ends with the current supplier's catalog");
 
             SelectProduct(zeroStock);
-            Check(model.CanAddLine && model.InventoryReferenceText.Contains("現在庫 0"), "zero stock is selectable");
+            Check(model.CanAddLine && model.InventoryReferenceText.Contains("現在庫 0"), "a product with zero stock is selectable");
             model.QuantityText = "9";
             model.AddLineCommand.Execute(null);
-            Check(model.IsMakerLocked && !maker.IsEnabled && maker.Text == first.Name && product.IsEnabled
+            Check(model.IsMakerLocked && !maker.IsEnabled && ReferenceEquals(maker.SelectedItem, first) && product.IsEnabled
                 && model.Lines.Single().Quantity == 9 && HintVisible("商品が追加されているため、仕入先は変更できません。"),
-                "the first line locks the supplier and keeps product selection active");
+                "first line locks the visible supplier, preserving its quantity and product access");
             model.SelectedMaker = other;
             model.SelectedMaker = null;
-            Check(model.SelectedMaker == first, "programmatic changes cannot replace a locked supplier");
+            SelectMaker(other);
+            Pump();
+            Check(model.SelectedMaker == first && ReferenceEquals(maker.SelectedItem, first),
+                "programmatic changes cannot replace the locked supplier");
             SelectProduct(zeroStock);
-            model.QuantityText = int.MaxValue.ToString();
-            Check(!model.CanAddLine, "adding a duplicate cannot overflow the stored quantity");
-            model.QuantityText = "2";
-            model.AddLineCommand.Execute(null);
-            Check(model.Lines.Single().Quantity == 11, "a duplicate adds to the existing row instead of creating a new row");
+            Check(!model.CanAddLine, "adding the same product twice remains blocked");
             SelectProduct(secondProduct);
             model.QuantityText = "2";
             model.AddLineCommand.Execute(null);
+            Check(model.Lines.Count == 2 && !maker.IsEnabled, "adding another eligible product keeps the supplier locked");
 
             var firstLine = model.Lines[0];
-            var secondLine = model.Lines[1];
             firstLine.QuantityText = "0";
             Check(!save.IsEnabled, "registration blocks invalid direct line editing");
             firstLine.QuantityText = "27";
-            Check(save.IsEnabled && model.TotalQuantity == 29, "editing a row updates the total");
-            AnswerNotice(shell, deleteAll, "すべての商品を削除しますか？", confirmed: true);
-            undo.Command!.Execute(undo.CommandParameter);
-            Check(model.Lines.SequenceEqual([firstLine, secondLine]) && model.TotalQuantity == 29,
-                "undo after deleting multiple rows restores their order and quantities");
+            Check(save.IsEnabled && model.TotalQuantity == 29, "edited line quantity updates the total");
             model.RemoveLineCommand.Execute(firstLine);
             Check(!maker.IsEnabled && model.Lines.Count == 1, "removing one of two lines keeps the supplier locked");
-            model.UndoRemoveCommand.Execute(null);
-            Check(model.Lines.SequenceEqual([firstLine, secondLine]) && model.TotalQuantity == 29, "undo restores the individual row's position and quantity");
-            model.RemoveLineCommand.Execute(firstLine);
-            model.RemoveLineCommand.Execute(secondLine);
-            Check(maker.IsEnabled && model.SelectedMaker == first && !save.IsEnabled
+            var remaining = model.Lines.Single();
+            model.RemoveLineCommand.Execute(remaining);
+            Check(maker.IsEnabled && ReferenceEquals(maker.SelectedItem, first) && !save.IsEnabled
                 && !HintVisible("商品が追加されているため、仕入先は変更できません。"),
-                "removing the last line unlocks the supplier");
+                "removing the last line unlocks the supplier and keeps its selection");
             model.UndoRemoveCommand.Execute(null);
-            Check(!maker.IsEnabled && model.Lines.Single() == secondLine && model.TotalQuantity == 2, "undo relocks the supplier");
-            model.RemoveLineCommand.Execute(secondLine);
+            Check(!maker.IsEnabled && model.Lines.Single() == remaining && model.TotalQuantity == 2,
+                "Undo restores the same line and quantity and relocks the supplier");
+            model.RemoveLineCommand.Execute(remaining);
             SelectMaker(other);
-            Check(!model.CanUndoRemove && Matches().SequenceEqual([unknownStock]), "changing supplier clears incompatible undo history");
+            Check(!model.CanUndoRemove && product.Items.Cast<PurchaseProductOption>().SequenceEqual([unknownStock]),
+                "switching an empty draft cannot undo a product from the old supplier");
 
             SelectProduct(unknownStock);
             model.AddLineCommand.Execute(null);
-            AnswerNotice(shell, deleteAll, "すべての商品を削除しますか？", confirmed: false);
-            Check(model.Lines.Count == 1 && !maker.IsEnabled, "canceling delete all keeps the lines");
-            AnswerNotice(shell, deleteAll, "すべての商品を削除しますか？", confirmed: true);
-            Check(model.Lines.Count == 0 && maker.IsEnabled && undo.IsEnabled && model.SelectedMaker == other,
-                "confirmed delete all unlocks the supplier without clearing the header");
-            undo.Command!.Execute(undo.CommandParameter);
-            Check(model.Lines.Single().Product == unknownStock && !maker.IsEnabled && !undo.IsEnabled,
-                "undo after delete all restores the details and supplier lock");
-
-            shell.Width = shell.MinWidth;
-            shell.Height = shell.MinHeight;
-            Pump();
-            Check(InsidePage(cancel, view) && InsidePage(save, view) && details.ActualHeight > 0
-                && CanvasBottom(footer, view) >= view.ActualHeight - 1,
-                "both footer buttons and the independently scrolling detail grid fit at the minimum shell size");
-            Check(Descendants<ScrollViewer>(details).Any() && details.IsReadOnly, "detail grid owns its own scroll viewer");
-            AnswerNotice(shell, cancel, "未保存の発注", confirmed: false);
-            Check(ReferenceEquals(pageHost.Content, view) && model.Lines.Count == 1, "cancel confirmation preserves the draft when declined");
-            AnswerNotice(shell, cancel, "未保存の発注", confirmed: true);
-            Pump();
-            Check(ReferenceEquals(pageHost.Content, list) && shell.Title == "発注管理",
-                "cancel returns to the same purchase list, preserving search state");
-
-            Click(registerButton);
-            Pump();
-            var secondView = (F_HattyuRegister)pageHost.Content;
-            var secondModel = (PurchaseOrderRegisterViewModel)secondView.DataContext;
-            for (var attempt = 0; secondModel.IsLoading && attempt < 40; attempt++) Pump();
-            secondModel.OrderDate = DateTime.Today.AddDays(-1);
-            var home = (Button)shell.FindName("homeButton");
-            AnswerNotice(shell, home, "未保存の発注", confirmed: false);
-            Check(ReferenceEquals(pageHost.Content, secondView), "sidebar navigation protects a date edit even without lines");
-            AnswerNotice(shell, home, "未保存の発注", confirmed: true);
-            Check(pageHost.Content is HomeView, "confirmed discard allows sidebar navigation");
+            var clear = Descendants<Button>(register).Single(button => Equals(button.Content, "すべて削除"));
+            void AnswerClear(bool confirmed)
+            {
+                F_OrderNotice? notice = null;
+                var response = register.Dispatcher.InvokeAsync(() =>
+                {
+                    notice = register.OwnedWindows.OfType<F_OrderNotice>().SingleOrDefault(window => window.IsVisible);
+                    if (notice != null) notice.DialogResult = confirmed;
+                }, DispatcherPriority.Background);
+                clear.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                response.Abort();
+                Check(notice != null, "clearing all lines opens a confirmation dialog");
+            }
+            AnswerClear(false);
+            Check(model.Lines.Count == 1 && !maker.IsEnabled, "canceling clear-all keeps the draft and supplier lock");
+            AnswerClear(true);
+            Check(model.Lines.Count == 0 && maker.IsEnabled && ReferenceEquals(maker.SelectedItem, other),
+                "confirming clear-all unlocks the current supplier");
+            Check(Descendants<DataGrid>(register).Single().IsReadOnly, "registration keeps its controlled line template");
         }
         finally
         {
-            SetField(shell, "allowWindowClose", true);
-            shell.Close();
+            typeof(PurchaseOrderRegisterViewModel).GetMethod("ClearLines", BindingFlags.Instance | BindingFlags.NonPublic)!
+                .Invoke(model, null);
+            register.Close();
         }
-    }
-
-    private static void Click(Button button) => button.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
-
-    private static void AnswerNotice(Window owner, Button button, string title, bool confirmed)
-    {
-        F_OrderNotice? notice = null;
-        var response = owner.Dispatcher.InvokeAsync(() =>
-        {
-            notice = owner.OwnedWindows.OfType<F_OrderNotice>().SingleOrDefault(window => window.IsVisible);
-            if (notice != null) notice.DialogResult = confirmed;
-        }, DispatcherPriority.Background);
-        Click(button);
-        response.Abort();
-        Check((notice?.DataContext as OrderNoticeViewModel)?.Title == title, $"'{title}' must open a confirmation owned by the shell");
-    }
-
-    private static double CanvasBottom(FrameworkElement element, FrameworkElement page) =>
-        element.TranslatePoint(new Point(0, element.ActualHeight), page).Y;
-
-    private static bool InsidePage(FrameworkElement element, FrameworkElement page)
-    {
-        var start = element.TranslatePoint(new Point(), page);
-        var end = element.TranslatePoint(new Point(element.ActualWidth, element.ActualHeight), page);
-        return element.IsVisible && element.ActualHeight >= 32 && start.X >= 0 && start.Y >= 0
-            && end.X <= page.ActualWidth + 1 && end.Y <= page.ActualHeight + 1;
     }
 
     private static Application CreateApplication()

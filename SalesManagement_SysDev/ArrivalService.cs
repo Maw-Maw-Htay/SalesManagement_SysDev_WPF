@@ -134,7 +134,7 @@ public static class ArrivalFilter
 }
 
 /// <summary>Reads existing arrival records and owns their confirmation and logical visibility transitions.</summary>
-public static partial class ArrivalService
+public static class ArrivalService
 {
     public const int ActiveFlag = 0;
     public const int HiddenFlag = 2;

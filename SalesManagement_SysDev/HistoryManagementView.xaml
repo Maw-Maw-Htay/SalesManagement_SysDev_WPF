@@ -1,325 +1,223 @@
 <UserControl x:Class="SalesManagement_SysDev.HistoryManagementView"
-             x:Name="HistoryRoot"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:local="clr-namespace:SalesManagement_SysDev"
-             Background="{DynamicResource ThemeCanvas}">
+             Background="{StaticResource ThemeCanvas}">
     <UserControl.Resources>
-        <ResourceDictionary>
-            <ResourceDictionary.MergedDictionaries>
-                <ResourceDictionary Source="Resources/OrderManagement.xaml" />
-                <ResourceDictionary Source="Resources/OrderList.xaml" />
-            </ResourceDictionary.MergedDictionaries>
-
-            <Style x:Key="HistoryWorkspaceTab" TargetType="TabItem">
-                <Setter Property="Height" Value="30" />
-                <Setter Property="Padding" Value="8,0" />
-                <Setter Property="Margin" Value="0,0,5,4" />
-                <Setter Property="FontSize" Value="13" />
-                <Setter Property="FontWeight" Value="{StaticResource TypographySemiBold}" />
-                <Setter Property="Background" Value="{DynamicResource OrderListTabSurface}" />
-                <Setter Property="Foreground" Value="{DynamicResource OrderListTabText}" />
-                <Setter Property="Template">
-                    <Setter.Value>
-                        <ControlTemplate TargetType="TabItem">
-                            <Border x:Name="TabSurface" Background="{TemplateBinding Background}"
-                                    BorderBrush="Transparent" BorderThickness="1" CornerRadius="6" Padding="{TemplateBinding Padding}">
-                                <ContentPresenter ContentSource="Header" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                            </Border>
-                            <ControlTemplate.Triggers>
-                                <Trigger Property="IsKeyboardFocused" Value="True">
-                                    <Setter TargetName="TabSurface" Property="BorderBrush" Value="{DynamicResource ThemeAccent}" />
-                                </Trigger>
-                            </ControlTemplate.Triggers>
-                        </ControlTemplate>
-                    </Setter.Value>
-                </Setter>
-                <Style.Triggers>
-                    <Trigger Property="IsSelected" Value="True">
-                        <Setter Property="Background" Value="{DynamicResource OrderListTabActive}" />
-                        <Setter Property="Foreground" Value="{DynamicResource ThemeSidebarForeground}" />
-                    </Trigger>
-                </Style.Triggers>
-            </Style>
-            <Style x:Key="HistoryTabCount" TargetType="Border">
-                <Setter Property="Background" Value="{DynamicResource OrderListTabCountSurface}" />
-                <Setter Property="CornerRadius" Value="4" />
-                <Setter Property="Padding" Value="5,1" />
-                <Setter Property="Margin" Value="6,0,0,0" />
-                <Setter Property="VerticalAlignment" Value="Center" />
-                <Setter Property="ToolTip" Value="現在の条件に一致する件数" />
-                <Style.Triggers>
-                    <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=TabItem}}" Value="True">
-                        <Setter Property="Background" Value="{DynamicResource OrderListTabCountActive}" />
-                    </DataTrigger>
-                </Style.Triggers>
-            </Style>
-            <Style x:Key="HistoryFilterLabel" TargetType="TextBlock">
-                <Setter Property="FontSize" Value="11" />
-                <Setter Property="FontWeight" Value="SemiBold" />
-                <Setter Property="Foreground" Value="{DynamicResource ThemeSecondaryText}" />
-                <Setter Property="Margin" Value="1,0,0,2" />
-            </Style>
-            <Style x:Key="HistoryFilterCombo" TargetType="ComboBox" BasedOn="{StaticResource SearchFilterCombo}">
-                <Setter Property="Height" Value="{StaticResource SearchToolbarControlHeight}" />
-                <Setter Property="FontSize" Value="12" />
-            </Style>
-            <Style x:Key="HistoryCellText" TargetType="TextBlock">
-                <Setter Property="FontSize" Value="12" />
-                <Setter Property="Foreground" Value="{DynamicResource ThemeText}" />
-                <Setter Property="VerticalAlignment" Value="Center" />
-                <Setter Property="Margin" Value="6,2" />
-                <Setter Property="TextTrimming" Value="CharacterEllipsis" />
-                <Setter Property="ToolTip" Value="{Binding Text, RelativeSource={RelativeSource Self}}" />
-            </Style>
-            <Style x:Key="HistorySummaryText" TargetType="TextBlock" BasedOn="{StaticResource HistoryCellText}">
-                <Setter Property="TextWrapping" Value="Wrap" />
-                <Setter Property="LineHeight" Value="14" />
-                <Setter Property="MaxHeight" Value="28" />
-            </Style>
-            <Style x:Key="HistoryModuleIcon" TargetType="local:LucideIcon">
-                <Setter Property="Width" Value="13" />
-                <Setter Property="Height" Value="13" />
-                <Setter Property="Stroke" Value="{DynamicResource ThemeSecondaryText}" />
-                <Setter Property="Data" Value="{StaticResource IconDetails}" />
-                <Style.Triggers>
-                    <DataTrigger Binding="{Binding Module}" Value="受注管理"><Setter Property="Data" Value="{StaticResource IconOrder}" /></DataTrigger>
-                    <DataTrigger Binding="{Binding Module}" Value="売上管理"><Setter Property="Data" Value="{StaticResource IconSales}" /></DataTrigger>
-                    <DataTrigger Binding="{Binding Module}" Value="在庫管理"><Setter Property="Data" Value="{StaticResource IconInventory}" /></DataTrigger>
-                    <DataTrigger Binding="{Binding Module}" Value="発注管理"><Setter Property="Data" Value="{StaticResource IconPurchase}" /></DataTrigger>
-                    <DataTrigger Binding="{Binding Module}" Value="入庫管理"><Setter Property="Data" Value="{StaticResource IconInbound}" /></DataTrigger>
-                    <DataTrigger Binding="{Binding Module}" Value="出庫管理"><Setter Property="Data" Value="{StaticResource IconOutbound}" /></DataTrigger>
-                    <DataTrigger Binding="{Binding Module}" Value="入荷管理"><Setter Property="Data" Value="{StaticResource IconArrival}" /></DataTrigger>
-                    <DataTrigger Binding="{Binding Module}" Value="出荷管理"><Setter Property="Data" Value="{StaticResource IconShipment}" /></DataTrigger>
-                    <DataTrigger Binding="{Binding Module}" Value="顧客管理"><Setter Property="Data" Value="{StaticResource IconCustomer}" /></DataTrigger>
-                    <DataTrigger Binding="{Binding Module}" Value="商品管理"><Setter Property="Data" Value="{StaticResource IconProduct}" /></DataTrigger>
-                    <DataTrigger Binding="{Binding Module}" Value="社員管理"><Setter Property="Data" Value="{StaticResource IconEmployee}" /></DataTrigger>
-                </Style.Triggers>
-            </Style>
-            <Style x:Key="HistoryPageButton" TargetType="Button" BasedOn="{StaticResource OrderPageButton}">
-                <Style.Triggers>
-                    <Trigger Property="Tag" Value="CurrentPage">
-                        <Setter Property="Background" Value="{DynamicResource OrderListTabActive}" />
-                        <Setter Property="BorderBrush" Value="{DynamicResource OrderListTabActive}" />
-                        <Setter Property="Foreground" Value="White" />
-                    </Trigger>
-                </Style.Triggers>
-            </Style>
-        </ResourceDictionary>
+      <ResourceDictionary>
+        <ResourceDictionary.MergedDictionaries><ResourceDictionary Source="Resources/OrderManagement.xaml" /></ResourceDictionary.MergedDictionaries>
+        <Style x:Key="HistoryFilterInput" TargetType="Control">
+            <Setter Property="Height" Value="36" />
+            <Setter Property="Padding" Value="8,4" />
+            <Setter Property="Background" Value="{StaticResource ThemeSurface}" />
+            <Setter Property="BorderBrush" Value="{StaticResource ThemeInputBorder}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Foreground" Value="{StaticResource ThemeText}" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+        </Style>
+        <Style x:Key="HistoryCellText" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Foreground" Value="{StaticResource ThemeText}" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Margin" Value="7,4" />
+            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+            <Setter Property="ToolTip" Value="{Binding RelativeSource={RelativeSource Self}, Path=Text}" />
+        </Style>
+        <Style TargetType="DataGridColumnHeader">
+            <Setter Property="Background" Value="{StaticResource ThemeSubtle}" />
+            <Setter Property="Foreground" Value="{StaticResource ThemeText}" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Padding" Value="8,8" />
+            <Setter Property="BorderBrush" Value="{StaticResource ThemeBorder}" />
+            <Setter Property="BorderThickness" Value="0,0,0,1" />
+        </Style>
+        <Style TargetType="DataGridCell">
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Style.Triggers>
+                <Trigger Property="IsSelected" Value="True">
+                    <Setter Property="Background" Value="{StaticResource ThemePaleBlue}" />
+                    <Setter Property="Foreground" Value="{StaticResource ThemeText}" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+        <Style TargetType="DataGridRow">
+            <Setter Property="MinHeight" Value="35" />
+            <Setter Property="BorderBrush" Value="{StaticResource ThemeBorder}" />
+            <Setter Property="BorderThickness" Value="0,0,0,1" />
+            <Style.Triggers>
+                <Trigger Property="IsSelected" Value="True">
+                    <Setter Property="Background" Value="{StaticResource ThemePaleBlue}" />
+                    <Setter Property="Foreground" Value="{StaticResource ThemeText}" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+      </ResourceDictionary>
     </UserControl.Resources>
 
-    <Grid Margin="12">
-        <TabControl x:Name="WorkspaceTabs" SelectionChanged="WorkspaceTabs_SelectionChanged">
-            <TabControl.Template>
-                <ControlTemplate TargetType="TabControl">
+    <Grid Margin="20,16,20,18">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <TextBlock Grid.Row="0" Text="各管理業務の操作履歴を検索・確認できます"
+                   Style="{StaticResource PageSubtitle}" Margin="2,0,0,12" />
+
+        <Border Grid.Row="1" Background="{StaticResource ThemeSurface}" BorderBrush="{StaticResource ThemeBorder}"
+                BorderThickness="1" CornerRadius="8" Padding="10" Margin="0,0,0,8">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <Border BorderBrush="{StaticResource ThemeInputBorder}" BorderThickness="1" CornerRadius="6" Background="White" MinHeight="38">
                     <Grid>
-                        <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
-                        <TabPanel IsItemsHost="True" Margin="0,0,0,4" KeyboardNavigation.TabIndex="1" />
-                        <ContentPresenter x:Name="PART_SelectedContentHost" Grid.Row="1" ContentSource="SelectedContent" />
+                        <TextBox x:Name="SearchBox" TextChanged="SearchBox_TextChanged" BorderThickness="0" Background="Transparent"
+                                 Padding="38,7,10,7" VerticalContentAlignment="Center" FontSize="13"
+                                 ToolTip="記録済みの伝票番号・商品名・顧客名・担当者・変更内容で検索します"
+                                 AutomationProperties.Name="履歴キーワード検索" />
+                        <local:LucideIcon Data="{StaticResource IconSearch}" Width="16" Height="16" Margin="12,0,0,0"
+                                          HorizontalAlignment="Left" IsHitTestVisible="False" Stroke="{StaticResource ThemeSecondaryText}" />
+                        <TextBlock x:Name="SearchPlaceholder" Text="伝票番号・商品名・顧客名・担当者・変更内容で検索..."
+                                   Margin="38,0,8,0" VerticalAlignment="Center" Foreground="{StaticResource ThemeSecondaryText}"
+                                   IsHitTestVisible="False" FontSize="13" />
                     </Grid>
-                </ControlTemplate>
-            </TabControl.Template>
-            <TabItem x:Name="OperationHistoryTab" AutomationProperties.Name="操作履歴" Style="{StaticResource HistoryWorkspaceTab}">
-                <TabItem.Header>
+                </Border>
+                <Button Grid.Column="1" Click="ToggleFilters_Click" Margin="8,0,0,0" Padding="11,7"
+                        Background="{StaticResource ThemeSurface}" BorderBrush="{StaticResource ThemeBorder}"
+                        AutomationProperties.Name="詳細条件の表示切替">
                     <StackPanel Orientation="Horizontal">
-                        <local:LucideIcon Data="{StaticResource IconDetails}" Width="16" Height="16" Margin="0,0,7,0"
-                                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=TabItem}}" />
-                        <TextBlock Text="操作履歴" VerticalAlignment="Center"
-                                   Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=TabItem}}" />
-                        <Border x:Name="AuditTabBadge" Style="{StaticResource HistoryTabCount}" Visibility="Collapsed">
-                            <TextBlock x:Name="AuditTabCount" HorizontalAlignment="Center" FontSize="11" />
-                        </Border>
+                        <local:LucideIcon Data="{StaticResource IconDetails}" Width="15" Height="15" Margin="0,0,6,0" Stroke="{StaticResource ThemePrimary}" />
+                        <TextBlock x:Name="AdvancedCaption" Text="詳細条件" VerticalAlignment="Center" />
                     </StackPanel>
-                </TabItem.Header>
-                <Grid>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" /><RowDefinition Height="Auto" />
-                        <RowDefinition Height="*" />
-                    </Grid.RowDefinitions>
-                    <Border x:Name="AuditSearch" Margin="0,0,0,8">
-                        <local:SearchToolbarGrid>
-                            <local:SearchBarControl x:Name="SearchBox" TextChanged="SearchBox_TextChanged" VerticalAlignment="Bottom"
-                                                    AutomationProperties.Name="履歴キーワード検索"
-                                                    Placeholder="管理番号・顧客名・商品名・担当者で検索..." />
-                            <WrapPanel VerticalAlignment="Bottom">
-                                <StackPanel Width="108" Margin="4,0,8,0">
-                                    <TextBlock Text="対象管理" Style="{StaticResource HistoryFilterLabel}" />
-                                    <ComboBox x:Name="ModuleFilter" SelectionChanged="Filter_SelectionChanged" Style="{StaticResource HistoryFilterCombo}"
-                                              AutomationProperties.Name="対象管理で絞り込み" />
-                                </StackPanel>
-                                <StackPanel Width="100" Margin="0,0,8,0">
-                                    <TextBlock Text="操作種別" Style="{StaticResource HistoryFilterLabel}" />
-                                    <ComboBox x:Name="OperationFilter" SelectionChanged="Filter_SelectionChanged" Style="{StaticResource HistoryFilterCombo}"
-                                              AutomationProperties.Name="操作種別で絞り込み" />
-                                </StackPanel>
-                                <StackPanel Width="103" Margin="0,0,8,0">
-                                    <TextBlock Text="期間" Style="{StaticResource HistoryFilterLabel}" />
-                                    <ComboBox x:Name="PeriodFilter" SelectionChanged="PeriodFilter_SelectionChanged" Style="{StaticResource HistoryFilterCombo}"
-                                              AutomationProperties.Name="操作期間で絞り込み">
-                                        <ComboBoxItem Content="すべて" />
-                                        <ComboBoxItem Content="今日" />
-                                        <ComboBoxItem Content="直近7日" />
-                                        <ComboBoxItem Content="今月" />
-                                        <ComboBoxItem Content="日付指定" />
-                                    </ComboBox>
-                                </StackPanel>
-                                <StackPanel Orientation="Horizontal" VerticalAlignment="Bottom">
-                                    <Button Click="ToggleFilters_Click" Style="{StaticResource SearchFilterButton}" AutomationProperties.Name="詳細条件" >
-                                        <TextBlock x:Name="AdvancedCaption" Text="詳細条件" />
-                                    </Button>
-                                    <Button Click="Reload_Click" Margin="8,0,0,0" Style="{StaticResource OrderToolbarButton}" AutomationProperties.Name="再読込"
-                                            Height="{StaticResource SearchToolbarControlHeight}">
-                                        <StackPanel Orientation="Horizontal">
-                                            <local:LucideIcon Data="{StaticResource IconRefresh}" Width="14" Height="14" Margin="0,0,5,0"
-                                                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
-                                            <TextBlock Text="再読込" />
-                                        </StackPanel>
-                                    </Button>
-                                </StackPanel>
-                            </WrapPanel>
-                            <ItemsControl ItemsSource="{Binding SearchUi.Chips}" Style="{StaticResource ManagementSearchFilterChips}"
-                                          AutomationProperties.Name="設定中の履歴検索条件" />
-                        </local:SearchToolbarGrid>
-                    </Border>
+                </Button>
+                <Button Grid.Column="2" Click="Reload_Click" Margin="8,0,0,0" Style="{StaticResource OrderToolbarButton}" AutomationProperties.Name="再読込">
+                    <StackPanel Orientation="Horizontal"><local:LucideIcon Data="{StaticResource IconRefresh}" Width="15" Height="15" Margin="0,0,6,0" /><TextBlock Text="再読込" /></StackPanel>
+                </Button>
+            </Grid>
+        </Border>
 
-                    <local:AdvancedFilterPanel x:Name="AdvancedFilters" Grid.Row="1" State="{Binding SearchUi}" Visibility="Collapsed">
-                        <local:AdvancedFilterPanel.ClearAction>
-                            <Button x:Name="ClearFiltersButton" Click="ClearFilters_Click" Content="条件クリア" Height="30" Padding="10,0"
-                                    AutomationProperties.Name="条件クリア" />
-                        </local:AdvancedFilterPanel.ClearAction>
-                        <ScrollViewer MaxHeight="170" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                            <local:ResponsiveFilterGrid>
-                                <StackPanel Margin="0,0,10,8">
-                                    <TextBlock Text="実行担当者" Style="{StaticResource FormLabel}" />
-                                    <TextBox x:Name="ActorFilter" TextChanged="ActorFilter_TextChanged" Style="{StaticResource SearchFilterInput}" AutomationProperties.Name="実行担当者で絞り込み" />
-                                </StackPanel>
-                                <local:DateRangeFilterControl Header="操作期間" State="{Binding SearchUi}" ShowQuickRanges="False"
-                                                              local:ResponsiveFilterGrid.FieldSpan="2" Margin="0,0,10,8">
-                                    <Grid>
-                                        <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="24" /><ColumnDefinition /></Grid.ColumnDefinitions>
-                                        <DatePicker x:Name="FromDate" SelectedDateChanged="DateFilter_Changed" DateValidationError="DateFilter_Invalid"
-                                                    AutomationProperties.Name="履歴開始日" Style="{StaticResource SearchFilterDate}" Tag="開始日" />
-                                        <TextBlock Grid.Column="1" Text="～" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                        <DatePicker x:Name="ToDate" Grid.Column="2" SelectedDateChanged="DateFilter_Changed" DateValidationError="DateFilter_Invalid"
-                                                    AutomationProperties.Name="履歴終了日" Style="{StaticResource SearchFilterDate}" Tag="終了日" />
-                                    </Grid>
-                                </local:DateRangeFilterControl>
-                            </local:ResponsiveFilterGrid>
-                        </ScrollViewer>
-                    </local:AdvancedFilterPanel>
+        <Border x:Name="AdvancedFilters" Grid.Row="2" Background="{StaticResource ThemeSurface}" BorderBrush="{StaticResource ThemeBorder}"
+                BorderThickness="1" CornerRadius="8" Padding="12" Margin="0,0,0,8" Visibility="Collapsed">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition /><ColumnDefinition /><ColumnDefinition /><ColumnDefinition />
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+                <StackPanel Grid.Column="0" Margin="0,0,10,0">
+                    <TextBlock Text="業務区分" Style="{StaticResource FormLabel}" Margin="0,0,0,5" />
+                    <ComboBox x:Name="ModuleFilter" SelectionChanged="Filter_SelectionChanged" Style="{StaticResource HistoryFilterInput}"
+                              AutomationProperties.Name="対象管理で絞り込み" />
+                </StackPanel>
+                <StackPanel Grid.Column="1" Margin="0,0,10,0">
+                    <TextBlock Text="操作種別" Style="{StaticResource FormLabel}" Margin="0,0,0,5" />
+                    <ComboBox x:Name="OperationFilter" SelectionChanged="Filter_SelectionChanged" Style="{StaticResource HistoryFilterInput}"
+                              AutomationProperties.Name="操作種別で絞り込み" />
+                </StackPanel>
+                <StackPanel Grid.Column="2" Margin="0,0,10,0"><TextBlock Text="対象番号" Style="{StaticResource FormLabel}" Margin="0,0,0,5" />
+                    <TextBox x:Name="TargetNumberFilter" TextChanged="ActorFilter_TextChanged" Style="{StaticResource HistoryFilterInput}" AutomationProperties.Name="対象番号" /></StackPanel>
+                <StackPanel Grid.Column="3"><TextBlock Text="対象名" Style="{StaticResource FormLabel}" Margin="0,0,0,5" />
+                    <TextBox x:Name="TargetNameFilter" TextChanged="ActorFilter_TextChanged" Style="{StaticResource HistoryFilterInput}" AutomationProperties.Name="対象名" /></StackPanel>
+                <StackPanel Grid.Row="1" Margin="0,8,10,0">
+                    <TextBlock Text="操作日時（開始）" Style="{StaticResource FormLabel}" Margin="0,0,0,5" />
+                    <DatePicker x:Name="FromDate" SelectedDateChanged="DateFilter_Changed" DateValidationError="DateFilter_Invalid" Style="{StaticResource HistoryFilterInput}"
+                                AutomationProperties.Name="履歴開始日" />
+                </StackPanel>
+                <StackPanel Grid.Row="1" Grid.Column="1" Margin="0,8,10,0">
+                    <TextBlock Text="操作日時（終了）" Style="{StaticResource FormLabel}" Margin="0,0,0,5" />
+                    <DatePicker x:Name="ToDate" SelectedDateChanged="DateFilter_Changed" DateValidationError="DateFilter_Invalid" Style="{StaticResource HistoryFilterInput}"
+                                AutomationProperties.Name="履歴終了日" />
+                </StackPanel>
+                <StackPanel Grid.Row="1" Grid.Column="2" Margin="0,8,10,0">
+                    <TextBlock Text="操作担当者" Style="{StaticResource FormLabel}" Margin="0,0,0,5" />
+                    <TextBox x:Name="ActorFilter" TextChanged="ActorFilter_TextChanged" Style="{StaticResource HistoryFilterInput}"
+                             AutomationProperties.Name="操作担当者で絞り込み" />
+                </StackPanel>
+                <StackPanel Grid.Row="1" Grid.Column="3" Margin="0,8,0,0"><TextBlock Text="処理結果" Style="{StaticResource FormLabel}" Margin="0,0,0,5" />
+                    <TextBox Text="未記録" IsReadOnly="True" IsEnabled="False" Style="{StaticResource HistoryFilterInput}" AutomationProperties.Name="処理結果は未記録" /></StackPanel>
+                <Button Grid.Row="2" Grid.Column="3" Content="条件クリア" Click="ClearFilters_Click" HorizontalAlignment="Right" Margin="0,8,0,0" Style="{StaticResource OrderToolbarButton}" />
+            </Grid>
+        </Border>
 
-                    <Border x:Name="AuditResults" Grid.Row="2" Style="{StaticResource ManagementListCard}">
-                        <Grid>
-                            <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
-                            <DockPanel Margin="0,0,0,6">
-                                <Button x:Name="TimelineButton" DockPanel.Dock="Right" Content="タイムライン" Click="Timeline_Click" IsEnabled="False"
-                                        Height="32" Style="{StaticResource OrderToolbarButton}" />
-                                <WrapPanel VerticalAlignment="Center">
-                                    <TextBlock Text="操作履歴一覧" Style="{StaticResource ManagementListTitle}" />
-                                    <TextBlock Text="{Binding Text, ElementName=AuditTabCount, StringFormat='（{0}件）'}"
-                                               Visibility="{Binding Visibility, ElementName=AuditTabBadge}" Style="{StaticResource ManagementListCount}" />
-                                </WrapPanel>
-                            </DockPanel>
-                            <Grid Grid.Row="1">
-                            <DataGrid x:Name="HistoryGrid" Style="{StaticResource ManagementListGrid}" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
-                                      CanUserDeleteRows="False" CanUserReorderColumns="False" SelectionMode="Single" SelectionUnit="FullRow"
-                                      HeadersVisibility="Column" RowHeaderWidth="0"
-                                      EnableRowVirtualization="True" EnableColumnVirtualization="True"
-                                      VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
-                                      ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.VerticalScrollBarVisibility="Auto"
-                                      Sorting="HistoryGrid_Sorting" SelectionChanged="HistoryGrid_SelectionChanged"
-                                      PreviewMouseDoubleClick="HistoryGrid_PreviewMouseDoubleClick">
-                                <DataGrid.Columns>
-                                    <DataGridTextColumn Header="操作日時" Binding="{Binding Timestamp}" SortMemberPath="RecordedAt" SortDirection="Descending"
-                                                        Width="135" ElementStyle="{StaticResource HistoryCellText}" />
-                                    <DataGridTemplateColumn Header="対象管理" CanUserSort="False" Width="94">
-                                        <DataGridTemplateColumn.CellTemplate>
-                                            <DataTemplate>
-                                                <DockPanel Margin="6,0,2,0" VerticalAlignment="Center">
-                                                    <local:LucideIcon DockPanel.Dock="Left" Style="{StaticResource HistoryModuleIcon}" Margin="0,0,3,0" />
-                                                    <TextBlock Text="{Binding Module}" Style="{StaticResource HistoryCellText}" Margin="0" />
-                                                </DockPanel>
-                                            </DataTemplate>
-                                        </DataGridTemplateColumn.CellTemplate>
-                                    </DataGridTemplateColumn>
-                                    <DataGridTemplateColumn Header="操作種別" Width="94" CanUserSort="False">
-                                        <DataGridTemplateColumn.CellTemplate>
-                                            <DataTemplate>
-                                                <Border Background="{Binding OperationBackground}" Padding="6,1" CornerRadius="7"
-                                                        HorizontalAlignment="Center" VerticalAlignment="Center" Margin="3,2">
-                                                    <TextBlock Text="{Binding OperationLabel}" Foreground="{Binding OperationForeground}" FontSize="11"
-                                                               FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTip="{Binding OperationLabel}" />
-                                                </Border>
-                                            </DataTemplate>
-                                        </DataGridTemplateColumn.CellTemplate>
-                                    </DataGridTemplateColumn>
-                                    <DataGridTextColumn Header="対象番号" Binding="{Binding TargetNumber}" CanUserSort="False" Width="92" ElementStyle="{StaticResource HistoryCellText}" />
-                                    <DataGridTextColumn Header="対象名称" Binding="{Binding TargetName}" CanUserSort="False" Width="1.3*" MinWidth="88" ElementStyle="{StaticResource HistoryCellText}" />
-                                    <DataGridTextColumn Header="変更内容" Binding="{Binding Summary}" CanUserSort="False" Width="1.75*" MinWidth="110" ElementStyle="{StaticResource HistorySummaryText}" />
-                                    <DataGridTextColumn Header="実行担当者" Binding="{Binding ActorName}" CanUserSort="False" Width="87" ElementStyle="{StaticResource HistoryCellText}" />
-                                    <DataGridTemplateColumn Header="詳細" Width="89" CanUserSort="False">
-                                        <DataGridTemplateColumn.CellTemplate>
-                                            <DataTemplate>
-                                                <Button Content="詳細を見る" Click="OpenDetails_Click" Style="{StaticResource ManagementRowActionButton}" />
-                                            </DataTemplate>
-                                        </DataGridTemplateColumn.CellTemplate>
-                                    </DataGridTemplateColumn>
-                                </DataGrid.Columns>
-                            </DataGrid>
+        <DockPanel Grid.Row="3" Margin="0,0,0,8">
+            <Button DockPanel.Dock="Right" x:Name="BusinessHistoryButton" Click="BusinessHistory_Click" Content="業務履歴" Margin="8,0,0,0" Style="{StaticResource OrderToolbarButton}" />
+            <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" PanningMode="HorizontalOnly">
+                <Menu x:Name="ModuleTabs" Background="Transparent" IsMainMenu="False" AutomationProperties.Name="対象の業務区分" />
+            </ScrollViewer>
+        </DockPanel>
 
-                            <StackPanel x:Name="EmptyState" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False" Visibility="Collapsed">
-                                <local:LucideIcon Data="{StaticResource IconHistory}" Width="26" Height="26" Margin="0,0,0,10" Stroke="{DynamicResource ThemeSecondaryText}" />
-                                <TextBlock x:Name="EmptyTitle" FontWeight="SemiBold" TextAlignment="Center" Foreground="{DynamicResource ThemeText}" />
-                                <TextBlock x:Name="EmptyHint" Margin="0,4,0,0" TextAlignment="Center" Foreground="{DynamicResource ThemeSecondaryText}" />
-                            </StackPanel>
-                            <Border x:Name="LoadingOverlay" Background="{DynamicResource ThemeSurface}" Visibility="Collapsed">
-                                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-                                    <ProgressBar Width="180" Height="5" IsIndeterminate="True" />
-                                    <TextBlock Text="履歴を読み込んでいます…" Margin="0,10,0,0" Foreground="{DynamicResource ThemeSecondaryText}" />
-                                </StackPanel>
+        <Border Grid.Row="4" Background="{StaticResource ThemeSurface}" BorderBrush="{StaticResource ThemeBorder}"
+                BorderThickness="1" CornerRadius="8" Padding="0" ClipToBounds="True">
+            <Grid>
+                <DataGrid x:Name="HistoryGrid" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" CanUserSortColumns="False"
+                          CanUserDeleteRows="False" CanUserReorderColumns="False" SelectionMode="Single" SelectionUnit="FullRow"
+                          HeadersVisibility="Column" GridLinesVisibility="None" RowHeaderWidth="0" FontSize="12"
+                          Background="{StaticResource ThemeSurface}" BorderThickness="0" RowBackground="White"
+                          AlternatingRowBackground="#FAFBFD" EnableRowVirtualization="True" EnableColumnVirtualization="True"
+                          VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
+                          ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.VerticalScrollBarVisibility="Auto"
+                          SelectionChanged="HistoryGrid_SelectionChanged" PreviewMouseDoubleClick="HistoryGrid_PreviewMouseDoubleClick">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="操作日時" Binding="{Binding Timestamp}" Width="1.15*" MinWidth="108" ElementStyle="{StaticResource HistoryCellText}" />
+                        <DataGridTextColumn Header="業務区分" Binding="{Binding Module}" Width="0.7*" MinWidth="64" ElementStyle="{StaticResource HistoryCellText}" />
+                        <DataGridTemplateColumn Header="操作種別" Width="1.15*" MinWidth="88"><DataGridTemplateColumn.CellTemplate><DataTemplate>
+                            <Border Background="{Binding OperationBackground}" CornerRadius="8" Padding="6,3" Margin="4,3" VerticalAlignment="Center" HorizontalAlignment="Left" MaxWidth="150">
+                                <TextBlock Text="{Binding Operation}" Foreground="{Binding OperationForeground}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Operation}" FontSize="11" FontWeight="SemiBold" />
                             </Border>
-                            <Border x:Name="ErrorOverlay" Background="{DynamicResource ThemeSurface}" Visibility="Collapsed">
-                                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="520" Margin="24">
-                                    <TextBlock x:Name="ErrorText" TextWrapping="Wrap" TextAlignment="Center" Foreground="{DynamicResource ThemeDangerText}" />
-                                    <Button Click="Reload_Click" Content="再読込" HorizontalAlignment="Center" Margin="0,12,0,0" Padding="14,6" />
-                                </StackPanel>
-                            </Border>
-                            </Grid>
-                            <Border x:Name="AuditPagination" Grid.Row="2" Style="{StaticResource ManagementListFooter}">
-                                <local:ManagementListFooterGrid>
-                                    <TextBlock x:Name="ResultCount" Text="—" Style="{StaticResource ManagementPageLabel}" AutomationProperties.LiveSetting="Polite" />
-                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
-                                        <Button Content="«" Click="FirstPage_Click" Style="{StaticResource ManagementPageArrow}"
-                                                IsEnabled="{Binding IsEnabled, ElementName=PreviousPageButton}" AutomationProperties.Name="最初のページ" ToolTip="最初のページ" />
-                                        <Button x:Name="PreviousPageButton" Content="‹" Click="PreviousPage_Click" IsEnabled="False" Style="{StaticResource ManagementPageArrow}"
-                                                AutomationProperties.Name="前のページ" ToolTip="前のページ" />
-                                        <StackPanel x:Name="PageButtons" Orientation="Horizontal" />
-                                        <Button x:Name="NextPageButton" Content="›" Click="NextPage_Click" IsEnabled="False" Style="{StaticResource ManagementPageArrow}"
-                                                AutomationProperties.Name="次のページ" ToolTip="次のページ" />
-                                    </StackPanel>
-                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                                        <TextBlock Text="表示件数" Style="{StaticResource ManagementPageLabel}" Margin="0,0,6,0" />
-                                        <ComboBox x:Name="PageSizePicker" SelectionChanged="PageSize_Changed" Style="{StaticResource ManagementPageSize}" />
-                                    </StackPanel>
-                                </local:ManagementListFooterGrid>
-                            </Border>
-                        </Grid>
-                    </Border>
-                </Grid>
-            </TabItem>
-            <TabItem x:Name="HiddenDataTab" AutomationProperties.Name="非表示データ" Style="{StaticResource HistoryWorkspaceTab}">
-                <TabItem.Header>
-                    <StackPanel Orientation="Horizontal">
-                        <local:LucideIcon Data="{StaticResource IconEyeOff}" Width="16" Height="16" Margin="0,0,7,0"
-                                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=TabItem}}" />
-                        <TextBlock Text="非表示データ" VerticalAlignment="Center"
-                                   Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=TabItem}}" />
-                        <Border x:Name="HiddenTabBadge" Style="{StaticResource HistoryTabCount}" Visibility="Collapsed">
-                            <TextBlock x:Name="HiddenTabCount" HorizontalAlignment="Center" FontSize="11" />
-                        </Border>
+                        </DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
+                        <DataGridTextColumn Header="対象番号" Binding="{Binding TargetNumber}" Width="0.95*" MinWidth="88" ElementStyle="{StaticResource HistoryCellText}" />
+                        <DataGridTextColumn Header="対象名" Binding="{Binding TargetName}" Width="1.05*" MinWidth="74" ElementStyle="{StaticResource HistoryCellText}" />
+                        <DataGridTextColumn Header="内容（変更概要）" Binding="{Binding Summary}" Width="2.2*" MinWidth="114" ElementStyle="{StaticResource HistoryCellText}" />
+                        <DataGridTextColumn Header="操作担当者" Binding="{Binding ActorName}" Width="0.9*" MinWidth="82" ElementStyle="{StaticResource HistoryCellText}" />
+                        <DataGridTemplateColumn Header="詳細" Width="0.62*" MinWidth="62" CanUserSort="False">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <Button Content="詳細" Click="OpenDetails_Click" Padding="8,4" Margin="4,3"
+                                            Background="{StaticResource ThemeSurface}" BorderBrush="{StaticResource ThemeBorder}"
+                                            ToolTip="記録された履歴の詳細を表示" AutomationProperties.Name="履歴詳細を表示" />
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                    </DataGrid.Columns>
+                </DataGrid>
+
+                <StackPanel x:Name="EmptyState" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False" Visibility="Collapsed">
+                    <local:LucideIcon Data="{StaticResource IconHistory}" Width="26" Height="26" Margin="0,0,0,10" Stroke="{StaticResource ThemeSecondaryText}" />
+                    <TextBlock x:Name="EmptyTitle" FontWeight="SemiBold" TextAlignment="Center" Foreground="{StaticResource ThemeText}" />
+                    <TextBlock x:Name="EmptyHint" Margin="0,4,0,0" TextAlignment="Center" Foreground="{StaticResource ThemeSecondaryText}" />
+                </StackPanel>
+                <Border x:Name="LoadingOverlay" Background="#BFFFFFFF" Visibility="Collapsed">
+                    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <ProgressBar Width="180" Height="5" IsIndeterminate="True" />
+                        <TextBlock Text="履歴を読み込んでいます..." Margin="0,10,0,0" Foreground="{StaticResource ThemeSecondaryText}" />
                     </StackPanel>
-                </TabItem.Header>
-            </TabItem>
-        </TabControl>
+                </Border>
+                <Border x:Name="ErrorOverlay" Background="{StaticResource ThemeSurface}" Visibility="Collapsed">
+                    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="520" Margin="24">
+                        <TextBlock x:Name="ErrorText" Text="履歴を取得できませんでした。" TextWrapping="Wrap" TextAlignment="Center" Foreground="{StaticResource ThemeDangerText}" />
+                        <Button Content="再読込" Click="Reload_Click" HorizontalAlignment="Center" Margin="0,12,0,0" Padding="14,6" />
+                    </StackPanel>
+                </Border>
+            </Grid>
+        </Border>
+
+        <DockPanel Grid.Row="5" Margin="2,10,2,0" LastChildFill="False">
+            <TextBlock x:Name="ResultCount" Text="0件" VerticalAlignment="Center" Foreground="{StaticResource ThemeSecondaryText}" />
+            <Button x:Name="TimelineButton" DockPanel.Dock="Right" Content="タイムライン" Click="Timeline_Click" IsEnabled="False" Margin="8,0,0,0" Style="{StaticResource OrderToolbarButton}" />
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                <Button x:Name="PreviousPageButton" Content="前へ" Click="PreviousPage_Click" Padding="12,6" Margin="0,0,6,0" IsEnabled="False" />
+                <StackPanel x:Name="PageButtons" Orientation="Horizontal" />
+                <Button x:Name="NextPageButton" Content="次へ" Click="NextPage_Click" Padding="12,6" IsEnabled="False" />
+                <ComboBox x:Name="PageSizePicker" Width="117" Margin="8,0,0,0" ItemStringFormat="{}{0}件 / ページ" SelectionChanged="PageSize_Changed" AutomationProperties.Name="1ページの表示件数" />
+            </StackPanel>
+        </DockPanel>
     </Grid>
 </UserControl>

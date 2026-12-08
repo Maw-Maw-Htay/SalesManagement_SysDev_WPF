@@ -50,7 +50,7 @@ public sealed class OrderManagementRow : ViewModelBase
     internal Action? SelectionChanged { get; set; }
 }
 
-public sealed partial class ChumonManagementViewModel : ViewModelBase
+public sealed class ChumonManagementViewModel : ViewModelBase
 {
     private const int NoFilter = -1;
     private static readonly ChumonFilterOption Any = new(NoFilter, "すべて");
@@ -65,11 +65,10 @@ public sealed partial class ChumonManagementViewModel : ViewModelBase
     private int officeFilter = NoFilter;
     private int stateFilter = NoFilter;
     private int managementFilter = NoFilter;
-    private int activeTab = 1;
+    private int activeTab;
     private string feedback = "";
     private bool isFiltersExpanded;
     private bool isBusy;
-    private bool updatingSelection;
     private readonly DispatcherTimer searchTimer = new() { Interval = TimeSpan.FromMilliseconds(280) };
 
     public ObservableCollection<OrderManagementRow> Rows { get; } = [];
@@ -113,7 +112,6 @@ public sealed partial class ChumonManagementViewModel : ViewModelBase
     public string HiddenTabText => $"非表示　{HiddenCount:N0}";
     public int SelectedCount => Rows.Count(x => x.IsSelected);
     public bool HasSelection => SelectedCount > 0;
-    public RelayCommand ClearSelectionCommand { get; }
     public bool CanConfirm => !IsBusy && Rows.Any(x => x.IsSelected && x.IsEligible);
     public bool CanHide => !IsBusy && Rows.Any(x => x.IsSelected && x.ManagementFlag == 0);
     public bool HasConditions => !string.IsNullOrWhiteSpace(QuickSearchText) || !string.IsNullOrWhiteSpace(OrderFilter)
@@ -129,7 +127,6 @@ public sealed partial class ChumonManagementViewModel : ViewModelBase
 
     internal ChumonManagementViewModel(bool loadOnCreate)
     {
-        ClearSelectionCommand = new RelayCommand(ClearSelection, () => HasSelection);
         searchTimer.Tick += (_, _) => { searchTimer.Stop(); Refresh(); };
         if (loadOnCreate) _ = LoadAsync();
     }
@@ -209,21 +206,13 @@ public sealed partial class ChumonManagementViewModel : ViewModelBase
 
     public void SelectTab(int tab)
     {
-        ClearSelection();
+        foreach (var row in allRows) row.IsSelected = false;
         ActiveTab = tab; Refresh();
     }
 
     public void ToggleSelectVisible(bool selected)
     {
         foreach (var row in Rows) row.IsSelected = selected && row.IsEligible;
-        NotifySelection();
-    }
-
-    private void ClearSelection()
-    {
-        updatingSelection = true;
-        try { foreach (var row in allRows) row.IsSelected = false; }
-        finally { updatingSelection = false; }
         NotifySelection();
     }
 
@@ -339,18 +328,25 @@ public sealed partial class ChumonManagementViewModel : ViewModelBase
         if (IsBusy) return (0, 1, "別の注文操作を処理中です。");
         if (selected.Count == 0) return (0, 0, "非表示にできる注文を選択してください。");
         IsBusy = true;
+        var succeeded = 0; var failed = new List<string>();
         try
         {
-            var result = await BusinessService.HideChumonsAsync(selected.Select(row => row.OrderId).ToArray(), AppSession.Employee?.EmId ?? 0, reason);
-            var label = result.FailedId is int id ? $"CH-{id:000000}：" : "";
-            return (result.Count, result.Succeeded ? 0 : selected.Count, label + result.Message);
+            foreach (var row in selected)
+            {
+                var result = await Task.Run(() => BusinessService.HideChumon(row.OrderId, AppSession.Employee!.EmId, reason, out var message)
+                    ? (ok: true, message: "") : (ok: false, message));
+                if (result.ok) succeeded++;
+                else failed.Add($"{row.OrderNumber}\n{result.message}");
+            }
         }
         finally { await LoadAsync(); IsBusy = false; }
+        var summary = $"成功　{succeeded:N0} 件\n失敗　{failed.Count:N0} 件";
+        if (failed.Count > 0) summary += "\n\n" + string.Join("\n\n", failed.Take(5));
+        return (succeeded, failed.Count, summary);
     }
 
     private void Refresh()
     {
-        if (DeferSearch(Refresh)) return;
         searchTimer.Stop();
         IEnumerable<OrderManagementRow> query = allRows;
         query = ActiveTab switch
@@ -400,15 +396,12 @@ public sealed partial class ChumonManagementViewModel : ViewModelBase
 
     private void NotifySelection()
     {
-        if (updatingSelection) return;
         Notify(nameof(SelectedCount)); Notify(nameof(HasSelection)); Notify(nameof(CanConfirm)); Notify(nameof(CanHide)); Notify(nameof(CanSelectAll));
         Notify(nameof(AllEligibleSelected));
-        ClearSelectionCommand.Refresh();
     }
 
     private void ScheduleTextSearch()
     {
-        if (DeferSearch(Refresh)) return;
         Notify(nameof(HasConditions));
         searchTimer.Stop(); searchTimer.Start();
     }

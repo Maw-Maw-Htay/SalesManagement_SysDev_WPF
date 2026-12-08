@@ -23,8 +23,7 @@ public partial class OutboundManagementView : UserControl
         this.viewModel = viewModel;
         viewModel.IsFiltersExpanded = false;
         DataContext = viewModel;
-        viewModel.SearchUi.Cleared += invalidDates.Clear;
-        SelectTab(PendingTab, WarehouseManagementTab.Visible, WarehouseBusinessStatusFilter.Unconfirmed);
+        SelectTab(AllTab, WarehouseManagementTab.Visible);
         viewModel.Rows.CollectionChanged += (_, e) =>
         {
             if (e.Action == NotifyCollectionChangedAction.Add && e.NewStartingIndex == 0)
@@ -38,17 +37,28 @@ public partial class OutboundManagementView : UserControl
         SelectTab(PendingTab, WarehouseManagementTab.Visible, WarehouseBusinessStatusFilter.Unconfirmed);
     private void ConfirmedTab_Click(object sender, RoutedEventArgs e) =>
         SelectTab(ConfirmedTab, WarehouseManagementTab.Visible, WarehouseBusinessStatusFilter.Confirmed);
+    private void HiddenTab_Click(object sender, RoutedEventArgs e) => SelectTab(HiddenTab, WarehouseManagementTab.Hidden);
 
     private void SelectTab(MenuItem item, WarehouseManagementTab tab, WarehouseBusinessStatusFilter status = WarehouseBusinessStatusFilter.All)
     {
         viewModel.SelectTab(tab, status);
-        foreach (var menuItem in new[] { AllTab, PendingTab, ConfirmedTab })
+        foreach (var menuItem in new[] { AllTab, PendingTab, ConfirmedTab, HiddenTab })
             menuItem.IsChecked = ReferenceEquals(menuItem, item);
     }
 
     private void View_SizeChanged(object sender, SizeChangedEventArgs e)
     {
+        FilterFields.Columns = e.NewSize.Width < 620 ? 2 : 4;
         FilterScroll.MaxHeight = Math.Clamp(e.NewSize.Height - 405, 50, 195);
+    }
+
+    private void StatusRow_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        var wrap = e.NewSize.Width < 525;
+        Grid.SetRow(HistoryButton, wrap ? 1 : 0);
+        Grid.SetColumn(HistoryButton, wrap ? 0 : 1);
+        Grid.SetColumnSpan(HistoryButton, wrap ? 2 : 1);
+        Grid.SetColumnSpan(StatusTabs, wrap ? 2 : 1);
     }
 
     private void ClearQuickSearch_Click(object sender, RoutedEventArgs e)
@@ -64,6 +74,13 @@ public partial class OutboundManagementView : UserControl
         viewModel.ClearConditions();
     }
     private async void Reload_Click(object sender, RoutedEventArgs e) => await viewModel.LoadAsync();
+    private void History_Click(object sender, RoutedEventArgs e)
+    {
+        viewModel.ShowingOutboundHistory = !viewModel.ShowingOutboundHistory;
+        HistoryEmployeeColumn.Visibility = viewModel.ShowingOutboundHistory ? Visibility.Visible : Visibility.Collapsed;
+        invalidDates.Clear();
+        viewModel.ClearConditions();
+    }
     private void Previous_Click(object sender, RoutedEventArgs e) => viewModel.SetPage(viewModel.Page - 1);
     private void Next_Click(object sender, RoutedEventArgs e) => viewModel.SetPage(viewModel.Page + 1);
     private void PageNumber_KeyDown(object sender, KeyEventArgs e)

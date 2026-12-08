@@ -47,7 +47,7 @@ public static class EmployeeFilter
 }
 
 /// <summary>Employee administration. Credentials are never returned in read models.</summary>
-public static partial class EmployeeService
+public static class EmployeeService
 {
     public const int ActiveFlag = 0;
     public const int HiddenFlag = 2;
@@ -71,15 +71,13 @@ public static partial class EmployeeService
         return new(employees, offices, roles);
     }
 
-    public static EmployeeDetail? GetDetail(int employeeId) => GetDetail(employeeId, visibleOnly: false);
-
-    internal static EmployeeDetail? GetDetail(int employeeId, bool visibleOnly)
+    public static EmployeeDetail? GetDetail(int employeeId)
     {
         EnsureCanManage();
         using var db = new SalesManagementContext();
         EnsureCurrentAdmin(db, AppSession.Employee!.EmId);
         var employee = db.MEmployees.AsNoTracking().Include(x => x.So).Include(x => x.Po)
-            .Where(x => x.EmId == employeeId && (!visibleOnly || x.EmFlag == ActiveFlag))
+            .Where(x => x.EmId == employeeId)
             .Select(x => new EmployeeRecord(x.EmId, x.EmName, x.EmPhone, x.EmHiredate, x.SoId, x.So.SoName,
                 x.PoId, x.Po.PoName, x.Po.PoFlag, x.EmFlag, x.EmHidden)).SingleOrDefault();
         if (employee == null) return null;

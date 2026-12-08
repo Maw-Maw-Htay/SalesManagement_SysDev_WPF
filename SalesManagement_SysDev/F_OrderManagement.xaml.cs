@@ -10,7 +10,6 @@ public sealed partial class F_OrderManagement
 {
     private bool isHistoryView;
     private readonly OrderManagementViewModel viewModel;
-    private bool editingSearchUi;
     public Window? NavigationOwner { get; }
 
     public F_OrderManagement() : this(showHistory: false, navigationOwner: null)
@@ -22,47 +21,27 @@ public sealed partial class F_OrderManagement
         isHistoryView = showHistory;
         NavigationOwner = navigationOwner;
         InitializeComponent();
-        Closed += (_, _) =>
-        {
-            keywordRefreshTimer.Stop();
-            activeOrderQuery?.Cancel();
-            CloseOrderExportSettings(restoreFocus: false);
-            orderExportCancellation?.Cancel();
-        };
+        Closed += (_, _) => { keywordRefreshTimer.Stop(); activeOrderQuery?.Cancel(); orderExportCancellation?.Cancel(); };
         viewModel = new OrderManagementViewModel(
             () => ClearFilters(null, new RoutedEventArgs()),
             () => ConfirmSelected(null, new RoutedEventArgs()),
             () => HideSelected(null, new RoutedEventArgs()),
             ids => _ = ChangeOrderVisibilityAsync(ids, restore: true),
             tokens => _ = DeleteDraftsAsync(tokens), showHistory, ImportCsv, PrintFilteredOrders,
-            page => _ = LoadRowsAsync(page), SaveOrders, () => appliedOrderRequest != null && !isHistoryView && orderExportDialog == null);
+            page => _ = LoadRowsAsync(page), SaveOrders, () => appliedOrderRequest != null && !isHistoryView);
         orderRoot.DataContext = viewModel;
-        viewModel.ApplySearchEdit = edit =>
-        {
-            var enabled = filterEventsEnabled;
-            filterEventsEnabled = false;
-            editingSearchUi = true;
-            try { viewModel.BatchSearchUpdates(edit); }
-            finally { editingSearchUi = false; filterEventsEnabled = enabled; }
-            UpdateClearFiltersButton();
-            if (enabled) LoadRows();
-        };
         orderRoot.Unloaded += (_, _) =>
         {
-            CloseOrderExportSettings(restoreFocus: false);
             orderExportCancellation?.Cancel();
             viewModel.SetExportNotice();
         };
         viewModel.PropertyChanged += (_, e) =>
         {
-            if (e.PropertyName == nameof(OrderManagementViewModel.SelectionText))
-                orderExportDialog?.Settings.UpdateSelectionCount(CheckedExportCount);
             if (e.PropertyName == nameof(OrderManagementViewModel.SortDirection)) UpdateSortHeaders();
             if (e.PropertyName != nameof(OrderManagementViewModel.IsFiltersExpanded) || viewModel.IsFiltersExpanded) return;
             customerSuggestionPopup.IsOpen = false;
             employeeSuggestionPopup.IsOpen = false;
         };
-        UpdateStatusMenuSelection();
         Title = "受注管理（一覧・検索・確定・非表示・履歴）";
         WindowState = WindowState.Maximized;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
@@ -104,19 +83,6 @@ public sealed partial class F_OrderManagement
         ConfigureOrderGrid(grid);
         ConfigureHistoryControls();
         _ = InitializeFilterDataAsync();
-    }
-
-    internal void SetRegistrationVisibility(bool showRegistration)
-    {
-        registerOrderButton.Visibility = showRegistration && AppSession.CanManageOrders
-            ? Visibility.Visible
-            : Visibility.Collapsed;
-    }
-
-    private void OpenOrderRegistration_Click(object sender, RoutedEventArgs e)
-    {
-        if (NavigationOwner is F_Main { IsOrderWorkspaceActive: true, Title: "受注管理" } shell && AppSession.CanManageOrders)
-            shell.ShowOrderRegistration();
     }
 
     public UIElement DetachView()
@@ -229,6 +195,8 @@ public sealed partial class F_OrderManagement
         pendingMenuItem.IsChecked = viewModel.SelectedTab == OrderStatusTab.Pending;
         confirmedMenuItem.IsChecked = viewModel.SelectedTab == OrderStatusTab.Confirmed;
         draftsMenuItem.IsChecked = viewModel.IsDraftTab;
+        hiddenMenuItem.IsChecked = viewModel.SelectedTab == OrderStatusTab.Hidden;
+        historyMenuItem.IsChecked = viewModel.SelectedTab == OrderStatusTab.History;
         pageTitle.Text = isHistoryView ? "受注履歴" : viewModel.IsDraftTab ? "下書き一覧" : "受注一覧";
         UpdateHistoryViewState();
     }
@@ -236,6 +204,27 @@ public sealed partial class F_OrderManagement
     private void OrderRootSizeChanged(object sender, SizeChangedEventArgs e)
     {
         CloseRowMenu();
+        var wrapQuickSearch = e.NewSize.Width < 560;
+        Grid.SetRow(searchActions, wrapQuickSearch ? 1 : 0);
+        Grid.SetColumn(searchActions, wrapQuickSearch ? 0 : 1);
+        Grid.SetColumnSpan(searchActions, wrapQuickSearch ? 2 : 1);
+        Grid.SetColumnSpan(quickSearchField, wrapQuickSearch ? 2 : 1);
+        searchActions.Margin = wrapQuickSearch ? new Thickness(0, 6, 0, 0) : new Thickness(8, 0, 0, 0);
+        var wrapStatusActions = e.NewSize.Width < 925;
+        Grid.SetColumnSpan(statusMenu, wrapStatusActions ? 2 : 1);
+        Grid.SetRow(statusActions, wrapStatusActions ? 1 : 0);
+        statusActions.Margin = new Thickness(wrapStatusActions ? 0 : 8, 0, 0, 4);
+        var wrapActions = e.NewSize.Width < 760;
+        Grid.SetRow(listActions, wrapActions ? 1 : 0);
+        Grid.SetColumn(listActions, wrapActions ? 0 : 1);
+        Grid.SetColumnSpan(listActions, wrapActions ? 2 : 1);
+        listActions.Margin = new Thickness(0, wrapActions ? 6 : 0, 0, 0);
+        var wrapPagination = e.NewSize.Width < 710;
+        Grid.SetRow(pageControls, wrapPagination ? 1 : 0);
+        Grid.SetColumn(pageControls, wrapPagination ? 0 : 1);
+        Grid.SetColumnSpan(pageControls, wrapPagination ? 3 : 1);
+        Grid.SetColumnSpan(pageRangeText, wrapPagination ? 2 : 1);
+        pageControls.Margin = new Thickness(0, wrapPagination ? 5 : 0, 0, 0);
         filterScroller.MaxHeight = Math.Clamp(e.NewSize.Height * 0.42, 100, 285);
     }
 

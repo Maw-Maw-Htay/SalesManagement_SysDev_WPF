@@ -16,18 +16,17 @@ public sealed record OrderHistoryProductChange(string Product, string BeforeQuan
 
 public sealed class OrderHistoryDetailViewModel
 {
-    public OrderHistoryDetailViewModel(OrderOperationHistory entry, Action close, Action? openOrder)
+    public OrderHistoryDetailViewModel(OrderOperationHistory entry, Action close, Action openOrder)
     {
         Display = new OrderHistoryDisplayRow(entry);
         CloseCommand = new RelayCommand(close);
-        if (openOrder != null) OpenOrderCommand = new RelayCommand(openOrder);
+        OpenOrderCommand = new RelayCommand(openOrder);
     }
 
     public OrderHistoryDisplayRow Display { get; }
     public string OrderNumber => Display.OrderNumber;
-    public string TargetName => Display.Customer;
     public string HeaderSubtitle => $"{OrderNumber}  |  {Display.Customer}";
-    public string Operation => Display.Operation == OrderHistoryOperations.Restored ? "復元" : Display.Operation;
+    public string Operation => Display.Operation;
     public string Timestamp => Display.Timestamp;
     public string Actor => string.IsNullOrWhiteSpace(Display.Entry.ActorName) ? "未記録" : Display.Entry.ActorName;
     public string Office => string.IsNullOrWhiteSpace(Display.Entry.ActorOfficeName) ? "未記録" : Display.Entry.ActorOfficeName;
@@ -36,8 +35,7 @@ public sealed class OrderHistoryDetailViewModel
     public string ChangeSummary => Display.ChangeSummary;
     public IReadOnlyList<OrderHistoryComparison> Comparisons => Display.Comparisons;
     public IReadOnlyList<OrderHistoryComparison> RelevantComparisons => Comparisons.Where(x => x.Changed
-        || Display.Operation is OrderHistoryOperations.Created or OrderHistoryOperations.Baseline
-            && x.Before.Contains("未記録", StringComparison.Ordinal)
+        || x.Before.Contains("未記録", StringComparison.Ordinal) || x.After.Contains("未記録", StringComparison.Ordinal)
         || Display.Operation == OrderHistoryOperations.Deleted && x.After == "削除").ToArray();
     public IReadOnlyList<OrderHistoryProductChange> ProductChanges => Display.ProductChanges;
     public string OriginalDetails => Display.Entry.Details;
@@ -45,24 +43,8 @@ public sealed class OrderHistoryDetailViewModel
     public bool HasRelevantComparisons => RelevantComparisons.Count > 0;
     public bool HasProductChanges => ProductChanges.Count > 0;
     public bool HasAdditionalDetails => !string.IsNullOrWhiteSpace(OriginalDetails);
-    public string OperationReason => Display.Operation switch
-    {
-        OrderHistoryOperations.Hidden => RecordedReason("非表示理由："),
-        OrderHistoryOperations.Restored => RecordedReason("表示復帰理由："),
-        _ => ""
-    };
-    public bool HasReason => !string.IsNullOrWhiteSpace(OperationReason);
-    public bool CanOpenOrder => OpenOrderCommand != null;
     public ICommand CloseCommand { get; }
-    public ICommand? OpenOrderCommand { get; }
-
-    private string RecordedReason(string prefix)
-    {
-        var line = OriginalDetails.Split('\n').LastOrDefault(value => value.StartsWith(prefix, StringComparison.Ordinal));
-        if (line == null) return "";
-        const string oldVisibilityNote = "。在庫数量の変更はありません。";
-        return (line.EndsWith(oldVisibilityNote, StringComparison.Ordinal) ? line[prefix.Length..^oldVisibilityNote.Length] : line[prefix.Length..]).Trim();
-    }
+    public ICommand OpenOrderCommand { get; }
 }
 
 internal static partial class OrderHistoryAuditParser

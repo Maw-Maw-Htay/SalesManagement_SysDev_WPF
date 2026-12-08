@@ -335,7 +335,7 @@ public sealed partial class F_OrderManagement : Window
         customerName = customerText;
         return true;
     }
-    private void LoadRows() { if (!editingSearchUi) _ = LoadRowsAsync(); }
+    private void LoadRows() => _ = LoadRowsAsync();
 
     private async Task<bool> LoadRowsAsync(int pageNumber = 1)
     {
@@ -380,6 +380,7 @@ public sealed partial class F_OrderManagement : Window
                 pendingCount.Text = "0 件";
                 confirmedCount.Text = "0 件";
                 draftCount.Text = "0 件";
+                hiddenCount.Text = "0 件";
                 allCount.Text = "0 件";
                 historyResultCount.Text = "検索条件を確認";
                 historyEmptyState.Text = message;
@@ -442,6 +443,7 @@ public sealed partial class F_OrderManagement : Window
             pendingCount.Text = $"{page.Counts.Pending:N0}";
             confirmedCount.Text = $"{page.Counts.Confirmed:N0}";
             draftCount.Text = drafts?.TotalCount.ToString("N0") ?? "—";
+            hiddenCount.Text = $"{page.Counts.Hidden:N0}";
             return true;
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
@@ -461,6 +463,7 @@ public sealed partial class F_OrderManagement : Window
             pendingCount.Text = "—";
             confirmedCount.Text = "—";
             draftCount.Text = "—";
+            hiddenCount.Text = "—";
             allCount.Text = "—";
             if (isHistoryView)
             {
@@ -644,8 +647,6 @@ public sealed partial class F_OrderManagement : Window
                 new FilterItem(employee.EmId, employee.EmName, $"{employee.EmName}（ID: {employee.EmId}）")).ToList();
             officeFilter.ItemsSource = new[] { new FilterItem(-1, "すべて") }
                 .Concat(officeRows.Select(office => new FilterItem(office.SoId, office.SoName, null))).ToList();
-            viewModel.SearchOfficeOptions = officeRows.Select(office => new CustomerOffice(office.SoId, office.SoName)).ToArray();
-            viewModel.SearchUi.Refresh();
             viewModel.SelectedOfficeId = officeRows.Any(office => office.SoId == officeId) ? officeId : -1;
         }
         catch (Exception ex)
@@ -791,7 +792,32 @@ public sealed partial class F_OrderManagement : Window
         if (TakeRowAction(sender) is { CanHide: true } row) HideRows(new[] { row });
     }
 
+    private void RowRestoreClick(object? sender, RoutedEventArgs e)
+    {
+        if (TakeRowAction(sender) is { CanRestore: true } row) RestoreOrder(row.OrderId);
+    }
 
+    private bool RestoreOrder(int orderId)
+    {
+        if (!AppSession.IsAdmin)
+        {
+            F_OrderNotice.Show(NavigationOwner ?? this, "権限エラー", "受注の表示復帰は管理者のみ実行できます。", OrderNoticeKind.Warning);
+            return false;
+        }
+        var reason = Microsoft.VisualBasic.Interaction.InputBox("表示復帰理由を入力してください。", "受注の表示復帰", "");
+        if (string.IsNullOrWhiteSpace(reason))
+        {
+            F_OrderNotice.Show(NavigationOwner ?? this, "表示復帰", "表示復帰には理由が必要です。", OrderNoticeKind.Warning);
+            return false;
+        }
+        if (!BusinessService.SetOrderVisibility(orderId, AppSession.Employee!.EmId, false, reason, out var message))
+        {
+            F_OrderNotice.Show(NavigationOwner ?? this, "表示復帰", message, OrderNoticeKind.Warning);
+            return false;
+        }
+        _ = LoadRowsAsync(viewModel.PageNumber);
+        return true;
+    }
 
     private void RowUpdateClick(object? sender, RoutedEventArgs e)
     {

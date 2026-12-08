@@ -1,114 +1,106 @@
-using System.Globalization;
+using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 
 namespace SalesManagement_SysDev;
 
-public partial class F_HattyuRegister : UserControl
+public partial class F_HattyuRegister : Window
 {
     private readonly PurchaseOrderRegisterViewModel viewModel;
-    private readonly Action returnToList;
-    private readonly Func<int?, Task> completeRegistration;
+    private bool bypassDiscardPrompt;
+    public int? SavedOrderId { get; private set; }
+    public bool OpenSavedDetail { get; private set; }
 
-    public F_HattyuRegister() : this(new PurchaseOrderRegisterViewModel(), () => { }, _ => Task.CompletedTask) { }
+    public F_HattyuRegister() : this(new PurchaseOrderRegisterViewModel()) { }
 
-    internal F_HattyuRegister(PurchaseOrderRegisterViewModel viewModel, Action returnToList, Func<int?, Task> completeRegistration)
+    internal F_HattyuRegister(PurchaseOrderRegisterViewModel viewModel)
     {
-        this.viewModel = viewModel;
-        this.returnToList = returnToList;
-        this.completeRegistration = completeRegistration;
         InitializeComponent();
+        this.viewModel = viewModel;
         DataContext = viewModel;
-    }
-
-    internal void Leave() => viewModel.Leave();
-
-    internal bool TryApproveNavigation()
-    {
-        if (!viewModel.CanCancel) return false;
-        var pendingDate = DateInput.IsLoaded && !DateTextMatchesSelection(DateInput, viewModel.OrderDate)
-            || RequestedReceiptDateInput.IsLoaded && viewModel.CanSetRequestedReceiptDate
-                && !DateTextMatchesSelection(RequestedReceiptDateInput, viewModel.RequestedReceiptDate);
-        return !viewModel.HasUnsavedChanges && !pendingDate
-            || F_OrderNotice.Confirm(Window.GetWindow(this), "未保存の発注",
-                "登録前の発注情報と発注明細を破棄しますか？", "破棄する", "入力に戻る", destructive: true);
-    }
-
-    private static bool DateTextMatchesSelection(DatePicker picker, DateTime? selectedDate)
-    {
-        var text = picker.Text;
-        if (string.IsNullOrWhiteSpace(text)) return selectedDate == null;
-        return DateTime.TryParse(text, CultureInfo.GetCultureInfo("ja-JP"), DateTimeStyles.None, out var date)
-            && date.Date == selectedDate;
+        _ = new RegistrationWindowPlacement(this, preferredWidth: 1000, preferredHeight: 680, minimumWidth: 700, minimumHeight: 460);
     }
 
     private void Cancel_Click(object sender, RoutedEventArgs e)
     {
-        if (TryApproveNavigation()) returnToList();
+        if (!viewModel.CanCancel) return;
+        DialogResult = false;
     }
 
     private async void Register_Click(object sender, RoutedEventArgs e)
     {
         if (!viewModel.CanRegister) return;
-        if (!DateTextMatchesSelection(DateInput, viewModel.OrderDate))
-        {
-            viewModel.HasDateInputError = true;
-            return;
-        }
-        if (viewModel.CanSetRequestedReceiptDate
-            && !DateTextMatchesSelection(RequestedReceiptDateInput, viewModel.RequestedReceiptDate))
-        {
-            viewModel.HasRequestedReceiptDateInputError = true;
-            return;
-        }
         var result = await viewModel.RegisterAsync();
-        var owner = Window.GetWindow(this);
         if (!result.Succeeded)
         {
-            F_OrderNotice.Show(owner, "発注を登録できませんでした", result.Message, OrderNoticeKind.Error);
+            F_OrderNotice.Show(this, "発注を登録できませんでした", result.Message, OrderNoticeKind.Error);
             return;
         }
 
+        SavedOrderId = result.OrderId;
         var completion = new F_OrderNotice("発注登録完了", result.Message, OrderNoticeKind.Success,
-            "発注詳細を表示", "一覧に戻る", showCancel: true) { Owner = owner };
-        var detailId = completion.ShowDialog() == true ? result.OrderId : null;
-        await completeRegistration(detailId);
+            "発注詳細を表示", "一覧に戻る", showCancel: true) { Owner = this };
+        OpenSavedDetail = completion.ShowDialog() == true;
+        DialogResult = true;
     }
 
-    private void Page_KeyDown(object sender, KeyEventArgs e)
+    private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
     {
         if (e.Key != Key.Escape) return;
         e.Handled = true;
-        if (TryApproveNavigation()) returnToList();
+        if (viewModel.CanCancel) DialogResult = false;
+    }
+
+    private void Window_Closing(object? sender, CancelEventArgs e)
+    {
+        if (viewModel.IsSaving)
+        {
+            e.Cancel = true;
+            return;
+        }
+        if (SavedOrderId.HasValue || bypassDiscardPrompt || viewModel.Lines.Count == 0) return;
+        bypassDiscardPrompt = F_OrderNotice.Confirm(this, "未保存の発注", "登録前の発注明細を破棄しますか？",
+            "破棄する", "入力に戻る", destructive: true);
+        e.Cancel = !bypassDiscardPrompt;
+    }
+
+    private void Maker_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (IsLoaded && viewModel.CanChangeMaker)
+            ProductPicker.Text = "";
     }
 
     private void ClearLines_Click(object sender, RoutedEventArgs e)
     {
-        if (viewModel.CanClearLines && F_OrderNotice.Confirm(Window.GetWindow(this), "すべての商品を削除しますか？",
-            "発注明細のすべての商品を削除します。発注情報は削除されません。", "すべて削除", destructive: true))
+        if (viewModel.CanClearLines && F_OrderNotice.Confirm(this, "発注明細をすべて削除しますか？",
+            "すべての商品を削除すると、仕入先を変更できるようになります。", "すべて削除", destructive: true))
             viewModel.ClearLines();
     }
 
-    private void Date_Invalid(object sender, DatePickerDateValidationErrorEventArgs e)
+    private void QuantityUp_Click(object sender, RoutedEventArgs e) => StepQuantity(1);
+    private void QuantityDown_Click(object sender, RoutedEventArgs e) => StepQuantity(-1);
+    private void StepQuantity(int change)
+    {
+        if (!int.TryParse(viewModel.QuantityText, out var value)) value = 1;
+        viewModel.QuantityText = Math.Clamp((long)value + change, 1, int.MaxValue).ToString();
+    }
+
+    private void Quantity_PreviewTextInput(object sender, TextCompositionEventArgs e) =>
+        e.Handled = e.Text.Any(c => !char.IsAsciiDigit(c));
+
+    private void Date_Invalid(object sender, System.Windows.Controls.DatePickerDateValidationErrorEventArgs e)
     {
         e.ThrowException = false;
-        SetDateInputError(sender, true);
+        viewModel.HasDateInputError = true;
     }
-
-    private void Date_Changed(object sender, SelectionChangedEventArgs e) => SetDateInputError(sender, false);
-    private void Date_Editing(object sender, TextCompositionEventArgs e) => SetDateInputError(sender, false);
-
-    private void SetDateInputError(object picker, bool invalid)
-    {
-        if (ReferenceEquals(picker, RequestedReceiptDateInput)) viewModel.HasRequestedReceiptDateInputError = invalid;
-        else viewModel.HasDateInputError = invalid;
-    }
+    private void Date_Changed(object sender, System.Windows.Controls.SelectionChangedEventArgs e) => viewModel.HasDateInputError = false;
+    private void Date_Editing(object sender, TextCompositionEventArgs e) => viewModel.HasDateInputError = false;
 
     private void Product_Click(object sender, RoutedEventArgs e)
     {
         if (viewModel.SelectedProduct is not { } product) return;
-        F_OrderNotice.Show(Window.GetWindow(this), "商品詳細",
+        F_OrderNotice.Show(this, "商品詳細",
             $"{product.DisplayCode}　{product.Name}\n仕入先　{product.MakerName}\n{viewModel.InventoryReferenceText}");
     }
 }

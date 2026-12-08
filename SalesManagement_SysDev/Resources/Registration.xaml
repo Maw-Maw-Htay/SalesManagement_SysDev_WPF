@@ -57,8 +57,8 @@
             <local:LucideIcon Grid.Column="3" Data="{StaticResource IconMapPin}" Width="19" Height="19"
                               Margin="0,0,6,0" Stroke="{DynamicResource ThemeOrderEntryNavy}" />
             <TextBlock x:Name="SessionOffice" Grid.Column="4" Text="{Binding OfficeName}" FontSize="14" FontWeight="{StaticResource TypographySemiBold}"
-                       VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip="{Binding OfficeName, StringFormat='所属営業所 {0}'}"
-                       AutomationProperties.Name="{Binding OfficeName, StringFormat='所属営業所 {0}'}" />
+                       VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip="{Binding OfficeName, StringFormat='受付営業所 {0}'}"
+                       AutomationProperties.Name="{Binding OfficeName, StringFormat='受付営業所 {0}'}" />
         </Grid>
     </DataTemplate>
     <Style x:Key="OrderEntryDatePicker" TargetType="DatePicker" BasedOn="{StaticResource {x:Type DatePicker}}">

@@ -89,8 +89,8 @@
             </ScrollViewer>
             <Border Grid.Row="2" BorderBrush="{StaticResource ThemeBorder}" BorderThickness="0,1,0,0" Padding="18,10">
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                    <Button Style="{StaticResource ThemeHideButton}" Content="売上を非表示にする" Click="Hide_Click" Visibility="{Binding CanHideSale, Converter={StaticResource BooleanVisibility}}"
-                            MinWidth="150" Padding="14,7" Margin="0,0,8,0" />
+                    <Button Content="売上を非表示にする" Click="Hide_Click" Visibility="{Binding CanHideSale, Converter={StaticResource BooleanVisibility}}"
+                            MinWidth="150" Padding="14,7" Margin="0,0,8,0" Foreground="{StaticResource ThemeDangerText}" BorderBrush="{StaticResource ThemeDanger}" />
                     <Button Content="閉じる" IsCancel="True" MinWidth="90" Padding="14,7" Click="Close_Click" />
                 </StackPanel>
             </Border>

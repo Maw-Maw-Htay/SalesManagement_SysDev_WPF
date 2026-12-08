@@ -8,6 +8,8 @@ namespace SalesManagement_SysDev;
 
 public partial class OrderManagementView : UserControl
 {
+    private void BusinessHistory_Click(object sender, RoutedEventArgs e) => BusinessHistoryWindow.OpenFor(this, "注文管理");
+
     private readonly HashSet<DatePicker> invalidDateInputs = [];
     private ContextMenu? openRowMenu;
     private ChumonManagementViewModel ViewModel => (ChumonManagementViewModel)DataContext;
@@ -16,13 +18,13 @@ public partial class OrderManagementView : UserControl
     {
         InitializeComponent();
         DataContext = new ChumonManagementViewModel();
-        ViewModel.SearchUi.Cleared += () => { invalidDateInputs.Clear(); UpdateDateInputError(); };
-        UpdateTabVisuals(ViewModel.ActiveTab);
+        UpdateTabVisuals(0);
     }
 
     private void All_Click(object sender, RoutedEventArgs e) => SelectTab(0);
     private void Pending_Click(object sender, RoutedEventArgs e) => SelectTab(1);
     private void Confirmed_Click(object sender, RoutedEventArgs e) => SelectTab(2);
+    private void Hidden_Click(object sender, RoutedEventArgs e) => SelectTab(3);
     private void SelectTab(int tab)
     {
         ViewModel.SelectTab(tab);
@@ -30,7 +32,7 @@ public partial class OrderManagementView : UserControl
     }
     private void UpdateTabVisuals(int active)
     {
-        var tabs = new[] { AllTab, PendingTab, ConfirmedTab };
+        var tabs = new[] { AllTab, PendingTab, ConfirmedTab, HiddenTab };
         for (var i = 0; i < tabs.Length; i++)
             tabs[i].IsChecked = i == active;
     }
@@ -44,12 +46,31 @@ public partial class OrderManagementView : UserControl
         SearchActions.Margin = new Thickness(0, wrapActions ? 6 : 0, 0, 0);
     }
 
+    private void StatusToolbar_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        var wrapActions = e.NewSize.Width < 700;
+        Grid.SetRow(StatusActions, wrapActions ? 1 : 0);
+        Grid.SetColumn(StatusActions, wrapActions ? 0 : 1);
+        Grid.SetColumnSpan(StatusActions, wrapActions ? 2 : 1);
+        StatusActions.Margin = new Thickness(wrapActions ? 0 : 8, wrapActions ? 4 : 0, 0, 4);
+    }
+
     private void OrderView_SizeChanged(object sender, SizeChangedEventArgs e)
     {
         CloseRowMenu();
+        AdvancedFields.Columns = e.NewSize.Width < 690 ? 2 : 4;
         // Reserve space for the list and its actions when the window is short.
         AdvancedFieldsScroll.MaxHeight = Math.Clamp(e.NewSize.Height - 420, 54, 214);
         ListHelp.Visibility = e.NewSize.Height < 470 ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private void ListHeader_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        var wrapActions = e.NewSize.Width < 700;
+        Grid.SetRow(BulkActions, wrapActions ? 1 : 0);
+        Grid.SetColumn(BulkActions, wrapActions ? 0 : 1);
+        Grid.SetColumnSpan(BulkActions, wrapActions ? 2 : 1);
+        BulkActions.Margin = new Thickness(0, wrapActions ? 8 : 0, 0, 0);
     }
 
     private void ClearQuickSearch_Click(object sender, RoutedEventArgs e)
@@ -598,11 +619,11 @@ internal sealed class OrderDetailDialog : Window
 internal sealed class OrderHideConfirmationDialog : Window
 {
     private readonly TextBox reasonBox = new() { AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 90, MaxHeight = 150, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Padding = new Thickness(10), Background = AppTheme.Surface, BorderBrush = AppTheme.InputBorder, Margin = new Thickness(0, 6, 0, 14) };
-    public string Reason => reasonBox.Text.Trim();
+    public string Reason => reasonBox.Text;
 
     public OrderHideConfirmationDialog(IReadOnlyCollection<OrderManagementRow> targets, Window? owner)
     {
-        Owner = owner; Title = "非表示の確認"; WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize;
+        Owner = owner; Title = "注文を非表示にする"; WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize;
         AllowsTransparency = true; Background = System.Windows.Media.Brushes.Transparent; ShowInTaskbar = false;
         WindowStartupLocation = owner == null ? WindowStartupLocation.CenterScreen : WindowStartupLocation.CenterOwner;
         var ownerWidth = owner?.ActualWidth > 0 ? owner.ActualWidth : SystemParameters.WorkArea.Width;
@@ -613,7 +634,7 @@ internal sealed class OrderHideConfirmationDialog : Window
         var root = new Grid(); root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(58) }); root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto }); root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         var heading = new Border { Background = AppTheme.Primary, Padding = new Thickness(20, 0, 12, 0) };
         var titleGrid = new Grid(); titleGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) }); titleGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        titleGrid.Children.Add(new TextBlock { Text = Title, Foreground = System.Windows.Media.Brushes.White, FontSize = 18, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
+        titleGrid.Children.Add(new TextBlock { Text = "注文を非表示にする", Foreground = System.Windows.Media.Brushes.White, FontSize = 18, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
         var close = new Button { Content = "×", Width = 34, Height = 34, FontSize = 21, Background = System.Windows.Media.Brushes.Transparent, Foreground = System.Windows.Media.Brushes.White, BorderThickness = new Thickness(0), IsCancel = true };
         Grid.SetColumn(close, 1); titleGrid.Children.Add(close); heading.Child = titleGrid; root.Children.Add(heading);
         var body = new StackPanel { Margin = new Thickness(22, 18, 22, 14) };
@@ -621,19 +642,17 @@ internal sealed class OrderHideConfirmationDialog : Window
         var rowsText = string.Join(Environment.NewLine, targets.Take(8).Select(x => $"注文番号：{x.OrderNumber}　　顧客名：{x.Customer}"));
         if (targets.Count > 8) rowsText += $"\nほか {targets.Count - 8:N0} 件";
         body.Children.Add(new TextBlock { Text = rowsText, TextWrapping = TextWrapping.Wrap, Background = AppTheme.Canvas, Padding = new Thickness(10), Margin = new Thickness(0, 0, 0, 12) });
-        body.Children.Add(new TextBlock { Text = "非表示理由（必須）", FontWeight = FontWeights.Medium });
+        body.Children.Add(new TextBlock { Text = "非表示理由（任意）", FontWeight = FontWeights.Medium });
         var input = new Grid();
-        var placeholder = new TextBlock { Text = "理由を入力", Foreground = AppTheme.Secondary, Margin = new Thickness(11, 13, 8, 0), IsHitTestVisible = false };
+        var placeholder = new TextBlock { Text = "理由を入力（省略できます）", Foreground = AppTheme.Secondary, Margin = new Thickness(11, 13, 8, 0), IsHitTestVisible = false };
         reasonBox.TextChanged += (_, _) => placeholder.Visibility = string.IsNullOrEmpty(reasonBox.Text) ? Visibility.Visible : Visibility.Collapsed;
         input.Children.Add(reasonBox); input.Children.Add(placeholder); body.Children.Add(input);
-        body.Children.Add(new TextBlock { Text = "非表示にした注文は「履歴管理」から再表示できます。", Foreground = AppTheme.Secondary, TextWrapping = TextWrapping.Wrap });
+        body.Children.Add(new TextBlock { Text = "注文データは削除されません。管理状態のみ変更されます。", Foreground = AppTheme.Secondary, TextWrapping = TextWrapping.Wrap });
         var bodyScroll = new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
         Grid.SetRow(bodyScroll, 1); root.Children.Add(bodyScroll);
         var footer = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(20, 10, 20, 14) };
         footer.Children.Add(new Button { Content = "キャンセル", IsCancel = true, Padding = new Thickness(16, 8, 16, 8), Margin = new Thickness(0, 0, 8, 0), Background = AppTheme.Surface, BorderBrush = AppTheme.Border });
-        var confirm = new Button { Content = "非表示にする", IsDefault = true, IsEnabled = false,
-            Padding = new Thickness(16, 8, 16, 8), Style = (Style)FindResource("ThemeHideButton") };
-        reasonBox.TextChanged += (_, _) => confirm.IsEnabled = Reason.Length > 0;
+        var confirm = new Button { Content = "非表示にする", IsDefault = true, Padding = new Thickness(16, 8, 16, 8), Background = AppTheme.Surface, Foreground = AppTheme.Danger, BorderBrush = AppTheme.Danger };
         confirm.Click += (_, _) => DialogResult = true; footer.Children.Add(confirm);
         var footerBorder = new Border { BorderBrush = AppTheme.Border, BorderThickness = new Thickness(0, 1, 0, 0), Child = footer };
         Grid.SetRow(footerBorder, 2); root.Children.Add(footerBorder);

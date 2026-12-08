@@ -46,13 +46,12 @@ public sealed class ShipmentRow : ViewModelBase
 
 public sealed record ShipmentStateFilterOption(ShipmentStateFilter Value, string Name);
 
-public sealed partial class ShipmentManagementViewModel : ViewModelBase, IDisposable
+public sealed class ShipmentManagementViewModel : ViewModelBase, IDisposable
 {
     private readonly DispatcherTimer debounce = new() { Interval = TimeSpan.FromMilliseconds(280) };
     private IReadOnlyList<ShipmentRecord> source = [];
     private ShipmentSummary summary = new(0, 0, 0);
     private ShipmentManagementTab activeTab = ShipmentManagementTab.Visible;
-    private ShipmentStateFilter tabState = ShipmentStateFilter.Unconfirmed;
     private ShipmentStateFilter selectedState;
     private string keyword = "", feedback = "", searchError = "";
     private DateTime? startDate, endDate;
@@ -67,9 +66,9 @@ public sealed partial class ShipmentManagementViewModel : ViewModelBase, IDispos
         new(ShipmentStateFilter.Confirmed, "確定済")
     ];
     public string Keyword { get => keyword; set { if (Set(ref keyword, value ?? "")) ScheduleSearch(); } }
-    public DateTime? StartDate { get => startDate; set { if (Set(ref startDate, value?.Date)) ScheduleSearch(immediate: true); } }
-    public DateTime? EndDate { get => endDate; set { if (Set(ref endDate, value?.Date)) ScheduleSearch(immediate: true); } }
-    public ShipmentStateFilter SelectedState { get => selectedState; set { if (Set(ref selectedState, value)) ScheduleSearch(immediate: true); } }
+    public DateTime? StartDate { get => startDate; set { if (Set(ref startDate, value?.Date)) ScheduleSearch(); } }
+    public DateTime? EndDate { get => endDate; set { if (Set(ref endDate, value?.Date)) ScheduleSearch(); } }
+    public ShipmentStateFilter SelectedState { get => selectedState; set { if (Set(ref selectedState, value)) ScheduleSearch(); } }
     public string Feedback { get => feedback; private set => Set(ref feedback, value); }
     public string SearchError { get => searchError; private set { if (Set(ref searchError, value)) NotifyEmptyState(); } }
     public bool ShowSearchError => !string.IsNullOrWhiteSpace(SearchError);
@@ -82,9 +81,6 @@ public sealed partial class ShipmentManagementViewModel : ViewModelBase, IDispos
     public int TotalCount => source.Count;
     public int VisibleCount => source.Count(x => x.ManagementFlag == ShipmentService.ActiveFlag);
     public int HiddenCount => CanViewHidden ? source.Count(x => x.ManagementFlag == ShipmentService.HiddenFlag) : 0;
-    public int PendingCount => source.Count(x => x.ManagementFlag == ShipmentService.ActiveFlag && x.State == ShipmentService.UnconfirmedState);
-    public int ConfirmedCount => source.Count(x => x.ManagementFlag == ShipmentService.ActiveFlag && x.State == ShipmentService.ConfirmedState);
-    public ShipmentStateFilter TabState => tabState;
     public string CountText => $"{Rows.Count:N0} 件表示 / 全 {CurrentTabCount:N0} 件";
     public string AllTabText => $"すべて　{TotalCount:N0}";
     public string VisibleTabText => $"表示中　{VisibleCount:N0}";
@@ -101,8 +97,9 @@ public sealed partial class ShipmentManagementViewModel : ViewModelBase, IDispos
         || SelectedState != ShipmentStateFilter.All;
     private int CurrentTabCount => ActiveTab switch
     {
+        ShipmentManagementTab.Visible => VisibleCount,
         ShipmentManagementTab.Hidden => HiddenCount,
-        _ => TabState switch { ShipmentStateFilter.Unconfirmed => PendingCount, ShipmentStateFilter.Confirmed => ConfirmedCount, _ => TotalCount }
+        _ => TotalCount
     };
 
     public ShipmentManagementViewModel()
@@ -120,7 +117,7 @@ public sealed partial class ShipmentManagementViewModel : ViewModelBase, IDispos
         {
             var directory = await Task.Run(ShipmentService.Load);
             if (isDisposed) return;
-            source = directory.Shipments.Where(row => row.ManagementFlag == ShipmentService.ActiveFlag).ToArray();
+            source = directory.Shipments;
             summary = directory.Summary;
             Notify(nameof(SummaryTotalText)); Notify(nameof(SummaryUnconfirmedText));
             Notify(nameof(SummaryConfirmedText)); Notify(nameof(SummaryScope));
@@ -142,12 +139,10 @@ public sealed partial class ShipmentManagementViewModel : ViewModelBase, IDispos
         finally { IsLoading = false; NotifyEmptyState(); }
     }
 
-    public void SelectTab(ShipmentManagementTab tab, ShipmentStateFilter state = ShipmentStateFilter.All)
+    public void SelectTab(ShipmentManagementTab tab)
     {
         if (tab == ShipmentManagementTab.Hidden && !CanViewHidden) tab = ShipmentManagementTab.Visible;
-        tabState = state;
         ActiveTab = tab;
-        Notify(nameof(TabState)); NotifyTabCounts();
         _ = ApplyFiltersAsync();
     }
 
@@ -160,18 +155,15 @@ public sealed partial class ShipmentManagementViewModel : ViewModelBase, IDispos
         _ = ApplyFiltersAsync();
     }
 
-    private void ScheduleSearch(bool immediate = false)
+    private void ScheduleSearch()
     {
-        if (DeferSearch(() => ScheduleSearch(immediate: true))) return;
         if (isDisposed) return;
         Notify(nameof(HasConditions));
-        debounce.Stop(); if (immediate) _ = ApplyFiltersAsync(); else debounce.Start();
+        debounce.Stop(); debounce.Start();
     }
 
     private async Task ApplyFiltersAsync()
     {
-        if (DeferSearch(() => _ = ApplyFiltersAsync())) return;
-        debounce.Stop();
         var revision = Interlocked.Increment(ref searchRevision);
         var criteria = new ShipmentSearchCriteria(Keyword, StartDate, EndDate, SelectedState);
         SearchError = ShipmentFilter.Validate(criteria) ?? "";
@@ -182,9 +174,7 @@ public sealed partial class ShipmentManagementViewModel : ViewModelBase, IDispos
         }
         await Task.Yield();
         if (revision != Volatile.Read(ref searchRevision) || isDisposed) return;
-        var filtered = source.Where(x => ShipmentFilter.Matches(x, criteria, ActiveTab, CanViewHidden))
-            .Where(x => TabState == ShipmentStateFilter.All || x.State == (TabState == ShipmentStateFilter.Unconfirmed
-                ? ShipmentService.UnconfirmedState : ShipmentService.ConfirmedState)).ToArray();
+        var filtered = source.Where(x => ShipmentFilter.Matches(x, criteria, ActiveTab, CanViewHidden)).ToArray();
         Rows.Clear();
         foreach (var shipment in filtered) Rows.Add(new ShipmentRow(shipment));
         SearchError = "";
@@ -194,7 +184,6 @@ public sealed partial class ShipmentManagementViewModel : ViewModelBase, IDispos
     private void NotifyTabCounts()
     {
         Notify(nameof(TotalCount)); Notify(nameof(VisibleCount)); Notify(nameof(HiddenCount));
-        Notify(nameof(PendingCount)); Notify(nameof(ConfirmedCount));
         Notify(nameof(AllTabText)); Notify(nameof(VisibleTabText)); Notify(nameof(HiddenTabText));
         Notify(nameof(CountText)); Notify(nameof(CanViewHidden)); NotifyEmptyState();
     }

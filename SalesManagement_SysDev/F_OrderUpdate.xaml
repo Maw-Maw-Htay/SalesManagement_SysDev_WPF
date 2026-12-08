@@ -85,13 +85,6 @@
                                         </Border>
                                     </StackPanel>
                                 </Grid>
-                                <DockPanel Margin="0,0,0,8">
-                                    <TextBlock DockPanel.Dock="Left" Text="受付営業所" Foreground="{DynamicResource ThemeSecondaryText}"
-                                               FontSize="12" Margin="0,0,8,0" VerticalAlignment="Center" />
-                                    <TextBlock x:Name="OrderOfficeName" Text="{Binding Detail.OfficeName}" ToolTip="{Binding Detail.OfficeName}"
-                                               AutomationProperties.Name="{Binding Detail.OfficeName, StringFormat='受付営業所 {0}'}"
-                                               FontSize="12" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                                </DockPanel>
                                 <StackPanel Margin="0,0,0,6">
                                     <ContentControl Content="受注元顧客" Style="{StaticResource RegistrationRequiredLabel}" />
                                     <Grid>

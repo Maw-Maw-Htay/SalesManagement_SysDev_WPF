@@ -3,14 +3,13 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
-using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using System.IO;
 using System.Xml.Linq;
 using Microsoft.EntityFrameworkCore;
 using SalesManagement_SysDev;
 
-internal static partial class Program
+internal static class Program
 {
     private static int checks;
 
@@ -25,20 +24,17 @@ internal static partial class Program
 
             CheckSalesScopeAndHistoryView();
             CheckAdminScopeAndNavigation();
-            CheckLogisticsHistoryNavigation();
-            CheckHiddenWorkspace();
             CheckExistingOrderHistoryBaseline();
             CheckRecordedProductComparison();
-            if (!args.Contains("--workspace-only")) CheckCentralizedVisibilityNavigation();
-            if (args.Contains("--visibility-isolated")) Task.Run(CheckIsolatedVisibilityAsync).GetAwaiter().GetResult();
+            CheckStatusTabColors();
             if (args.Contains("--read-only-localdb"))
             {
                 Task.Run(CheckLocalDbAsync).GetAwaiter().GetResult();
-                CheckRenderedAuditView(args.Contains("--render-preview"));
+                CheckRenderedAuditView();
             }
             AppSession.Employee = null;
             app.Shutdown();
-            Console.WriteLine($"PASS: {checks} history checks.");
+            Console.WriteLine($"PASS: {checks} history checks. " + (args.Contains("--read-only-localdb") ? "LocalDB was queried read-only." : "No database connection was opened."));
             return 0;
         }
         catch (Exception ex)
@@ -64,21 +60,15 @@ internal static partial class Program
             "sales history exposes authorized module choices, including modules without an audit source");
         Check(!modules.Items.Contains(HistoryManagementService.EmployeesModule),
             "employee history is hidden from sales employees");
-        Check(view.FindName("BusinessHistoryButton") == null && view.FindName("PurchaseReceiptHistoryButton") == null
-            && view.FindName("StockHistoryButton") == null
-            && view.FindName("ExportButton") == null,
-            "the history toolbar omits the removed shortcuts and CSV action");
         Check(!operations.Items.Contains(HistoryManagementService.EmployeeOperations[0]),
             "sales employees cannot filter for employee operation types");
-        Check(operations.Items.Cast<string>().SequenceEqual(new[] { "すべて", "登録", "更新", "確定", "非表示", "復元", "その他" }),
-            "operation filter groups native audit records by supported actions");
-        Check(grid.Columns.Select(column => column.Header).SequenceEqual(new[] { "操作日時", "対象管理", "操作種別", "対象番号", "対象名称", "変更内容", "実行担当者", "詳細" })
-            && grid.IsReadOnly && grid.Columns[0].SortDirection == System.ComponentModel.ListSortDirection.Descending
-            && grid.Columns.Skip(1).All(column => !column.CanUserSort),
+        Check(operations.Items.Contains(OrderHistoryOperations.Baseline),
+            "record-start snapshots remain an explicit filter value");
+        Check(grid.Columns.Count == 8 && grid.IsReadOnly && !grid.CanUserSortColumns,
             "central history grid has the read-only columns and stable server ordering");
         Check(grid.EnableRowVirtualization && grid.EnableColumnVirtualization,
             "central history grid virtualizes rows and columns");
-        Check(((SearchBarControl)view.FindName("SearchBox")!).Placeholder == "管理番号・顧客名・商品名・担当者で検索...",
+        Check(((TextBlock)view.FindName("SearchPlaceholder")!).Text == "伝票番号・商品名・顧客名・担当者・変更内容で検索...",
             "central history keeps one primary search field with the requested prompt");
 
         var fMain = new F_Main();
@@ -232,24 +222,14 @@ internal static partial class Program
         Check(modules.Items.Contains(HistoryManagementService.OrdersModule)
             && modules.Items.Contains(HistoryManagementService.EmployeesModule),
             "administrator history filters expose both recorded sources");
-        Check(operations.Items.Contains("登録"), "administrator can filter recorded creation operations");
-        var tabs = (TabControl)view.FindName("WorkspaceTabs")!;
-        Check(tabs.Items.Cast<TabItem>().Select(AutomationProperties.GetName).SequenceEqual(new[] { "操作履歴", "非表示データ" })
-            && tabs.SelectedIndex == 0 && ((TabItem)tabs.Items[1]).Content == null
-            && ((ComboBox)view.FindName("PageSizePicker")!).Items.Cast<int>().SequenceEqual(new[] { 10, 20, 50, 100 }),
-            "history opens first and defers loading hidden data");
+        Check(operations.Items.Contains(HistoryManagementService.EmployeeOperations[0]),
+            "administrator history filters include recorded employee operations");
+        var menu = (Menu)view.FindName("ModuleTabs")!;
+        Check(menu.Items.Count == 11 && menu.Items.Cast<MenuItem>().Count(x => x.IsChecked) == 1
+            && ((ComboBox)view.FindName("PageSizePicker")!).Items.Cast<int>().SequenceEqual(new[] { 20, 50 }),
+            "central history exposes all administrator tabs and 20/50-row pagination with one selected module");
         Check(((FrameworkElement)view.FindName("AdvancedFilters")!).Visibility == Visibility.Collapsed,
             "advanced history conditions start collapsed");
-        view.Measure(new Size(1060, 640));
-        view.Arrange(new Rect(0, 0, 1060, 640));
-        var audit = (TabItem)tabs.Items[0];
-        var table = (DataGrid)view.FindName("HistoryGrid")!;
-        var card = (Border)view.FindName("AuditResults")!;
-        var tabSurface = (Border)audit.Template.FindName("TabSurface", audit);
-        Check(table.RowHeight == 44 && table.ColumnHeaderHeight == 42
-            && ReferenceEquals(card.Style, view.FindResource("ManagementListCard"))
-            && Equals(tabSurface.Background, view.FindResource("OrderListTabActive")),
-            "history uses the shared list card, table sizes and selected tab color without querying the database");
 
         var fMain = new F_Main();
         var navigation = (FrameworkElement)fMain.FindName("mainSidebar")!;
@@ -267,33 +247,9 @@ internal static partial class Program
         var employeeHistory = (HistoryManagementView)pageHost.Content;
         Check(((ComboBox)employeeHistory.FindName("ModuleFilter")!).Items.Count == 1
             && Equals(((ComboBox)employeeHistory.FindName("ModuleFilter")!).SelectedItem, HistoryManagementService.EmployeesModule)
-            && ((SearchBarControl)employeeHistory.FindName("SearchBox")!).Text == "E-0123"
+            && ((TextBox)employeeHistory.FindName("SearchBox")!).Text == "E-0123"
             && entry.IsActive, "employee detail deep-links to the same history page with an employee number");
         fMain.Close();
-    }
-
-    private static void CheckLogisticsHistoryNavigation()
-    {
-        AppSession.Employee = Employee("物流");
-        var shell = new F_Main();
-        try
-        {
-            var sidebar = (SidebarViewModel)((FrameworkElement)shell.FindName("mainSidebar")!).DataContext;
-            var entry = sidebar.MenuItems.Single(item => item.Label == "履歴管理");
-            entry.NavigateCommand.Execute(null);
-            var view = (HistoryManagementView)((ContentControl)shell.FindName("pageHost")!).Content;
-            Check(entry.IsActive && !entry.ShowUnreadBadge
-                && ((ComboBox)view.FindName("ModuleFilter")!).Items.Contains(HistoryManagementService.StockModule)
-                && !((ComboBox)view.FindName("ModuleFilter")!).Items.Contains(HistoryManagementService.OrdersModule),
-                "logistics opens the shared page with scope-limited operation history");
-            Check(((ComboBox)view.FindName("OperationFilter")!).Items.Contains("在庫更新")
-                && ((TabItem)view.FindName("HiddenDataTab")!).Visibility == Visibility.Collapsed
-                && ((Border)view.FindName("HiddenTabBadge")!).Visibility == Visibility.Collapsed,
-                "logistics retains the stock action filter with no access to hidden records or their counts");
-            Check(BusinessHistoryService.GetModules("物流").SequenceEqual(new[] { "発注管理", "入庫管理", "出庫管理" }),
-                "logistics business history offers purchase, inbound, and outbound records");
-        }
-        finally { shell.Close(); }
     }
 
     private static void CheckRecordedProductComparison()
@@ -319,23 +275,17 @@ internal static partial class Program
         var sales = actors.First(x => x.Po.PoName == "営業");
         AppSession.Employee = admin;
         var auditBefore = await db.OrderOperationHistories.CountAsync();
-        var orderEvents = db.OrderOperationHistories.AsNoTracking().Where(x => x.Operation != OrderHistoryOperations.Baseline);
-        var orderCount = await orderEvents.CountAsync();
         var employeeBefore = await db.EmployeeAssignmentHistories.CountAsync();
         var stockBefore = await db.TStocks.CountAsync();
-        var stockActivityCount = await HistoryManagementService.HasTableAsync(db, "T_InventoryActivity", CancellationToken.None)
-            ? await db.InventoryActivities.CountAsync() : 0;
-        var sharedHistoryAvailable = await VisibilityHistoryStore.IsAvailableAsync(db);
-        var visibilityCount = sharedHistoryAvailable ? await db.VisibilityHistory.CountAsync() : 0;
         var first = await HistoryManagementService.ReadAsync(db, new() { PageSize = 20 });
         var second = await HistoryManagementService.ReadAsync(db, new() { PageIndex = 1, PageSize = 20 });
-        Check(first.Total == orderCount + employeeBefore + stockActivityCount + visibilityCount && first.Rows.Count == Math.Min(20, first.Total)
-            && first.Counts[HistoryManagementService.OrdersModule] == orderCount,
-            "read-only LocalDB: administrator counts match the available audit sources and exclude initial snapshots");
+        Check(first.Total == auditBefore + employeeBefore && first.Rows.Count == Math.Min(20, first.Total)
+            && first.Counts[HistoryManagementService.OrdersModule] == auditBefore,
+            "read-only LocalDB: administrator counts match the two stored audit sources");
         Check(first.Total > 20 && !first.Rows.Select(x => (x.Module, x.EventId)).Intersect(second.Rows.Select(x => (x.Module, x.EventId))).Any()
             && first.Rows.Zip(first.Rows.Skip(1)).All(pair => pair.First.RecordedAt >= pair.Second.RecordedAt),
             "read-only LocalDB: audit pages sort newest first without overlapping event IDs");
-        var catalogSample = await orderEvents.FirstAsync(x => x.ActorName != "");
+        var catalogSample = await db.OrderOperationHistories.AsNoTracking().FirstAsync(x => x.ActorName != "");
         var day = catalogSample.RecordedAt.ToOffset(OrderHistoryService.JapanOffset).Date;
         var match = await HistoryManagementService.ReadAsync(db, new() { Keyword = $"ORD-{catalogSample.OrderId:000000}",
             TargetName = catalogSample.CustomerName, Actor = catalogSample.ActorName, From = day, To = day, Module = HistoryManagementService.OrdersModule, PageSize = 50 });
@@ -346,8 +296,7 @@ internal static partial class Program
         Check(timeline.All(x => x.OrderId == catalogSample.OrderId) && timeline.Zip(timeline.Skip(1)).All(pair => pair.First.RecordedAt <= pair.Second.RecordedAt),
             "read-only LocalDB: the timeline contains only that record and sorts oldest first");
         var unsupported = await HistoryManagementService.ReadAsync(db, new() { Module = "出荷管理" });
-        if (!sharedHistoryAvailable)
-            Check(unsupported.Total == 0 && !unsupported.Counts.ContainsKey("出荷管理"), "read-only LocalDB: unsupported audit modules do not invent counts");
+        Check(unsupported.Total == 0 && !unsupported.Counts.ContainsKey("出荷管理"), "read-only LocalDB: unsupported audit modules do not invent counts");
         if (employeeBefore > 0)
         {
             var assignment = await db.EmployeeAssignmentHistories.AsNoTracking().FirstAsync();
@@ -364,9 +313,8 @@ internal static partial class Program
         AppSession.Employee = sales;
         var scoped = await HistoryManagementService.ReadAsync(db, new());
         Check(!scoped.Counts.ContainsKey(HistoryManagementService.EmployeesModule)
-            && scoped.Counts[HistoryManagementService.OrdersModule] == await orderEvents.CountAsync(x => x.OfficeId == sales.SoId)
-            && scoped.Rows.Where(x => x.OrderEntry != null).All(x => x.OrderEntry?.OfficeId == sales.SoId),
-            "read-only LocalDB: sales order audit is limited to the current office");
+            && scoped.Total == await db.OrderOperationHistories.CountAsync(x => x.OfficeId == sales.SoId)
+            && scoped.Rows.All(x => x.OrderEntry?.OfficeId == sales.SoId), "read-only LocalDB: sales audit is limited to the current office");
         try { await HistoryManagementService.ReadAsync(db, new() { Module = HistoryManagementService.EmployeesModule }); Check(false, "employee access denied"); }
         catch (UnauthorizedAccessException) { Check(true, "read-only LocalDB: the service denies employee audit access to sales"); }
         try { await BusinessHistoryService.ReadAsync("発注管理"); Check(false, "purchase access denied"); }
@@ -376,7 +324,7 @@ internal static partial class Program
         AppSession.Employee = admin;
     }
 
-    private static void CheckRenderedAuditView(bool renderPreview)
+    private static void CheckRenderedAuditView()
     {
         var previousContext = SynchronizationContext.Current;
         SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
@@ -390,52 +338,23 @@ internal static partial class Program
             var count = (TextBlock)view.FindName("ResultCount")!;
             var next = (Button)view.FindName("NextPageButton")!;
             WaitFor(() => grid.Items.Count == 20 && next.IsEnabled);
-            WaitFor(() => ((Border)view.FindName("HiddenTabBadge")!).IsVisible);
-            Check(count.Text.StartsWith("1～20件") && grid.RowHeight == 44 && grid.ColumnHeaderHeight == 42
-                && grid.GridLinesVisibility == DataGridGridLinesVisibility.Horizontal && Descendants<ScrollViewer>(grid).All(x => x.ScrollableWidth < 1),
-                "rendered central history uses the shared rows and column headers without horizontal grid scrolling");
-            Check(Descendants<TextBlock>(view).Any(text => text.Text == "操作履歴一覧" && text.IsVisible)
-                && ((ComboBox)view.FindName("ModuleFilter")!).IsVisible && ((ComboBox)view.FindName("OperationFilter")!).IsVisible
-                && ((ComboBox)view.FindName("PeriodFilter")!).IsVisible,
-                "the list heading and quick filters remain visible with the advanced panel closed");
-            Check(((TextBlock)view.FindName("AuditTabCount")!).Text.Length > 0 && ((TextBlock)view.FindName("HiddenTabCount")!).Text.Length > 0,
-                "both tabs display an authorized count when the history screen first loads");
-            Check(view.FindName("ExportButton") == null, "the administrator toolbar also omits the CSV action");
-            if (renderPreview) SaveAuditPreview(view, grid);
-            var toggleFilters = Descendants<Button>(view).Single(button => AutomationProperties.GetName(button) == "詳細条件");
-            toggleFilters.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            window.UpdateLayout();
-            var advanced = (AdvancedFilterPanel)view.FindName("AdvancedFilters")!;
-            var fields = Descendants<ResponsiveFilterGrid>(advanced).Single();
-            var range = fields.Children.OfType<DateRangeFilterControl>().Single();
-            var quickRanges = (WrapPanel)range.Template.FindName("QuickRanges", range);
-            Check(fields.Children.Count == 2 && ((TextBox)view.FindName("ActorFilter")!).IsVisible
-                && Equals(range.Header, "操作期間") && Descendants<DatePicker>(range).Count(picker => picker.IsVisible) == 2
-                && quickRanges.Visibility == Visibility.Collapsed, "history advanced filters show only the actor and manual date range");
-            if (renderPreview) SaveAuditPreview(view, grid, "history-management-filters-preview.png");
-            toggleFilters.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Check(count.Text.StartsWith("1～20件") && Descendants<ScrollViewer>(grid).All(x => x.ScrollableWidth < 1),
+                "rendered central history displays the first page without horizontal grid scrolling");
             next.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             var errorOverlay = (FrameworkElement)view.FindName("ErrorOverlay")!;
             try { WaitFor(() => count.Text.StartsWith("21～", StringComparison.Ordinal) || errorOverlay.Visibility == Visibility.Visible); }
             catch (TimeoutException ex) { throw new InvalidOperationException($"Next page stalled at '{count.Text}', rows={grid.Items.Count}, next={next.IsEnabled}.", ex); }
             Check(grid.Items.Count == 20 && count.Text.StartsWith("21～", StringComparison.Ordinal),
                 $"rendered next-page control loads the requested page (count '{count.Text}', rows {grid.Items.Count})");
-            CheckAuditDetail(window, grid);
-            Check(count.Text.StartsWith("21～", StringComparison.Ordinal), "closing an audit detail preserves the current page");
 
-            var tabs = (TabControl)view.FindName("WorkspaceTabs")!;
-            var audit = (TabItem)tabs.Items[0];
+            var menu = (Menu)view.FindName("ModuleTabs")!;
+            var all = (MenuItem)menu.Items[0];
             window.UpdateLayout();
-            var tabSurface = (Border)audit.Template.FindName("TabSurface", audit);
-            Check(audit.IsSelected && Equals(tabSurface.Background, view.FindResource("OrderListTabActive")),
-                "the selected operation tab uses the same navy background as the management status tabs");
-            tabs.SelectedIndex = 1;
-            WaitFor(() => ((TabItem)tabs.SelectedItem).Content is HiddenDataView hidden
-                && hidden.DataContext is HiddenDataViewModel model && (model.Rows.Count > 0 || model.ShowEmpty));
-            Check(((TabItem)tabs.SelectedItem).Content is HiddenDataView, "the second tab loads currently hidden records in the shell");
-            tabs.SelectedIndex = 0;
-            WaitFor(() => count.Text.StartsWith("21～", StringComparison.Ordinal) && next.IsEnabled);
-            Check(grid.Items.Count == 20, "switching tabs preserves the audit page");
+            var header = (StackPanel)all.Header;
+            Check(all.IsChecked && IsBrushColor(((LucideIcon)header.Children[0]).Stroke, Colors.White)
+                && IsBrushColor(((TextBlock)header.Children[1]).Foreground, Colors.White)
+                && IsBrushColor(((TextBlock)((Border)header.Children[2]).Child).Foreground, Colors.White),
+                "rendered selected history tab shows white icon, label and loaded count");
 
             var modules = (ComboBox)view.FindName("ModuleFilter")!;
             modules.SelectedItem = "出荷管理";
@@ -444,70 +363,11 @@ internal static partial class Program
                 "unsupported module renders an unavailable-history message instead of a zero count");
             var from = (DatePicker)view.FindName("FromDate")!;
             var to = (DatePicker)view.FindName("ToDate")!;
-            var period = (ComboBox)view.FindName("PeriodFilter")!;
-            var today = DateTimeOffset.UtcNow.ToOffset(OrderHistoryService.JapanOffset).Date;
-            period.SelectedIndex = 2;
-            Check(from.SelectedDate == today.AddDays(-6) && to.SelectedDate == today,
-                "the seven-day preset sets both date fields in Japanese time");
-            period.SelectedIndex = 4;
-            Check(view.IsFiltersExpanded, "a custom period opens the detailed date inputs");
             from.SelectedDate = new DateTime(2026, 11, 30); to.SelectedDate = new DateTime(2026, 11, 1);
             var error = (FrameworkElement)view.FindName("ErrorOverlay")!;
             Check(error.Visibility == Visibility.Visible && !next.IsEnabled, "reversed date range is rejected and cannot page stale results");
         }
         finally { window.Close(); SynchronizationContext.SetSynchronizationContext(previousContext); }
-    }
-
-    private static void SaveAuditPreview(HistoryManagementView view, DataGrid grid, string fileName = "history-management-preview.png")
-    {
-        var originalRows = grid.ItemsSource;
-        grid.ItemsSource = grid.Items.OfType<HistoryEventRow>().Select((row, index) => row with
-        {
-            TargetNumber = $"SAMPLE-{index + 1:0000}", TargetName = $"検証用データ {index + 1:00}",
-            Summary = "表示確認用の変更内容", ActorName = "検証担当者"
-        }).ToArray();
-        try
-        {
-            view.UpdateLayout();
-            var image = new RenderTargetBitmap((int)Math.Ceiling(view.ActualWidth), (int)Math.Ceiling(view.ActualHeight), 96, 96, PixelFormats.Pbgra32);
-            image.Render(view);
-            var encoder = new PngBitmapEncoder();
-            encoder.Frames.Add(BitmapFrame.Create(image));
-            var path = Path.Combine(FindProjectRoot(), "build_verify", fileName);
-            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            using var output = File.Create(path);
-            encoder.Save(output);
-        }
-        finally { grid.ItemsSource = originalRows; }
-    }
-
-    private static void CheckAuditDetail(Window owner, DataGrid grid)
-    {
-        var sample = grid.Items.OfType<HistoryEventRow>().First(row => row.OrderEntry != null);
-        grid.ScrollIntoView(sample, grid.Columns[^1]);
-        grid.UpdateLayout();
-        var container = (DataGridRow)grid.ItemContainerGenerator.ContainerFromItem(sample);
-        var button = Descendants<Button>(container).Single(control => Equals(control.Content, "詳細を見る"));
-        var verified = false;
-        var handled = false;
-        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(30) };
-        timer.Tick += (_, _) =>
-        {
-            var dialog = owner.OwnedWindows.OfType<Window>().FirstOrDefault(window => window.IsVisible);
-            if (dialog == null) return;
-            verified = dialog is F_OrderHistoryDetail && dialog.DataContext is OrderHistoryDetailViewModel detail
-                && detail.EventId == sample.EventId.ToString() && detail.OriginalDetails == sample.Detail;
-            dialog.Close();
-            handled = true;
-        };
-        timer.Start();
-        try
-        {
-            button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            WaitFor(() => handled);
-            Check(verified, "the detail button opens the selected audit entry and its original stored text");
-        }
-        finally { timer.Stop(); }
     }
 
     private static void WaitFor(Func<bool> condition)
@@ -558,36 +418,80 @@ internal static partial class Program
         owner.Close();
     }
 
-    private static void CheckCentralizedVisibilityNavigation()
+    private static void CheckStatusTabColors()
     {
-        var applicationProject = Path.Combine(FindProjectRoot(), "SalesManagement_SysDev");
-        string[] transactionStates = ["未確定", "確定済み", "すべて"];
-        var expectedFilters = new Dictionary<string, string[]>
+        var projectRoot = FindProjectRoot();
+        var applicationProject = Path.Combine(projectRoot, "SalesManagement_SysDev");
+        var menuTabFiles = new Dictionary<string, int>
         {
-            ["F_OrderManagement.xaml"] = [.. transactionStates, "下書き"],
-            ["OrderManagementView.xaml"] = transactionStates,
-            ["PurchaseOrderManagementView.xaml"] = ["すべて", "表示中", "入庫待ち", "一部入庫", "入庫完了"],
-            ["WarehouseMovementManagementView.xaml"] = transactionStates,
-            ["ArrivalManagementView.xaml"] = transactionStates,
-            ["OutboundManagementView.xaml"] = transactionStates,
-            ["ShipmentManagementView.xaml"] = transactionStates,
-            ["InventoryManagementView.xaml"] = ["すべて", "正常", "在庫不足"],
-            ["SalesManagementView.xaml"] = [],
-            ["CustomerManagementView.xaml"] = [],
-            ["ProductManagementView.xaml"] = [],
-            ["EmployeeManagementView.xaml"] = []
+            ["OrderManagementView.xaml"] = 4, // 注文管理: this view uses ChumonManagementViewModel.
+            ["PurchaseOrderManagementView.xaml"] = 6,
+            ["WarehouseMovementManagementView.xaml"] = 4,
+            ["ArrivalManagementView.xaml"] = 3,
+            ["OutboundManagementView.xaml"] = 4,
+            ["ShipmentManagementView.xaml"] = 3,
+            ["InventoryManagementView.xaml"] = 4,
+            ["SalesManagementView.xaml"] = 3
         };
 
-        foreach (var (file, expected) in expectedFilters)
+        var totalMenuTabs = 0;
+        foreach (var (file, expectedCount) in menuTabFiles)
         {
             var document = XDocument.Load(Path.Combine(applicationProject, file));
-            var filters = document.Descendants().Where(element => (string?)element.Attribute("Style") is
-                "{StaticResource OrderListTab}" or "{StaticResource StatusMenuItem}" or "{StaticResource StatusFilterButton}").ToArray();
-            var labels = filters.Select(item => (string?)item.Attribute("AutomationProperties.Name")
-                ?? (string?)item.Descendants().FirstOrDefault(child => child.Name.LocalName == "TextBlock")?.Attribute("Text"));
-            Check(labels.SequenceEqual(expected) && filters.All(item => !string.IsNullOrWhiteSpace((string?)item.Attribute("Click"))),
-                $"{file} preserves its business filters with hidden browsing in the history page");
+            var menuItems = document.Descendants().Where(element =>
+                element.Name.LocalName == "MenuItem"
+                && ((string?)element.Attribute("Style"))?.Contains("StatusMenuItem", StringComparison.Ordinal) == true).ToArray();
+            Check(menuItems.Length == expectedCount, $"{file} exposes all {expectedCount} existing status tabs");
+
+            foreach (var item in menuItems)
+            {
+                var name = (string?)item.Attribute(XName.Get("Name", "http://schemas.microsoft.com/winfx/2006/xaml"))
+                    ?? item.Descendants().FirstOrDefault(child => child.Name.LocalName == "TextBlock")?.Attribute("Text")?.Value
+                    ?? "status tab";
+                var icons = item.Descendants().Where(child => child.Name.LocalName == "LucideIcon").ToArray();
+                var countBadges = item.Descendants().Where(child =>
+                    child.Name.LocalName == "Border" && child.Attribute("CornerRadius") != null).ToArray();
+                Check(icons.Length > 0 && icons.All(icon =>
+                        ((string?)icon.Attribute("Style"))?.Contains("StatusTabIcon", StringComparison.Ordinal) == true
+                        && icon.Attribute("Tag") != null),
+                    $"{file} {name} icon retains its module color and supports selected white");
+                Check(countBadges.Length == 1
+                    && ((string?)countBadges[0].Attribute("Style"))?.Contains("StatusTabCountBadge", StringComparison.Ordinal) == true
+                    && countBadges[0].Attribute("Tag") != null,
+                    $"{file} {name} count uses the selected-state badge style");
+                Check(!item.Descendants().Any(child =>
+                        child.Name.LocalName == "TextBlock" && child.Attribute("Foreground") != null)
+                    && ((string?)item.Attribute("Click")) is { Length: > 0 },
+                    $"{file} {name} has no hardcoded child foreground and retains its filter command");
+                totalMenuTabs++;
+            }
         }
+        Check(totalMenuTabs == 31, "all 31 shared-menu status tabs are covered");
+
+        var buttonTabFiles = new[]
+        {
+            "CustomerManagementView.xaml", "ProductManagementView.xaml", "EmployeeManagementView.xaml"
+        };
+        foreach (var file in buttonTabFiles)
+        {
+            var document = XDocument.Load(Path.Combine(applicationProject, file));
+            var buttons = document.Descendants().Where(element =>
+                element.Name.LocalName == "Button"
+                && ((string?)element.Attribute(XName.Get("Name", "http://schemas.microsoft.com/winfx/2006/xaml")))
+                    is "AllTab" or "VisibleTab" or "HiddenTab").ToArray();
+            Check(buttons.Length == 3 && buttons.All(button =>
+                    ((string?)button.Attribute("Style"))?.Contains("StatusFilterButton", StringComparison.Ordinal) == true
+                    && ((string?)button.Attribute("Click")) is { Length: > 0 }),
+                $"{file} keeps its three filter commands on the shared status-button style");
+        }
+
+        Check(File.ReadAllText(Path.Combine(applicationProject, "OrderManagementView.xaml.cs"))
+                .Contains("new ChumonManagementViewModel()", StringComparison.Ordinal),
+            "the styled OrderManagementView is 注文管理, not the excluded 受注管理 screen");
+        var orderManagementMarkup = File.ReadAllText(Path.Combine(applicationProject, "F_OrderManagement.xaml"));
+        Check(!orderManagementMarkup.Contains("StatusTabIcon", StringComparison.Ordinal)
+            && !orderManagementMarkup.Contains("StatusFilterButton", StringComparison.Ordinal),
+            "受注管理 keeps its existing status-tab markup unchanged");
 
         CheckStatusTabRuntimeColors();
     }

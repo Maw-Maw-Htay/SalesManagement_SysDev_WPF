@@ -5,10 +5,7 @@
              Background="{StaticResource ThemeCanvas}" SizeChanged="View_SizeChanged">
     <UserControl.Resources>
         <ResourceDictionary>
-            <ResourceDictionary.MergedDictionaries>
-                <ResourceDictionary Source="Resources/OrderManagement.xaml" />
-                <ResourceDictionary Source="Resources/OrderList.xaml" />
-            </ResourceDictionary.MergedDictionaries>
+            <ResourceDictionary.MergedDictionaries><ResourceDictionary Source="Resources/OrderManagement.xaml" /></ResourceDictionary.MergedDictionaries>
             <Style x:Key="OutboundButton" TargetType="Button" BasedOn="{StaticResource OrderToolbarButton}">
                 <Setter Property="Height" Value="34" /><Setter Property="Padding" Value="9,0" /><Setter Property="Margin" Value="6,0,0,0" />
             </Style>
@@ -20,8 +17,8 @@
                 <Setter Property="BorderThickness" Value="1" /><Setter Property="CornerRadius" Value="7" />
                 <Setter Property="Margin" Value="0,0,7,7" /><Setter Property="Padding" Value="9,5" />
             </Style>
-            <Style x:Key="OutboundHeader" TargetType="DataGridColumnHeader" BasedOn="{StaticResource ManagementColumnHeader}">
-                <Setter Property="Padding" Value="4,0" />
+            <Style x:Key="OutboundHeader" TargetType="DataGridColumnHeader" BasedOn="{StaticResource OrderColumnHeader}">
+                <Setter Property="Background" Value="{StaticResource OrderSurfaceAlt}" /><Setter Property="Padding" Value="4,0" />
                 <Setter Property="FontSize" Value="12" />
             </Style>
             <Style x:Key="OutboundCell" TargetType="TextBlock" BasedOn="{StaticResource TableText}">
@@ -49,75 +46,102 @@
         </ResourceDictionary>
     </UserControl.Resources>
 
-    <Grid Margin="12">
+    <Grid Margin="16">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" /><RowDefinition Height="*" />
         </Grid.RowDefinitions>
-        <local:SearchToolbarGrid x:Name="QuickSearchRow" Margin="0,0,0,8">
-<Border><local:SearchBarControl x:Name="QuickSearch" Text="{Binding Keyword, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="出庫一覧を検索" Placeholder="出庫番号・注文番号・顧客名で検索..." /></Border>
-<StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                <Button Click="ToggleFilters_Click" ToolTip="{Binding FiltersToggleLabel}" Style="{StaticResource SearchFilterButton}" Content="{Binding SearchUi.Caption}"  />
-                <Button Click="Reload_Click" Style="{StaticResource OutboundButton}" IsEnabled="{Binding CanReload}" AutomationProperties.Name="再読込" Height="{StaticResource SearchToolbarControlHeight}">
+        <Grid x:Name="QuickSearchRow" Margin="0,0,0,8">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+            <Border Style="{StaticResource OrderQuickSearchFrame}" Background="{StaticResource OrderInput}" CornerRadius="8" MinHeight="44">
+                <Grid>
+                    <TextBox x:Name="QuickSearch" Text="{Binding Keyword, UpdateSourceTrigger=PropertyChanged}" Height="42" Padding="40,4,37,4"
+                             BorderThickness="0" Background="Transparent" Style="{StaticResource FilterInput}" AutomationProperties.Name="出庫一覧を検索" />
+                    <local:LucideIcon Data="{StaticResource IconSearch}" Width="17" Height="17" HorizontalAlignment="Left" Margin="12,0,0,0"
+                                      Stroke="{StaticResource OrderSecondaryText}" IsHitTestVisible="False" />
+                    <TextBlock Text="出庫番号・注文番号・顧客名で検索..." Margin="40,0,37,0" IsHitTestVisible="False" TextTrimming="CharacterEllipsis"
+                               Foreground="{StaticResource OrderSecondaryText}" FontSize="13" VerticalAlignment="Center">
+                        <TextBlock.Style><Style TargetType="TextBlock">
+                            <Setter Property="Visibility" Value="Collapsed" />
+                            <Style.Triggers><DataTrigger Binding="{Binding Text, ElementName=QuickSearch}" Value=""><Setter Property="Visibility" Value="Visible" /></DataTrigger></Style.Triggers>
+                        </Style></TextBlock.Style>
+                    </TextBlock>
+                    <Button Click="ClearQuickSearch_Click" HorizontalAlignment="Right" Width="34" Height="34" Margin="0,0,2,0" Padding="0"
+                            Background="Transparent" BorderBrush="Transparent" AutomationProperties.Name="キーワードを消去">
+                        <local:LucideIcon Data="{StaticResource IconX}" Width="15" Height="15" />
+                        <Button.Style><Style TargetType="Button" BasedOn="{StaticResource ThemeIconButton}">
+                            <Style.Triggers><DataTrigger Binding="{Binding Text, ElementName=QuickSearch}" Value=""><Setter Property="Visibility" Value="Collapsed" /></DataTrigger></Style.Triggers>
+                        </Style></Button.Style>
+                    </Button>
+                </Grid>
+            </Border>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                <Button Click="ToggleFilters_Click" Style="{StaticResource OutboundButton}" ToolTip="{Binding FiltersToggleLabel}">
                     <StackPanel Orientation="Horizontal">
-                        <local:LucideIcon Data="{StaticResource IconRefresh}" Width="15" Height="15" Stroke="{StaticResource OrderText}" Margin="0,0,6,0" />
-                        <TextBlock Text="再読込" VerticalAlignment="Center" />
+                        <local:LucideIcon Data="{StaticResource IconOrderFilter}" Width="16" Height="16" Stroke="{StaticResource OrderText}" Margin="0,0,7,0" />
+                        <TextBlock Text="詳細条件" />
+                        <local:LucideIcon Width="12" Height="12" Margin="5,0,0,0">
+                            <local:LucideIcon.Style><Style TargetType="local:LucideIcon" BasedOn="{StaticResource {x:Type local:LucideIcon}}">
+                                <Setter Property="Data" Value="{StaticResource IconChevronDown}" />
+                                <Style.Triggers><DataTrigger Binding="{Binding IsFiltersExpanded}" Value="True"><Setter Property="Data" Value="{StaticResource IconChevronUp}" /></DataTrigger></Style.Triggers>
+                            </Style></local:LucideIcon.Style>
+                        </local:LucideIcon>
                     </StackPanel>
                 </Button>
+                <Button Content="再読込" Click="Reload_Click" Style="{StaticResource OutboundButton}" IsEnabled="{Binding CanReload}" />
             </StackPanel>
-<ItemsControl Grid.Row="2" Grid.ColumnSpan="2" ItemsSource="{Binding SearchUi.Chips}" Style="{StaticResource ManagementSearchFilterChips}" AutomationProperties.Name="設定中の検索条件" />
-</local:SearchToolbarGrid>
-
-        <local:AdvancedFilterPanel Grid.Row="1" Visibility="{Binding IsFiltersExpanded, Converter={StaticResource OrderBooleanVisibility}}" State="{Binding SearchUi}">
-<local:AdvancedFilterPanel.ClearAction><Button Command="{Binding SearchUi.ClearCommand}" Content="条件クリア" Style="{StaticResource ThemeButton}" Height="30" Padding="10,0" AutomationProperties.Name="条件クリア" Visibility="{Binding SearchUi.HasConditions, Converter={StaticResource SearchBooleanVisibility}}" /></local:AdvancedFilterPanel.ClearAction>
-
-            <DockPanel>
-                <ScrollViewer x:Name="FilterScroll" MaxHeight="205" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                    <local:ResponsiveFilterGrid x:Name="FilterFields">
-<StackPanel Margin="0,0,10,8">
-                            <TextBlock Text="出庫番号" Style="{StaticResource OrderFilterLabel}" />
-                            <TextBox Text="{Binding OutboundCode, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource SearchFilterInput}" Height="36" AutomationProperties.Name="出庫番号" />
-                        </StackPanel>
-<StackPanel Margin="0,0,10,8">
-                            <TextBlock Text="注文番号" Style="{StaticResource OrderFilterLabel}" />
-                            <TextBox Text="{Binding RelatedCode, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource SearchFilterInput}" Height="36" AutomationProperties.Name="注文番号" />
-                        </StackPanel>
-<StackPanel Margin="0,0,10,8">
-                            <TextBlock Text="顧客名" Style="{StaticResource OrderFilterLabel}" />
-                            <TextBox Text="{Binding Customer, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource SearchFilterInput}" Height="36" AutomationProperties.Name="顧客名" />
-                        </StackPanel>
-<StackPanel Margin="0,0,10,8">
-                            <TextBlock Text="担当営業所" Style="{StaticResource OrderFilterLabel}" />
-                            <ComboBox ItemsSource="{Binding PrimaryOptions}" SelectedValue="{Binding PrimarySelection}" SelectedValuePath="Id" DisplayMemberPath="Name" Style="{StaticResource SearchFilterCombo}" Height="36" AutomationProperties.Name="担当営業所" />
-                        </StackPanel>
-<local:DateRangeFilterControl Header="出庫期間" State="{Binding SearchUi}" local:ResponsiveFilterGrid.FieldSpan="2" Margin="0,0,10,8">
-        <Grid><Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="24" /><ColumnDefinition /></Grid.ColumnDefinitions>
-            <DatePicker SelectedDate="{Binding StartDate, UpdateSourceTrigger=PropertyChanged}" DateValidationError="Date_Invalid" SelectedDateChanged="Date_Changed" PreviewTextInput="Date_Editing" AutomationProperties.Name="出庫日（開始）" Style="{StaticResource SearchFilterDate}" Grid.Column="0" Tag="開始日" />
-            <TextBlock Grid.Column="1" Text="～" HorizontalAlignment="Center" VerticalAlignment="Center" />
-            <DatePicker SelectedDate="{Binding EndDate, UpdateSourceTrigger=PropertyChanged}" DateValidationError="Date_Invalid" SelectedDateChanged="Date_Changed" PreviewTextInput="Date_Editing" AutomationProperties.Name="出庫日（終了）" Style="{StaticResource SearchFilterDate}" Grid.Column="2" Tag="終了日" />
         </Grid>
-    </local:DateRangeFilterControl>
-<StackPanel Margin="0,0,10,8">
+
+        <Border Grid.Row="1" Background="{StaticResource OrderSurface}" BorderBrush="{StaticResource OrderDivider}" BorderThickness="1"
+                CornerRadius="8" Padding="8" Margin="0,0,0,8" Visibility="{Binding IsFiltersExpanded, Converter={StaticResource OrderBooleanVisibility}}">
+            <DockPanel>
+                <Button Content="条件クリア" Click="ClearConditions_Click" Style="{StaticResource OutboundButton}" DockPanel.Dock="Bottom" HorizontalAlignment="Right" Height="28" IsEnabled="{Binding HasConditions}" />
+                <ScrollViewer x:Name="FilterScroll" MaxHeight="205" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <UniformGrid x:Name="FilterFields" Columns="4">
+                        <StackPanel Margin="4,0,4,6">
+                            <TextBlock Text="出庫番号" Style="{StaticResource OrderFilterLabel}" />
+                            <TextBox Text="{Binding OutboundCode, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource FilterInput}" Height="36" AutomationProperties.Name="出庫番号" />
+                        </StackPanel>
+                        <StackPanel Margin="4,0,4,6">
+                            <TextBlock Text="注文番号" Style="{StaticResource OrderFilterLabel}" />
+                            <TextBox Text="{Binding RelatedCode, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource FilterInput}" Height="36" AutomationProperties.Name="注文番号" />
+                        </StackPanel>
+                        <StackPanel Margin="4,0,4,6">
+                            <TextBlock Text="顧客名" Style="{StaticResource OrderFilterLabel}" />
+                            <TextBox Text="{Binding Customer, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource FilterInput}" Height="36" AutomationProperties.Name="顧客名" />
+                        </StackPanel>
+                        <StackPanel Margin="4,0,4,6">
+                            <TextBlock Text="担当営業所" Style="{StaticResource OrderFilterLabel}" />
+                            <ComboBox ItemsSource="{Binding PrimaryOptions}" SelectedValue="{Binding PrimarySelection}" SelectedValuePath="Id" DisplayMemberPath="Name" Style="{StaticResource FilterCombo}" Height="36" AutomationProperties.Name="担当営業所" />
+                        </StackPanel>
+                        <StackPanel Margin="4,0,4,6">
+                            <TextBlock Text="出庫日（開始）" Style="{StaticResource OrderFilterLabel}" />
+                            <DatePicker SelectedDate="{Binding StartDate, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource OutboundDate}" DateValidationError="Date_Invalid" SelectedDateChanged="Date_Changed" PreviewTextInput="Date_Editing" AutomationProperties.Name="出庫日（開始）" />
+                        </StackPanel>
+                        <StackPanel Margin="4,0,4,6">
+                            <TextBlock Text="出庫日（終了）" Style="{StaticResource OrderFilterLabel}" />
+                            <DatePicker SelectedDate="{Binding EndDate, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource OutboundDate}" DateValidationError="Date_Invalid" SelectedDateChanged="Date_Changed" PreviewTextInput="Date_Editing" AutomationProperties.Name="出庫日（終了）" />
+                        </StackPanel>
+                        <StackPanel Margin="4,0,4,6">
                             <TextBlock Text="出庫状態" Style="{StaticResource OrderFilterLabel}" />
-                            <ComboBox ItemsSource="{Binding StatusOptions}" SelectedValue="{Binding SelectedStatus}" SelectedValuePath="Value" DisplayMemberPath="Name" Style="{StaticResource SearchFilterCombo}" Height="36" AutomationProperties.Name="出庫状態" />
+                            <ComboBox ItemsSource="{Binding StatusOptions}" SelectedValue="{Binding SelectedStatus}" SelectedValuePath="Value" DisplayMemberPath="Name" Style="{StaticResource FilterCombo}" Height="36" AutomationProperties.Name="出庫状態" />
                         </StackPanel>
-<StackPanel Margin="0,0,10,8">
+                        <StackPanel Margin="4,0,4,6">
                             <TextBlock Text="入荷状況" Style="{StaticResource OrderFilterLabel}" />
-                            <ComboBox ItemsSource="{Binding ArrivalOptions}" SelectedValue="{Binding ArrivalSelection}" SelectedValuePath="Id" DisplayMemberPath="Name" Style="{StaticResource SearchFilterCombo}" Height="36" AutomationProperties.Name="入荷状況" />
+                            <ComboBox ItemsSource="{Binding ArrivalOptions}" SelectedValue="{Binding ArrivalSelection}" SelectedValuePath="Id" DisplayMemberPath="Name" Style="{StaticResource FilterCombo}" Height="36" AutomationProperties.Name="入荷状況" />
                         </StackPanel>
-<StackPanel Margin="0,0,10,8">
+                        <StackPanel Margin="4,0,4,6">
                             <TextBlock Text="商品コード・商品名" Style="{StaticResource OrderFilterLabel}" />
-                            <TextBox Text="{Binding Product, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource SearchFilterInput}" Height="36" AutomationProperties.Name="商品コード・商品名" />
+                            <TextBox Text="{Binding Product, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource FilterInput}" Height="36" AutomationProperties.Name="商品コード・商品名" />
                         </StackPanel>
-<StackPanel Margin="0,0,10,8">
+                        <StackPanel Margin="4,0,4,6">
                             <TextBlock Text="出庫担当者" Style="{StaticResource OrderFilterLabel}" />
-                            <ComboBox ItemsSource="{Binding EmployeeOptions}" SelectedValue="{Binding EmployeeSelection}" SelectedValuePath="Id" DisplayMemberPath="Name" Style="{StaticResource SearchFilterCombo}" Height="36" AutomationProperties.Name="出庫担当者" />
+                            <ComboBox ItemsSource="{Binding EmployeeOptions}" SelectedValue="{Binding EmployeeSelection}" SelectedValuePath="Id" DisplayMemberPath="Name" Style="{StaticResource FilterCombo}" Height="36" AutomationProperties.Name="出庫担当者" />
                         </StackPanel>
-</local:ResponsiveFilterGrid>
+                    </UniformGrid>
                 </ScrollViewer>
             </DockPanel>
-
-</local:AdvancedFilterPanel>
+        </Border>
 
         <UniformGrid x:Name="SummaryCards" Grid.Row="2" Columns="4" Margin="0,0,-7,0">
             <UniformGrid.Style><Style TargetType="UniformGrid"><Style.Triggers>
@@ -161,41 +185,54 @@
             </Border>
         </UniformGrid>
 
-        <Grid Grid.Row="3" Margin="0,0,0,7">
+        <Grid x:Name="StatusRow" Grid.Row="3" Margin="0,0,0,7" SizeChanged="StatusRow_SizeChanged">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+            <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
             <Menu x:Name="StatusTabs" Background="Transparent" Padding="0" IsMainMenu="False" AutomationProperties.Name="出庫状態">
                 <Menu.Style><Style TargetType="Menu"><Style.Triggers>
                     <DataTrigger Binding="{Binding ShowingOutboundHistory}" Value="True"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger>
                 </Style.Triggers></Style></Menu.Style>
                 <Menu.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></Menu.ItemsPanel>
-                <MenuItem x:Name="PendingTab" Click="PendingTab_Click" Style="{StaticResource OrderListTab}" AutomationProperties.Name="未確定">
+                <MenuItem x:Name="AllTab" Click="AllTab_Click" Style="{StaticResource StatusMenuItem}" >
                     <MenuItem.Header>
                         <StackPanel Orientation="Horizontal">
-                            <local:LucideIcon Data="{StaticResource IconPending}" Style="{StaticResource OrderListTabIcon}" />
-                            <TextBlock Text="未確定" VerticalAlignment="Center" />
-                            <Border Style="{StaticResource OrderListTabCount}">
-                                <TextBlock Text="{Binding PendingCount, StringFormat={}{0:N0}}" FontSize="11" FontWeight="{StaticResource TypographyMedium}" />
+                            <local:LucideIcon Data="{StaticResource IconOutbound}" Width="15" Height="15" Tag="{StaticResource OrderHeader}" Style="{StaticResource StatusTabIcon}" Margin="0,0,6,0" />
+                            <TextBlock Text="すべて" Tag="{StaticResource OrderHeader}" Style="{StaticResource StatusTabColoredText}" VerticalAlignment="Center" />
+                            <Border Tag="{StaticResource OrderInput}" Style="{StaticResource StatusTabCountBadge}" CornerRadius="5" Padding="5,0" Margin="5,0,0,0" VerticalAlignment="Center">
+                                <TextBlock Text="{Binding VisibleCount, StringFormat={}{0:N0}}" Tag="{StaticResource OrderHeader}" Style="{StaticResource StatusTabColoredText}" FontSize="11" />
                             </Border>
                         </StackPanel>
                     </MenuItem.Header>
                 </MenuItem>
-<MenuItem x:Name="ConfirmedTab" Click="ConfirmedTab_Click" Style="{StaticResource OrderListTab}" AutomationProperties.Name="確定済み">
+                <MenuItem x:Name="PendingTab" Click="PendingTab_Click" Style="{StaticResource StatusMenuItem}" >
                     <MenuItem.Header>
                         <StackPanel Orientation="Horizontal">
-                            <local:LucideIcon Data="{StaticResource IconCheckCircle}" Style="{StaticResource OrderListTabIcon}" />
-                            <TextBlock Text="確定済み" VerticalAlignment="Center" />
-                            <Border Style="{StaticResource OrderListTabCount}">
-                                <TextBlock Text="{Binding ConfirmedCount, StringFormat={}{0:N0}}" FontSize="11" FontWeight="{StaticResource TypographyMedium}" />
+                            <local:LucideIcon Data="{StaticResource IconPending}" Width="15" Height="15" Tag="{StaticResource OrderOrange}" Style="{StaticResource StatusTabIcon}" Margin="0,0,6,0" />
+                            <TextBlock Text="未確定" Tag="{StaticResource OrderOrange}" Style="{StaticResource StatusTabColoredText}" VerticalAlignment="Center" />
+                            <Border Tag="{StaticResource OrderInput}" Style="{StaticResource StatusTabCountBadge}" CornerRadius="5" Padding="5,0" Margin="5,0,0,0" VerticalAlignment="Center">
+                                <TextBlock Text="{Binding PendingCount, StringFormat={}{0:N0}}" Tag="{StaticResource OrderOrange}" Style="{StaticResource StatusTabColoredText}" FontSize="11" />
                             </Border>
                         </StackPanel>
                     </MenuItem.Header>
                 </MenuItem>
-<MenuItem x:Name="AllTab" Click="AllTab_Click" Style="{StaticResource OrderListTab}" AutomationProperties.Name="すべて">
+                <MenuItem x:Name="ConfirmedTab" Click="ConfirmedTab_Click" Style="{StaticResource StatusMenuItem}" >
                     <MenuItem.Header>
                         <StackPanel Orientation="Horizontal">
-                            <local:LucideIcon Data="{StaticResource IconOutbound}" Style="{StaticResource OrderListTabIcon}" />
-                            <TextBlock Text="すべて" VerticalAlignment="Center" />
-                            <Border Style="{StaticResource OrderListTabCount}">
-                                <TextBlock Text="{Binding VisibleCount, StringFormat={}{0:N0}}" FontSize="11" FontWeight="{StaticResource TypographyMedium}" />
+                            <local:LucideIcon Data="{StaticResource IconCheckCircle}" Width="15" Height="15" Tag="{StaticResource OrderGreen}" Style="{StaticResource StatusTabIcon}" Margin="0,0,6,0" />
+                            <TextBlock Text="確定済み" Tag="{StaticResource OrderGreen}" Style="{StaticResource StatusTabColoredText}" VerticalAlignment="Center" />
+                            <Border Tag="{StaticResource OrderInput}" Style="{StaticResource StatusTabCountBadge}" CornerRadius="5" Padding="5,0" Margin="5,0,0,0" VerticalAlignment="Center">
+                                <TextBlock Text="{Binding ConfirmedCount, StringFormat={}{0:N0}}" Tag="{StaticResource OrderGreen}" Style="{StaticResource StatusTabColoredText}" FontSize="11" />
+                            </Border>
+                        </StackPanel>
+                    </MenuItem.Header>
+                </MenuItem>
+                <MenuItem x:Name="HiddenTab" Click="HiddenTab_Click" Style="{StaticResource StatusMenuItem}" Visibility="{Binding CanViewHidden, Converter={StaticResource OrderBooleanVisibility}}">
+                    <MenuItem.Header>
+                        <StackPanel Orientation="Horizontal">
+                            <local:LucideIcon Data="{StaticResource IconHidden}" Width="15" Height="15" Tag="{StaticResource OrderDanger}" Style="{StaticResource StatusTabIcon}" Margin="0,0,6,0" />
+                            <TextBlock Text="非表示" Tag="{StaticResource OrderDanger}" Style="{StaticResource StatusTabColoredText}" VerticalAlignment="Center" />
+                            <Border Tag="{StaticResource OrderInput}" Style="{StaticResource StatusTabCountBadge}" CornerRadius="5" Padding="5,0" Margin="5,0,0,0" VerticalAlignment="Center">
+                                <TextBlock Text="{Binding HiddenCount, StringFormat={}{0:N0}}" Tag="{StaticResource OrderDanger}" Style="{StaticResource StatusTabColoredText}" FontSize="11" />
                             </Border>
                         </StackPanel>
                     </MenuItem.Header>
@@ -203,31 +240,37 @@
             </Menu>
             <TextBlock Text="操作履歴は未記録です。" Foreground="{StaticResource OrderSecondaryText}" VerticalAlignment="Center"
                        Visibility="{Binding ShowingOutboundHistory, Converter={StaticResource OrderBooleanVisibility}}" />
+            <Button x:Name="HistoryButton" Grid.Column="1" Click="History_Click" Height="34" HorizontalAlignment="Right">
+                <Button.Style><Style TargetType="Button" BasedOn="{StaticResource OutboundButton}">
+                    <Setter Property="Content" Value="出庫履歴" />
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding ShowingOutboundHistory}" Value="True"><Setter Property="Content" Value="出庫一覧に戻る" /></DataTrigger>
+                    </Style.Triggers>
+                </Style></Button.Style>
+            </Button>
         </Grid>
 
-        <Border Grid.Row="4" Style="{StaticResource ManagementListCard}">
+        <Border Grid.Row="4" Background="{StaticResource OrderSurface}" BorderBrush="{StaticResource OrderDivider}" BorderThickness="1" CornerRadius="8" Padding="8">
             <Grid>
                 <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
-                <StackPanel Margin="0,0,0,6">
-                    <StackPanel Style="{StaticResource ManagementSelectionHeading}">
-                        <TextBlock Text="{Binding ListTitle}" Style="{StaticResource ManagementListTitle}" />
-                        <TextBlock Text="{Binding CountText}" Style="{StaticResource ManagementListCount}" />
-                        <TextBlock Style="{StaticResource ManagementSelectionCount}" />
-                        <Button Style="{StaticResource ManagementClearSelectionButton}" />
+                <DockPanel Margin="2,0,2,6">
+                    <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" Margin="0,0,8,0">
+                        <TextBlock Text="{Binding ListTitle}" FontSize="15" FontWeight="SemiBold" Margin="0,0,8,0" />
+                        <TextBlock Text="{Binding CountText}" FontSize="12" Foreground="{StaticResource OrderSecondaryText}" VerticalAlignment="Center" />
                     </StackPanel>
-                    <TextBlock Text="{Binding Feedback}" Style="{StaticResource ManagementListFeedback}" />
-                </StackPanel>
-                <DataGrid x:Name="MovementsGrid"
-                          AutomationProperties.HelpText="行をダブルクリックすると出庫詳細を表示します。" Grid.Row="1" Style="{StaticResource ManagementListGrid}" ItemsSource="{Binding Rows}" AutoGenerateColumns="False" IsReadOnly="True"
-                          CanUserAddRows="False" CanUserDeleteRows="False" SelectionMode="Single" SelectionUnit="FullRow"
-                          SelectedItem="{Binding SelectedOutboundRow, Mode=TwoWay}"
-                          FrozenColumnCount="1" ColumnHeaderStyle="{StaticResource OutboundHeader}"
-                          CellStyle="{StaticResource OrderListCell}"
+                    <TextBlock Text="{Binding Feedback}" FontSize="12" TextWrapping="Wrap" Foreground="{StaticResource OrderSecondaryText}" />
+                </DockPanel>
+                <DataGrid x:Name="MovementsGrid" Grid.Row="1" ItemsSource="{Binding Rows}" AutoGenerateColumns="False" IsReadOnly="True"
+                          CanUserAddRows="False" CanUserDeleteRows="False" SelectionMode="Single" SelectionUnit="FullRow" HeadersVisibility="Column"
+                          FrozenColumnCount="1" RowHeight="36" ColumnHeaderHeight="34" ColumnHeaderStyle="{StaticResource OutboundHeader}"
+                          CellStyle="{StaticResource OrderListCell}" RowStyle="{StaticResource OrderGridRow}" BorderThickness="0"
+                          GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="{StaticResource OrderDivider}"
+                          RowBackground="{StaticResource OrderSurface}" AlternatingRowBackground="{StaticResource OrderSurfaceAlt}" AlternationCount="2"
                           EnableRowVirtualization="True" EnableColumnVirtualization="True" VirtualizingPanel.VirtualizationMode="Recycling"
                           ScrollViewer.CanContentScroll="True" ScrollViewer.VerticalScrollBarVisibility="Auto" ScrollViewer.HorizontalScrollBarVisibility="Auto"
                           MouseDoubleClick="MovementsGrid_MouseDoubleClick" Sorting="Grid_Sorting">
                     <DataGrid.Columns>
-                        <DataGridTemplateColumn Header="選択" Width="35" CanUserSort="False" CanUserResize="False" HeaderStyle="{StaticResource ManagementCenterHeader}">
+                        <DataGridTemplateColumn Header="選択" Width="35" CanUserSort="False" CanUserResize="False">
                             <DataGridTemplateColumn.CellTemplate><DataTemplate>
                                 <CheckBox IsChecked="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=DataGridRow}, Mode=TwoWay}"
                                           HorizontalAlignment="Center" VerticalAlignment="Center" AutomationProperties.Name="{Binding Code, StringFormat={}{0} を選択}" />
@@ -254,9 +297,9 @@
                                 <Border Style="{StaticResource ArrivalBadge}"><TextBlock Text="{Binding Data.ArrivalStatusLabel}" FontSize="12" /></Border>
                             </DataTemplate></DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
-                        <DataGridTemplateColumn Header="操作" Width="48" CanUserSort="False" HeaderStyle="{StaticResource ManagementCenterHeader}">
+                        <DataGridTemplateColumn Header="詳細" Width="48" CanUserSort="False">
                             <DataGridTemplateColumn.CellTemplate><DataTemplate>
-                                <Button Content="詳細" Click="Detail_Click" Tag="{Binding}" Style="{StaticResource ManagementRowActionButton}" />
+                                <Button Content="詳細" Click="Detail_Click" Tag="{Binding}" Style="{StaticResource OutboundButton}" Height="26" Padding="5,0" Margin="0" HorizontalAlignment="Center" />
                             </DataTemplate></DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
                     </DataGrid.Columns>
@@ -265,26 +308,18 @@
                         IsHitTestVisible="False" Visibility="{Binding ShowEmptyState, Converter={StaticResource OrderBooleanVisibility}}">
                     <TextBlock Text="{Binding EmptyDescription}" Foreground="{StaticResource OrderSecondaryText}" TextWrapping="Wrap" />
                 </Border>
-                <Border Grid.Row="2" Style="{StaticResource ManagementListFooter}">
-                    <local:ManagementListFooterGrid>
-                        <TextBlock Text="{Binding PageText}" Style="{StaticResource ManagementPageLabel}" AutomationProperties.LiveSetting="Polite" />
-                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
-                            <Button Content="‹" Click="Previous_Click" IsEnabled="{Binding CanPrevious}" Style="{StaticResource ManagementPageArrow}"
-                                    AutomationProperties.Name="前のページ" ToolTip="前のページ" />
-                            <TextBox x:Name="PageNumber" Text="{Binding Page, Mode=OneWay}" KeyDown="PageNumber_KeyDown"
-                                     Width="44" Height="30" Padding="3,0" Margin="4,0" TextAlignment="Center"
-                                     Style="{StaticResource FilterInput}" AutomationProperties.Name="ページ番号" ToolTip="ページ番号を入力して Enter" />
-                            <TextBlock Text="{Binding PageCount, StringFormat=/ {0:N0}}" Margin="0,0,4,0" Style="{StaticResource ManagementPageLabel}" />
-                            <Button Content="›" Click="Next_Click" IsEnabled="{Binding CanNext}" Style="{StaticResource ManagementPageArrow}"
-                                    AutomationProperties.Name="次のページ" ToolTip="次のページ" />
-                        </StackPanel>
-                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                            <TextBlock Text="表示件数" Style="{StaticResource ManagementPageLabel}" Margin="0,0,6,0" />
-                            <ComboBox ItemsSource="{Binding PageSizes}" SelectedItem="{Binding PageSize, Mode=TwoWay}"
-                                      Style="{StaticResource ManagementPageSize}" />
-                        </StackPanel>
-                    </local:ManagementListFooterGrid>
-                </Border>
+                <DockPanel Grid.Row="2" Margin="1,6,1,0" LastChildFill="False">
+                    <TextBlock DockPanel.Dock="Left" Text="{Binding PageText}" FontSize="12" VerticalAlignment="Center" Margin="0,0,6,0" />
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                        <Button Content="前へ" Click="Previous_Click" Style="{StaticResource OutboundButton}" IsEnabled="{Binding CanPrevious}" Height="30" />
+                        <TextBox x:Name="PageNumber" Text="{Binding Page, Mode=OneWay}" KeyDown="PageNumber_KeyDown" Width="42" Height="30" Padding="3,0"
+                                 Margin="6,0,0,0" Style="{StaticResource FilterInput}" TextAlignment="Center" AutomationProperties.Name="ページ番号" />
+                        <TextBlock Text="{Binding PageCount, StringFormat=/ {0:N0}}" VerticalAlignment="Center" FontSize="12" Margin="4,0,0,0" />
+                        <Button Content="次へ" Click="Next_Click" Style="{StaticResource OutboundButton}" IsEnabled="{Binding CanNext}" Height="30" />
+                        <ComboBox ItemsSource="{Binding PageSizes}" SelectedItem="{Binding PageSize}" Style="{StaticResource FilterCombo}" Height="30" Width="65" Margin="6,0,0,0"
+                                  AutomationProperties.Name="1ページの表示件数" />
+                    </StackPanel>
+                </DockPanel>
             </Grid>
         </Border>
     </Grid>

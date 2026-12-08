@@ -7,7 +7,7 @@ namespace SalesManagement_SysDev;
 
 public partial class F_OrderHistoryDetail : Window
 {
-    public F_OrderHistoryDetail(OrderOperationHistory entry, Window owner, Action? openOrder)
+    public F_OrderHistoryDetail(OrderOperationHistory entry, Window owner, Action openOrder)
     {
         InitializeComponent();
         Owner = owner;
@@ -17,7 +17,7 @@ public partial class F_OrderHistoryDetail : Window
         Width = Math.Min(760, MaxWidth);
         MinWidth = SystemParameters.WorkArea.Width >= 660 ? 600 : Math.Min(600, MaxWidth);
         MaxHeight = Math.Max(220, SystemParameters.WorkArea.Height * 0.85);
-        DataContext = new OrderHistoryDetailViewModel(entry, Close, openOrder == null ? null : () =>
+        DataContext = new OrderHistoryDetailViewModel(entry, Close, () =>
         {
             Close();
             openOrder();

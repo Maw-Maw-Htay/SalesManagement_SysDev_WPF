@@ -15,9 +15,21 @@ public partial class EmployeeManagementView : UserControl
 
     internal EmployeeManagementView(EmployeeManagementViewModel viewModel)
     {
-        InitializeComponent(); DataContext = viewModel;
+        InitializeComponent(); DataContext = viewModel; UpdateTabs(viewModel.ActiveTab);
     }
 
+    private void AllTab_Click(object sender, RoutedEventArgs e) => SetTab(EmployeeStatusTab.All);
+    private void VisibleTab_Click(object sender, RoutedEventArgs e) => SetTab(EmployeeStatusTab.Visible);
+    private void HiddenTab_Click(object sender, RoutedEventArgs e) => SetTab(EmployeeStatusTab.Hidden);
+    private void SetTab(EmployeeStatusTab tab) { ViewModel.SelectTab(tab); UpdateTabs(tab); }
+    private void UpdateTabs(EmployeeStatusTab active)
+    {
+        foreach (var (button, tab) in new[] { (AllTab, EmployeeStatusTab.All), (VisibleTab, EmployeeStatusTab.Visible), (HiddenTab, EmployeeStatusTab.Hidden) })
+        {
+            var selected = active == tab;
+            button.Tag = selected ? "StatusActive" : null;
+        }
+    }
     private void ToggleFilters_Click(object sender, RoutedEventArgs e) => ViewModel.ToggleFilters();
     private void StatusToolbar_SizeChanged(object sender, SizeChangedEventArgs e)
     {
@@ -49,7 +61,8 @@ public partial class EmployeeManagementView : UserControl
         e.Column.SortDirection = direction;
         ViewModel.SortBy(e.Column.SortMemberPath, direction);
     }
-    private void OpenRegistration_Click(object sender, RoutedEventArgs e)
+    private void ClearSelection_Click(object sender, RoutedEventArgs e) => ViewModel.ClearSelection();
+    internal void OpenRegistration()
     {
         if (!ViewModel.CanCreate) return;
         var dialog = new EmployeeEditorDialog(ViewModel, null, Window.GetWindow(this));
@@ -61,6 +74,7 @@ public partial class EmployeeManagementView : UserControl
         if (ViewModel.CanViewRoles)
             new EmployeeRolesDialog(ViewModel.Roles, Window.GetWindow(this)).ShowDialog();
     }
+    private void EmployeeHistory_Click(object sender, RoutedEventArgs e) => OpenHistory();
     private void OpenHistory(int? employeeId = null)
     {
         if (Window.GetWindow(this) is F_Main shell)

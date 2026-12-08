@@ -215,7 +215,7 @@ public static class WarehouseMovementRules
         value.Contains(keyword, StringComparison.CurrentCultureIgnoreCase);
 }
 
-public static partial class WarehousingService
+public static class WarehousingService
 {
     public const int ActiveFlag = 0;
     public const int HiddenFlag = 2;
@@ -395,8 +395,6 @@ public static partial class WarehousingService
             if (WarehouseMovementRules.ValidateFullReceipt(receivedOn, ordered, actual) is { } validation)
                 return Denied(validation);
             if (IncreaseStock(db, purchase, actual) is { } stockError) return Denied(stockError);
-            InventoryService.RecordStockMovement(db, actorId, actual.Select(line => line.ProductId).ToArray(),
-                InventoryActivityKind.Receipt, $"入庫確定 {PurchaseOrderService.FormatCode(purchase.HaId)}");
 
             var receipt = new TWarehousing
             {
@@ -452,8 +450,6 @@ public static partial class WarehousingService
                 return Denied("入庫明細に発注明細にない商品が含まれています。");
 
             if (IncreaseStock(db, purchase, incoming) is { } stockError) return Denied(stockError);
-            InventoryService.RecordStockMovement(db, actorId, incoming.Select(line => line.ProductId).ToArray(),
-                InventoryActivityKind.Receipt, $"棚入れ確定 IN-{receipt.WaId:000000}");
 
             receipt.WaShelfFlag = ConfirmedState;
             db.SaveChanges();
@@ -501,35 +497,25 @@ public static partial class WarehousingService
                 return $"{productLabel} のメーカー {maker.MaName}（ID {maker.MaId}）は有効ではありません。メーカー情報の状態を確認してください。";
         }
 
-        const string stockHelp = "「在庫管理」で商品コードを検索し、在庫担当者に在庫残高の照合を依頼してください。";
-        var stockUpdates = new List<(int ProductId, TStock? Stock, int Quantity)>(productIds.Length);
         foreach (var productId in productIds)
         {
             var stocks = db.TStocks.FromSqlInterpolated(
                 $"SELECT * FROM dbo.T_Stock WITH (UPDLOCK, HOLDLOCK) WHERE PrID = {productId}").ToList();
+            if (stocks.Count == 0)
+            {
+                BusinessService.EnsureStock(products[productId], db);
+                db.SaveChanges();
+                stocks = db.TStocks.FromSqlInterpolated(
+                    $"SELECT * FROM dbo.T_Stock WITH (UPDLOCK, HOLDLOCK) WHERE PrID = {productId}").ToList();
+            }
             var activeStocks = stocks.Where(stock => stock.StFlag == ActiveFlag).ToArray();
-            var productLabel = $"商品 P-{productId:0000}「{products[productId].PrName}」";
-            if (activeStocks.Length == 0 && stocks.Count > 0)
-                return $"{productLabel} の在庫行 {stocks.Count:N0} 件がすべて無効です。\n{stockHelp}";
-            if (activeStocks.Length > 1)
-                return $"{productLabel} の有効な在庫行が {activeStocks.Length:N0} 件あり、重複しています。\n{stockHelp}";
-
-            var stock = activeStocks.SingleOrDefault();
-            var currentQuantity = stock?.StQuantity ?? 0;
-            if (currentQuantity < 0)
-                return $"{productLabel} の現在庫がマイナスです（{currentQuantity:N0} 点）。\n{stockHelp}";
-            var nextQuantity = currentQuantity + quantities[productId];
-            if (nextQuantity > int.MaxValue)
-                return $"{productLabel} は入庫後の在庫数が上限 {int.MaxValue:N0} 点を超えます。入庫数量と現在庫を確認してください。";
-            stockUpdates.Add((productId, stock, (int)nextQuantity));
-        }
-
-        foreach (var (productId, stock, quantity) in stockUpdates)
-        {
-            if (stock == null)
-                db.TStocks.Add(new TStock { PrId = productId, StQuantity = quantity, StFlag = ActiveFlag });
-            else
-                stock.StQuantity = quantity;
+            if (activeStocks.Length != 1)
+                return "商品在庫が未登録または重複しています。データを確認してください。";
+            var stock = activeStocks[0];
+            var nextQuantity = (long)stock.StQuantity + quantities[productId];
+            if (stock.StQuantity < 0 || nextQuantity > int.MaxValue)
+                return "在庫数量が保存可能な範囲を超えるため棚入れできません。";
+            stock.StQuantity = (int)nextQuantity;
         }
         return null;
     }

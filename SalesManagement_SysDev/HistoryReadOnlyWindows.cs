@@ -79,6 +79,11 @@ internal sealed class HistoryTimelineWindow : HistoryReadOnlyWindow
 
 internal sealed class BusinessHistoryWindow : HistoryReadOnlyWindow
 {
+    internal static void OpenFor(FrameworkElement source, string module)
+    {
+        if (Window.GetWindow(source) is { } owner) new BusinessHistoryWindow(owner, module, lockModule: true).ShowDialog();
+    }
+
     private const int PageSize = 20;
     private readonly ComboBox modules = new() { Width = 110, Margin = new Thickness(0,0,8,0) };
     private readonly TextBox search = new() { MinWidth = 150, ToolTip = "伝票番号・関連伝票番号・名称で検索" };
@@ -90,36 +95,38 @@ internal sealed class BusinessHistoryWindow : HistoryReadOnlyWindow
     private readonly DataGrid grid = new() { AutoGenerateColumns = false, IsReadOnly = true, CanUserAddRows = false,
         CanUserDeleteRows = false, SelectionMode = DataGridSelectionMode.Single, HeadersVisibility = DataGridHeadersVisibility.Column,
         RowHeight = 35, AlternatingRowBackground = AppTheme.Canvas, CanUserSortColumns = false };
-    private readonly DataGridTextColumn employeeColumn;
     private readonly Action<int>? openOrder;
     private IReadOnlyList<BusinessHistoryRow> rows = [];
     private int page, request;
     private bool loading, opening, failed;
 
-    internal BusinessHistoryWindow(Window owner, string module, Action<int>? openOrder = null)
-        : base(owner, "業務履歴", "完了した取引と、伝票に記録されている日付・担当者を確認できます。", 960)
+    internal BusinessHistoryWindow(Window owner, string module, bool lockModule = false, Action<int>? openOrder = null)
+        : base(owner, lockModule ? module.Replace("管理", "履歴") : "業務履歴", "保存されている完了取引の参照です。操作監査の日時や実行者を表す一覧ではありません。", 960)
     {
         this.openOrder = openOrder;
         var authorized = BusinessHistoryService.GetModules(AppSession.Role);
-        modules.ItemsSource = authorized;
+        modules.ItemsSource = lockModule ? authorized.Where(x => x == module).ToArray() : authorized;
+        modules.IsEnabled = !lockModule;
         modules.SelectedItem = authorized.Contains(module) ? module : authorized.FirstOrDefault();
         AutomationProperties.SetName(modules, "業務区分"); AutomationProperties.SetName(search, "伝票番号・名称で検索");
         var filters = new DockPanel(); filters.Children.Add(modules);
-        var reloadIcon = new LucideIcon { Width = 15, Height = 15, Margin = new Thickness(0, 0, 6, 0) };
-        reloadIcon.SetResourceReference(LucideIcon.DataProperty, "IconRefresh");
-        var reloadContent = new StackPanel { Orientation = Orientation.Horizontal };
-        reloadContent.Children.Add(reloadIcon);
-        reloadContent.Children.Add(new TextBlock { Text = "再読込", VerticalAlignment = VerticalAlignment.Center });
-        var reload = new Button { Content = reloadContent, Margin = new Thickness(8,0,0,0) };
-        AutomationProperties.SetName(reload, "再読込");
+        var reload = new Button { Content = "再読込", Margin = new Thickness(8,0,0,0) };
         DockPanel.SetDock(reload, Dock.Right); filters.Children.Add(reload); filters.Children.Add(search);
         Body.RowDefinitions.Add(new() { Height = GridLength.Auto }); Body.RowDefinitions.Add(new() { Height = GridLength.Auto }); Body.RowDefinitions.Add(new());
         Body.Children.Add(filters); Grid.SetRow(message, 1); Body.Children.Add(message); Grid.SetRow(grid, 2); Body.Children.Add(grid);
         AddColumn("伝票番号", nameof(BusinessHistoryRow.Number), 1, 94); AddColumn("伝票日", nameof(BusinessHistoryRow.DateText), .95, 90);
         AddColumn("取引先・出庫先", nameof(BusinessHistoryRow.Target), 1.6, 90); AddColumn("関連伝票", nameof(BusinessHistoryRow.RelatedNumber), 1, 94);
-        employeeColumn = AddColumn("担当者", nameof(BusinessHistoryRow.EmployeeName), 1, 82);
         AddColumn("状態", nameof(BusinessHistoryRow.State), .8, 74); AddColumn("管理状態", nameof(BusinessHistoryRow.Management), .75, 68);
         foreach (var button in new[] { detail, next, previous }) { DockPanel.SetDock(button, Dock.Right); Footer.Children.Add(button); }
+        if (lockModule && module == "在庫管理")
+        {
+            foreach (var related in authorized.Where(x => x is "入庫管理" or "出庫管理"))
+            {
+                var link = new Button { Content = related.Replace("管理", "履歴"), Margin = new Thickness(0,0,8,0) };
+                link.Click += (_, _) => new BusinessHistoryWindow(this, related, lockModule: true).ShowDialog();
+                DockPanel.SetDock(link, Dock.Left); Footer.Children.Add(link);
+            }
+        }
         Footer.Children.Add(count);
         search.TextChanged += (_, _) => { page = 0; UpdatePage(); };
         previous.Click += (_, _) => { page--; UpdatePage(); }; next.Click += (_, _) => { page++; UpdatePage(); };
@@ -134,16 +141,14 @@ internal sealed class BusinessHistoryWindow : HistoryReadOnlyWindow
         modules.SelectionChanged += async (_, _) => { if (IsLoaded) await ReloadAsync(); };
     }
 
-    private DataGridTextColumn AddColumn(string title, string property, double width, double minimum)
+    private void AddColumn(string title, string property, double width, double minimum)
     {
         var style = new Style(typeof(TextBlock));
         style.Setters.Add(new Setter(TextBlock.TextTrimmingProperty, TextTrimming.CharacterEllipsis));
         style.Setters.Add(new Setter(FrameworkElement.ToolTipProperty, new Binding(property)));
         style.Setters.Add(new Setter(FrameworkElement.MarginProperty, new Thickness(7,0,7,0)));
         style.Setters.Add(new Setter(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center));
-        var column = new DataGridTextColumn { Header = title, Binding = new Binding(property), Width = new DataGridLength(width, DataGridLengthUnitType.Star), MinWidth = minimum, ElementStyle = style };
-        grid.Columns.Add(column);
-        return column;
+        grid.Columns.Add(new DataGridTextColumn { Header = title, Binding = new Binding(property), Width = new DataGridLength(width, DataGridLengthUnitType.Star), MinWidth = minimum, ElementStyle = style });
     }
 
     private async Task ReloadAsync()
@@ -151,7 +156,6 @@ internal sealed class BusinessHistoryWindow : HistoryReadOnlyWindow
         var token = WindowToken;
         var version = ++request;
         var module = modules.SelectedItem as string;
-        employeeColumn.Visibility = module is "入庫管理" or "出庫管理" ? Visibility.Visible : Visibility.Collapsed;
         loading = true; failed = false; rows = []; page = 0; UpdatePage();
         message.Text = "業務履歴を読み込んでいます…";
         try
@@ -160,7 +164,8 @@ internal sealed class BusinessHistoryWindow : HistoryReadOnlyWindow
             var loaded = await BusinessHistoryService.ReadAsync(module, token);
             if (token.IsCancellationRequested || version != request) return;
             rows = loaded.OrderByDescending(x => x.Date).ThenByDescending(x => x.Id).ToArray();
-            message.Text = module == "発注管理" ? "入庫が完了した発注を表示します。伝票日は発注日です。" : "完了した取引と保存されている伝票日を表示します。";
+            message.Text = module == "在庫管理" ? "在庫移動台帳がないため、増減前後の数量・日時・担当者は確認できません。"
+                : module == "発注管理" ? "入庫が完了した発注を表示します。伝票日は発注日です。" : "完了した取引と保存されている伝票日を表示します。";
         }
         catch (Exception ex) when (!token.IsCancellationRequested && version == request)
         { failed = true; message.Text = ex is UnauthorizedAccessException ? "業務履歴を参照する権限がありません。" : "業務履歴を取得できませんでした。再読込してください。"; }
@@ -176,7 +181,7 @@ internal sealed class BusinessHistoryWindow : HistoryReadOnlyWindow
         grid.ItemsSource = filtered.Skip(page * PageSize).Take(PageSize);
         previous.IsEnabled = !loading && page > 0;
         next.IsEnabled = !loading && (page + 1) * PageSize < filtered.Length;
-        count.Text = loading || failed ? "—" : filtered.Length == 0 ? "該当する取引はありません" : $"{page * PageSize + 1}～{Math.Min(filtered.Length, (page + 1) * PageSize)}件 / 全{filtered.Length:N0}件";
+        count.Text = loading || failed || Equals(modules.SelectedItem, "在庫管理") ? "—" : filtered.Length == 0 ? "該当する取引はありません" : $"{page * PageSize + 1}～{Math.Min(filtered.Length, (page + 1) * PageSize)}件 / 全{filtered.Length:N0}件";
         UpdateDetailButton();
     }
 

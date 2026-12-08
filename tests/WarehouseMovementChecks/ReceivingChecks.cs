@@ -28,7 +28,7 @@ internal static partial class Program
             [new PurchaseOrderLineRecord(1, 3, "P-0003", "試験部品", 10, 8, 12, 10)]) { OfficeName = "試験営業所" } };
     }
 
-    private static void CheckReceivingUi(bool render, bool selectionOnly)
+    private static void CheckReceivingUi(bool render)
     {
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         var previousContext = SynchronizationContext.Current;
@@ -54,12 +54,6 @@ internal static partial class Program
             host.Show();
             ReceivingWait(() => !vm.IsLoading && vm.Rows.Count > 0, "receipt data is ready");
             host.UpdateLayout();
-            if (selectionOnly)
-            {
-                CheckMovementSelectionControls(host, view, vm);
-                host.Close();
-                return;
-            }
             if (render) SaveReceivingPreview(view, "receiving-list");
             var grid = (DataGrid)view.FindName("MovementsGrid");
             var scroll = ReceivingVisuals(grid).OfType<ScrollViewer>().First();
@@ -103,13 +97,11 @@ internal static partial class Program
             ReceivingWait(() => vm.Rows.Count == 20 && vm.Page == 1 && quick.Text == "", "clear restores the first page");
             vm.SelectReceipt(vm.Rows.First(x => x.Data.IsUnconfirmed));
             Check(vm.CanConfirmReceipt && vm.Rows.Count(x => x.SelectedForConfirmation) == 1, "an eligible pending receipt is selectable for single confirmation");
-            Check(view.FindName("HistoryButton") == null && !vm.ShowingInboundHistory,
-                "the inbound list leaves history access to the central history screen");
-            ((MenuItem)view.FindName("ConfirmedTab")).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
-            ReceivingWait(() => vm.Rows.Count == 20 && vm.Rows.All(x => x.Data.IsConfirmed), "the confirmed tab includes only completed records");
-            Check(vm.Rows[0].Data.Id == 45 && !vm.CanConfirmReceipt && vm.InboundListTitle == "入庫一覧",
-                "the confirmed tab lists visible completed records and clears the confirmation selection");
-            if (render) SaveReceivingPreview(view, "receiving-confirmed");
+            var historyButton = (Button)view.FindName("HistoryButton");
+            historyButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            ReceivingWait(() => vm.Rows.Count == 20 && vm.Rows.All(x => x.Data.IsConfirmed), "history includes only completed records");
+            Check(vm.Rows[0].Data.Id == 47 && !vm.CanConfirmReceipt && vm.InboundListTitle == "入庫履歴", "completed history is newest first and has no confirmation action");
+            if (render) SaveReceivingPreview(view, "receiving-history");
 
             var snapshot = ReceiptDetail(records[0]);
             var detail = new F_WarehouseMovementDetail(snapshot) { Owner = host };
@@ -191,7 +183,6 @@ internal static partial class Program
                 SaveReceivingPreview(actualDialog, "receiving-actual-confirmation");
             }
             actualDialog.Close();
-
             host.Close();
         }
         finally
@@ -200,37 +191,6 @@ internal static partial class Program
             app.Shutdown();
             SynchronizationContext.SetSynchronizationContext(previousContext);
         }
-    }
-
-    private static void CheckMovementSelectionControls(Window host, WarehouseMovementManagementView inbound, WarehouseMovementViewModel vm)
-    {
-        var invokeButton = typeof(Button).GetMethod("OnClick", BindingFlags.Instance | BindingFlags.NonPublic)!;
-        var receiptClear = ReceivingVisuals(inbound).OfType<Button>().Single(button => Equals(button.Content, "解除"));
-        var receiptCount = ((StackPanel)receiptClear.Parent).Children.OfType<TextBlock>().Last();
-        vm.SelectReceipt(vm.Rows.First(x => x.CanSelectInbound));
-        Check(receiptCount.Text == "1件選択中" && receiptClear.IsEnabled, "receipt selection appears beside the total");
-        invokeButton.Invoke(receiptClear, null);
-        Check(vm.SelectedReceipt == null && !vm.CanConfirmReceipt && vm.Rows.All(row => !row.SelectedForConfirmation)
-            && receiptCount.Visibility == Visibility.Collapsed && receiptClear.Visibility == Visibility.Collapsed,
-            "clearing a receipt resets its checkbox and confirmation action");
-
-        var outboundRecord = Receipt(2, 0) with { Kind = WarehouseMovementKind.Outbound };
-        var directory = new WarehouseMovementDirectory([outboundRecord], [], [], new(1, 1, 0));
-        using var outboundModel = (WarehouseMovementViewModel)NewReceiving(typeof(WarehouseMovementViewModel), WarehouseMovementKind.Outbound,
-            (Func<WarehouseMovementDirectory>)(() => directory));
-        var outbound = (OutboundManagementView)NewReceiving(typeof(OutboundManagementView), outboundModel);
-        host.Content = outbound;
-        ReceivingWait(() => !outboundModel.IsLoading && outboundModel.Rows.Count == 1, "outbound data is ready");
-        host.UpdateLayout();
-        var outboundGrid = (DataGrid)outbound.FindName("MovementsGrid");
-        var outboundClear = ReceivingVisuals(outbound).OfType<Button>().Single(button => Equals(button.Content, "解除"));
-        var outboundCount = ((StackPanel)outboundClear.Parent).Children.OfType<TextBlock>().Last();
-        outboundGrid.SetCurrentValue(DataGrid.SelectedItemProperty, outboundModel.Rows[0]);
-        Check(outboundModel.SelectedCount == 1 && outboundCount.Text == "1件選択中" && outboundClear.IsEnabled,
-            "outbound uses the existing single-row grid selection for its heading count");
-        invokeButton.Invoke(outboundClear, null);
-        Check(outboundGrid.SelectedItem == null && outboundCount.Visibility == Visibility.Collapsed
-            && outboundClear.Visibility == Visibility.Collapsed, "outbound clear removes the grid selection");
     }
 
     private static void CheckReceivingRead()

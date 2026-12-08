@@ -33,7 +33,7 @@ public abstract class ManagementListPage : UserControl, IDisposable
     protected abstract void Load();
     protected void ShowError(Exception ex) => MessageBox.Show("処理に失敗しました。\n" + ex.Message, "エラー", MessageBoxButton.OK, MessageBoxImage.Error);
     protected void Display<T>(IEnumerable<T> rows) => viewModel.Display(rows);
-    public virtual void Dispose() => Db.Dispose();
+    public void Dispose() => Db.Dispose();
 }
 public sealed class F_Client : ManagementListPage
 {
@@ -90,17 +90,9 @@ public sealed class F_Chumon : ManagementListPage
 }
 public sealed class F_Hattyu : ManagementListPage
 {
-    public F_Hattyu() : this(() => new PurchaseOrderManagementView()) { }
-
-    internal F_Hattyu(Func<PurchaseOrderManagementView> createView) : base("発注管理", () => PurchaseOrderService.CanView)
+    public F_Hattyu() : base("発注管理", () => PurchaseOrderService.CanView)
     {
-        if (AccessGranted) Content = createView();
-    }
-
-    public override void Dispose()
-    {
-        if (Content is PurchaseOrderManagementView view) view.Dispose();
-        base.Dispose();
+        if (AccessGranted) Content = new PurchaseOrderManagementView();
     }
 
     protected override void Load()

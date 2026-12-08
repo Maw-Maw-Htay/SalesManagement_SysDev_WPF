@@ -31,18 +31,13 @@ internal sealed class OrderRegistrationDataSource : IOrderRegistrationDataSource
         .Where(x => x.SoFlag == 0).OrderBy(x => x.SoId).ToList();
     public IReadOnlyList<MClient> LoadClients(int officeId) => db.MClients
         .Where(x => x.ClFlag == 0 && x.SoId == officeId).OrderBy(x => x.ClName).ToList();
-    public IReadOnlyList<RegistrationProduct> LoadProducts()
-    {
-        if (!AppSession.CanManageOrders)
-            throw new UnauthorizedAccessException("受注登録の商品を表示する権限がありません。");
-        ProductService.GetActor(db);
-        return ProductService.LoadRegistrationProducts(db).Select(product => new RegistrationProduct
+    public IReadOnlyList<RegistrationProduct> LoadProducts() => db.MProducts.AsNoTracking()
+        .Where(x => x.PrFlag == 0).OrderBy(x => x.PrName).Select(x => new RegistrationProduct
         {
-            PrId = product.Id, ProductCode = product.Code, ProductName = product.Name,
-            ModelNumber = product.ModelNumber, Barcode = product.JanCode ?? "", MakerId = product.MakerId, MakerName = product.Maker,
-            UnitPrice = product.Price, CategoryName = product.Classification, SafetyStock = product.SafetyStock
-        }).ToArray();
-    }
+            PrId = x.PrId, ProductCode = x.PrJcode ?? x.PrModelNumber, ProductName = x.PrName,
+            ModelNumber = x.PrModelNumber, Barcode = x.PrJcode ?? "", MakerId = x.MaId, MakerName = x.Ma.MaName, UnitPrice = x.Price,
+            CategoryName = x.Sc.ScName, SafetyStock = x.PrSafetyStock
+        }).ToList();
 
     public InventoryStockLookup LoadStock(int productId) => InventoryService.ReadCurrentStock(db, [productId])[productId];
 

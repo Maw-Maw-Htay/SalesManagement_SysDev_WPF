@@ -1,8 +1,11 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
-using System.Windows.Shell;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
+using System.IO;
+using Microsoft.Win32;
 using Microsoft.EntityFrameworkCore;
 
 namespace SalesManagement_SysDev;
@@ -20,16 +23,19 @@ public partial class F_Main : Window
     private SidebarEntry? activeNavigationItem;
     private SidebarEntry? historyNavigationItem;
     private readonly Dictionary<string, SidebarEntry> navigationItems = [];
-    private readonly Func<PurchaseOrderRegisterViewModel> createPurchaseRegistration;
+    private readonly string standardSessionText;
+    private readonly DispatcherTimer accountMenuCloseTimer = new() { Interval = TimeSpan.FromMilliseconds(250) };
     private bool allowWindowClose;
-    private bool titleBarLayoutPending;
 
-    public F_Main() : this(() => new PurchaseOrderRegisterViewModel()) { }
-
-    internal F_Main(Func<PurchaseOrderRegisterViewModel> createPurchaseRegistration)
+    public F_Main()
     {
-        this.createPurchaseRegistration = createPurchaseRegistration;
         InitializeComponent();
+        accountMenuCloseTimer.Tick += (_, _) =>
+        {
+            accountMenuCloseTimer.Stop();
+            if (!accountButton.IsMouseOver && !accountMenuSurface.IsMouseOver)
+                accountMenuPopup.IsOpen = false;
+        };
         activeNavigationButton = homeButton;
         Closing += async (_, e) =>
         {
@@ -48,7 +54,6 @@ public partial class F_Main : Window
         Closed += (_, _) =>
         {
             HistoryNotificationService.UnreadCountChanged -= OnHistoryUnreadCountChanged;
-            if (pageHost.Content is F_HattyuRegister purchase) purchase.Leave();
             activeListPage?.Dispose();
             activeOrderRegistration?.Dispose();
             activeOrderUpdate?.Dispose();
@@ -58,16 +63,20 @@ public partial class F_Main : Window
         homeView = (UIElement)pageHost.Content;
         ((FrameworkElement)homeView).DataContext = new HomeViewModel(NavigateFromHome);
         var employee = AppSession.Employee!;
-        orderEntrySession.Content = OrderEntrySession.Create();
-        if (SalesManagementContext.IsDemoMode) Title += "［デモ］";
+        var isDemoMode = SalesManagementContext.IsDemoMode;
+        var demoPrefix = isDemoMode ? "［デモ］ " : "";
+        var officeName = employee.So?.SoName ?? "未設定";
+        standardSessionText = $"{demoPrefix}社員: {employee.EmName}　役職: {employee.Po.PoName}　営業所: {officeName}";
+        status.Text = standardSessionText;
+        if (isDemoMode) Title += "［デモ］";
         loginName.Text = employee.EmName;
         loginId.Text = employee.EmId.ToString();
         loginPhone.Text = string.IsNullOrWhiteSpace(employee.EmPhone) ? "未登録" : employee.EmPhone;
-        Loaded += (_, _) => QueueTitleBarLayout();
-        StateChanged += (_, _) => QueueTitleBarLayout();
-        LocationChanged += (_, _) => { if (WindowState == WindowState.Maximized) QueueTitleBarLayout(); };
-        SizeChanged += (_, _) => { if (WindowState == WindowState.Maximized) QueueTitleBarLayout(); };
-        DpiChanged += (_, _) => QueueTitleBarLayout();
+        loginRole.Text = employee.Po?.PoName ?? "未設定";
+        loginOffice.Text = employee.So?.SoName ?? "未設定";
+        loginHireDate.Text = employee.EmHiredate.ToString("yyyy年M月d日");
+        profileInitials.Text = string.IsNullOrWhiteSpace(employee.EmName) ? "?" : employee.EmName.Trim()[0].ToString();
+        LoadProfilePhoto();
         if (AppSession.IsAdmin || AppSession.IsSales)
         {
             AddCategory("販売管理");
@@ -78,7 +87,7 @@ public partial class F_Main : Window
 
         AddCategory("在庫・物流管理");
         Add("在庫管理", "Inventory", () => ShowListPage(() => new F_Stock()), AppSession.IsAdmin || AppSession.IsLogistics);
-        Add("発注管理", "Purchase", ShowPurchaseList, AppSession.IsAdmin || AppSession.IsLogistics);
+        Add("発注管理", "Purchase", () => ShowListPage(() => new F_Hattyu()), AppSession.IsAdmin || AppSession.IsLogistics);
         Add("入庫管理", "Inbound", () => ShowListPage(() => new F_Warehousing()), AppSession.IsAdmin || AppSession.IsLogistics);
         Add("出庫管理", "Outbound", () => ShowListPage(() => new F_Syukko()), AppSession.IsAdmin || AppSession.IsLogistics);
         Add("入荷管理", "Arrival", () => ShowListPage(() => new F_Arrival()), AppSession.IsAdmin || AppSession.IsSales);
@@ -89,54 +98,12 @@ public partial class F_Main : Window
         Add("商品管理", "Product", () => ShowListPage(() => new F_Product()), AppSession.IsAdmin || AppSession.IsSales || AppSession.IsLogistics);
         Add("社員管理", "Employee", () => ShowListPage(() => new F_Employee()), AppSession.IsAdmin);
         AddCategory("システム管理");
-        var canReadAudit = AppSession.IsAdmin || AppSession.IsSales;
-        Add("履歴管理", "History", ShowHistoryManagement, canReadAudit || AppSession.IsLogistics, supportsUnreadBadge: canReadAudit);
-        if (navigationItems.TryGetValue("履歴管理", out historyNavigationItem) && canReadAudit)
+        Add("履歴管理", "History", ShowHistoryManagement, AppSession.IsAdmin || AppSession.IsSales, supportsUnreadBadge: true);
+        if (navigationItems.TryGetValue("履歴管理", out historyNavigationItem))
         {
             historyNavigationItem.UnreadCount = HistoryNotificationService.UnreadCount;
             HistoryNotificationService.UnreadCountChanged += OnHistoryUnreadCountChanged;
         }
-    }
-
-    private void MinimizeWindow_Click(object sender, RoutedEventArgs e) => SystemCommands.MinimizeWindow(this);
-
-    private void MaximizeWindow_Click(object sender, RoutedEventArgs e)
-    {
-        if (WindowState == WindowState.Maximized) SystemCommands.RestoreWindow(this);
-        else SystemCommands.MaximizeWindow(this);
-    }
-
-    private void CloseWindow_Click(object sender, RoutedEventArgs e) => Close();
-
-    private void QueueTitleBarLayout()
-    {
-        if (titleBarLayoutPending) return;
-        titleBarLayoutPending = true;
-        Dispatcher.InvokeAsync(() =>
-        {
-            titleBarLayoutPending = false;
-            if (PresentationSource.FromVisual(shellFrame) == null) return;
-
-            // The maximized HWND still includes the resize border. Inset the WPF layout to the visible work area.
-            var margin = new Thickness();
-            if (WindowState == WindowState.Maximized)
-            {
-                var topLeft = shellFrame.PointToScreen(new Point());
-                var bottomRight = shellFrame.PointToScreen(new Point(shellFrame.ActualWidth, shellFrame.ActualHeight));
-                var work = RegistrationWindowPlacement.ReadWorkAreaAt(topLeft + (bottomRight - topLeft) / 2);
-                if (!work.IsEmpty)
-                {
-                    var dpi = VisualTreeHelper.GetDpi(shellFrame);
-                    margin = new Thickness(Math.Max(0, work.Left - topLeft.X) / dpi.DpiScaleX,
-                        Math.Max(0, work.Top - topLeft.Y) / dpi.DpiScaleY,
-                        Math.Max(0, bottomRight.X - work.Right) / dpi.DpiScaleX,
-                        Math.Max(0, bottomRight.Y - work.Bottom) / dpi.DpiScaleY);
-                }
-            }
-            shellLayout.Margin = margin;
-            if (WindowChrome.GetWindowChrome(this) is { } chrome)
-                chrome.CaptionHeight = mainHeader.Height + margin.Top - chrome.ResizeBorderThickness.Top;
-        }, DispatcherPriority.Loaded);
     }
 
     private void Add(string text, string icon, Action navigate, bool allowed, bool supportsUnreadBadge = false)
@@ -192,7 +159,6 @@ public partial class F_Main : Window
             ordersView = activeOrdersWindow.DetachView();
         }
 
-        activeOrdersWindow.SetRegistrationVisibility(!showHistory);
         ShowBusinessView(showHistory ? "受注履歴" : "受注管理", ordersView!);
         activeListPage?.Dispose();
         activeListPage = null;
@@ -201,7 +167,7 @@ public partial class F_Main : Window
         else if (hidden) activeOrdersWindow.NavigateToHiddenOrders();
         else if (state == 0) activeOrdersWindow.NavigateToPendingOrders();
         else if (state == 1) activeOrdersWindow.NavigateToConfirmedOrders();
-        else activeOrdersWindow.NavigateToPendingOrders();
+        else activeOrdersWindow.NavigateToAllOrders();
     }
 
     private void ShowListPage(Func<ManagementListPage> createPage)
@@ -211,13 +177,6 @@ public partial class F_Main : Window
         activeListPage = page;
         ShowBusinessView(page.PageTitle, page);
         previousPage?.Dispose();
-    }
-
-    internal void SetOrderExportOverlay(UIElement? dialog)
-    {
-        orderExportOverlayHost.Content = dialog;
-        orderExportOverlayHost.Visibility = dialog == null ? Visibility.Collapsed : Visibility.Visible;
-        pageHost.IsEnabled = mainSidebar.IsEnabled = dialog == null;
     }
 
     private void ShowHistoryManagement()
@@ -251,7 +210,7 @@ public partial class F_Main : Window
             historyNavigationItem.UnreadCount = HistoryNotificationService.UnreadCount;
     }
 
-    private async void OpenOrderFromHistory(int orderId)
+    private void OpenOrderFromHistory(int orderId)
     {
         if (!AppSession.CanManageOrders || AppSession.Employee is not { } sessionEmployee)
         {
@@ -259,21 +218,25 @@ public partial class F_Main : Window
             return;
         }
 
-        var currentPage = pageHost.Content;
         try
         {
             using var db = new SalesManagementContext();
-            var actor = await HistoryManagementService.GetAuthorizedViewerAsync(db, CancellationToken.None);
+            var actor = db.MEmployees.AsNoTracking().Include(x => x.Po)
+                .SingleOrDefault(x => x.EmId == sessionEmployee.EmId && x.EmFlag == EmployeeService.ActiveFlag);
+            if (actor == null || actor.Po.PoFlag != 0 || actor.Po.PoName is not ("管理者" or "営業"))
+            {
+                F_OrderNotice.Show(this, "受注詳細", "有効な受注参照権限を確認できません。再ログインしてください。", OrderNoticeKind.Warning);
+                return;
+            }
 
-            var query = db.TOrders.AsNoTracking().Where(x => x.OrFlag == 0)
+            var query = db.TOrders.AsNoTracking()
                 .Include(x => x.Cl).Include(x => x.So).Include(x => x.Em)
                 .Include(x => x.TOrderDetails).ThenInclude(x => x.Pr).AsQueryable();
             if (actor.Po.PoName != "管理者") query = query.Where(x => x.SoId == actor.SoId);
-            var order = await query.SingleOrDefaultAsync(x => x.OrId == orderId);
-            if (!IsVisible || !ReferenceEquals(sessionEmployee, AppSession.Employee) || !ReferenceEquals(currentPage, pageHost.Content)) return;
+            var order = query.SingleOrDefault(x => x.OrId == orderId);
             if (order == null)
             {
-                F_OrderNotice.Show(this, "受注詳細", "対象の受注を参照できません。操作時の記録は履歴詳細で確認できます。", OrderNoticeKind.Information);
+                F_OrderNotice.Show(this, "受注詳細", "受注が削除されているか、現在の営業所では参照できません。操作時の記録は履歴詳細で確認できます。", OrderNoticeKind.Information);
                 return;
             }
 
@@ -296,42 +259,121 @@ public partial class F_Main : Window
             };
             new F_OrderDetail(snapshot, this, readOnly: true).ShowDialog();
         }
-        catch (Exception ex)
+        catch (Exception)
         {
-            if (IsVisible && ReferenceEquals(sessionEmployee, AppSession.Employee))
-                F_OrderNotice.Show(this, "受注詳細", ex is UnauthorizedAccessException ? ex.Message : "受注詳細を開けませんでした。履歴詳細を確認してください。", OrderNoticeKind.Error);
+            F_OrderNotice.Show(this, "受注詳細", "受注詳細を開けませんでした。履歴詳細を確認してください。", OrderNoticeKind.Error);
         }
     }
 
     private void ShowBusinessView(string title, UIElement view)
     {
-        DisposeEntryIfLeaving(view);
+        DisposeOrderRegistrationIfLeaving(view);
         Title = title;
-        mainHeaderTitle.Text = title;
+        var isOrderPage = title is "受注管理" or "受注履歴";
+        var isOrderEntryPage = title is "受注登録" or "受注更新";
+        mainHeaderTitle.Text = isOrderPage ? "受注管理" : title;
+        ApplyStandardHeaderStyle();
+        if (view is F_Product { Content: ProductManagementView product } && ProductService.CanEdit)
+        {
+            productHeaderRegisterButton.DataContext = product.DataContext;
+            productHeaderRegisterButton.Visibility = Visibility.Visible;
+        }
+        if (view is F_Client { Content: CustomerManagementView customer } && CustomerService.CanEdit)
+        {
+            customerHeaderRegisterButton.DataContext = customer.DataContext;
+            customerHeaderRegisterButton.Visibility = Visibility.Visible;
+        }
+        if (view is F_Employee { Content: EmployeeManagementView employee } && EmployeeService.CanManage)
+        {
+            employeeHeaderRegisterButton.DataContext = employee.DataContext;
+            employeeHeaderRegisterButton.Visibility = Visibility.Visible;
+        }
+        if (view is F_Hattyu && PurchaseOrderService.CanRegister)
+            purchaseHeaderRegisterButton.Visibility = Visibility.Visible;
+        if (isOrderPage)
+        {
+            mainHeader.Background = (Brush)FindResource("ThemeSurface");
+            mainHeader.BorderBrush = (Brush)FindResource("ThemeBorder");
+            mainHeaderTitle.Foreground = (Brush)FindResource("ThemePrimary");
+            status.Visibility = Visibility.Collapsed;
+            orderEntrySession.Content = OrderEntrySession.Create();
+            orderEntrySession.Visibility = Visibility.Visible;
+            orderHeaderRegisterButton.Visibility = title == "受注管理" && AppSession.CanManageOrders
+                ? Visibility.Visible
+                : Visibility.Collapsed;
+        }
+        else if (isOrderEntryPage)
+        {
+            mainHeaderTitle.SetResourceReference(TextBlock.ForegroundProperty, "ThemeOrderEntryNavy");
+            mainHeaderTitle.FontSize = 24;
+            orderHeaderIcon.Width = orderHeaderIcon.Height = 25;
+            orderHeaderIcon.SetResourceReference(LucideIcon.DataProperty, title == "受注登録" ? "IconOrder" : "IconClipboardPlus");
+            orderHeaderIcon.SetResourceReference(LucideIcon.StrokeProperty, "ThemeOrderEntryAccent");
+            orderHeaderIcon.Visibility = Visibility.Visible;
+            status.Visibility = Visibility.Collapsed;
+            orderEntrySession.Content = view is FrameworkElement { DataContext: OrderUpdateViewModel update }
+                ? update.HeaderSession : OrderEntrySession.Create();
+            orderEntrySession.Visibility = Visibility.Visible;
+        }
         HideLoginManagement();
         pageHost.Content = view;
+        mainHeader.Visibility = Visibility.Visible;
+        mainSidebar.Visibility = Visibility.Visible;
+    }
+
+    private void ApplyStandardHeaderStyle()
+    {
+        mainHeader.Background = (Brush)FindResource("ThemeSurface");
+        mainHeader.BorderBrush = (Brush)FindResource("ThemeBorder");
+        mainHeaderTitle.Foreground = (Brush)FindResource("ThemeText");
+        mainHeaderTitle.FontSize = 18;
+        orderHeaderIcon.Visibility = Visibility.Collapsed;
+        orderHeaderSystemTitle.Visibility = Visibility.Collapsed;
+        orderHeaderRegisterButton.Visibility = Visibility.Collapsed;
+        purchaseHeaderRegisterButton.Visibility = Visibility.Collapsed;
+        employeeHeaderRegisterButton.Visibility = Visibility.Collapsed;
+        employeeHeaderRegisterButton.DataContext = null;
+        customerHeaderRegisterButton.Visibility = Visibility.Collapsed;
+        customerHeaderRegisterButton.DataContext = null;
+        productHeaderRegisterButton.Visibility = Visibility.Collapsed;
+        productHeaderRegisterButton.DataContext = null;
+        status.Text = standardSessionText;
+        status.Visibility = Visibility.Visible;
+        orderEntrySession.Visibility = Visibility.Collapsed;
+        orderEntrySession.Content = null;
+    }
+
+    private void OpenOrderRegistration_Click(object sender, RoutedEventArgs e)
+    {
+        if (Title == "受注管理" && AppSession.CanManageOrders) ShowOrderRegistration();
     }
 
     internal bool IsOrderWorkspaceActive => ordersView != null && ReferenceEquals(pageHost.Content, ordersView);
 
-    internal void ShowPurchaseRegistration(PurchaseOrderManagementView purchase)
+    private void OpenEmployeeRegistration_Click(object sender, RoutedEventArgs e)
     {
-        if (pageHost.Content is not F_Hattyu page || !ReferenceEquals(page.Content, purchase) || !purchase.CanOpenRegistration) return;
-        var registration = new F_HattyuRegister(createPurchaseRegistration(), ShowPurchaseList,
-            async detailId =>
-            {
-                ShowPurchaseList();
-                await purchase.RefreshAfterRegistrationAsync(detailId);
-            });
-        ShowBusinessView("発注登録", registration);
+        if (pageHost.Content is F_Employee { Content: EmployeeManagementView employee })
+            employee.OpenRegistration();
     }
 
-    private void ShowPurchaseList()
+    private void OpenCustomerRegistration_Click(object sender, RoutedEventArgs e)
     {
-        if (pageHost.Content is F_HattyuRegister && activeListPage is F_Hattyu purchase)
-            ShowBusinessView(purchase.PageTitle, purchase);
-        else
-            ShowListPage(() => new F_Hattyu());
+        if (pageHost.Content is F_Client { Content: CustomerManagementView customer })
+            customer.OpenRegistration();
+    }
+
+    private void OpenProductRegistration_Click(object sender, RoutedEventArgs e)
+    {
+        if (pageHost.Content is F_Product { Content: ProductManagementView product })
+            product.OpenRegistration();
+    }
+
+    private async void OpenPurchaseRegistration_Click(object sender, RoutedEventArgs e)
+    {
+        if (pageHost.Content is not F_Hattyu { Content: PurchaseOrderManagementView purchase }) return;
+        purchaseHeaderRegisterButton.IsEnabled = false;
+        try { await purchase.OpenRegistrationAsync(); }
+        finally { purchaseHeaderRegisterButton.IsEnabled = true; }
     }
 
     internal void ShowOrderRegistration(OrderDraftSnapshot? draft = null)
@@ -383,15 +425,12 @@ public partial class F_Main : Window
 
     private async Task<bool> TryApprovePageLeaveAsync()
     {
-        if (pageHost.Content is F_HattyuRegister purchase) return purchase.TryApproveNavigation();
         if (pageHost.Content is F_OrderRegistration registration) return await registration.TryApproveNavigationAsync();
         return activeOrderUpdate == null || !ReferenceEquals(pageHost.Content, orderUpdateView) || activeOrderUpdate.TryApproveNavigation();
     }
 
-    private void DisposeEntryIfLeaving(UIElement nextView)
+    private void DisposeOrderRegistrationIfLeaving(UIElement nextView)
     {
-        if (pageHost.Content is F_HattyuRegister purchase && !ReferenceEquals(nextView, purchase))
-            purchase.Leave();
         if (activeOrderUpdate != null && !ReferenceEquals(nextView, orderUpdateView)
             && ReferenceEquals(pageHost.Content, orderUpdateView))
         {
@@ -408,6 +447,7 @@ public partial class F_Main : Window
 
     private async void Logout_Click(object sender, RoutedEventArgs e)
     {
+        CloseAccountMenu();
         if (MessageBox.Show(this, "ログアウトしますか？", "確認", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
         if (!await TryApprovePageLeaveAsync()) return;
         HistoryNotificationService.MarkAllRead();
@@ -417,18 +457,168 @@ public partial class F_Main : Window
         Close();
     }
 
-    private async void LoginManagement_Click(object sender, RoutedEventArgs e)
+    private void AccountButton_Click(object sender, RoutedEventArgs e)
     {
+        accountMenuCloseTimer.Stop();
+        accountMenuPopup.IsOpen = true;
+    }
+
+    private void AccountMenu_MouseEnter(object sender, MouseEventArgs e)
+    {
+        accountMenuCloseTimer.Stop();
+        accountMenuPopup.IsOpen = true;
+    }
+
+    private void AccountMenu_MouseLeave(object sender, MouseEventArgs e)
+    {
+        accountMenuCloseTimer.Stop();
+        accountMenuCloseTimer.Start();
+    }
+
+    private void CloseAccountMenu()
+    {
+        accountMenuCloseTimer.Stop();
+        accountMenuPopup.IsOpen = false;
+    }
+
+    private async void ProfileMenu_Click(object sender, RoutedEventArgs e) => await ShowProfilePageAsync();
+
+    private async Task ShowProfilePageAsync()
+    {
+        CloseAccountMenu();
         if (!await TryApprovePageLeaveAsync()) return;
-        DisposeEntryIfLeaving(homeView);
+        DisposeOrderRegistrationIfLeaving(homeView);
         SetActiveNavigation(accountButton);
         ResetPasswordForm();
-        Title = mainHeaderTitle.Text = "アカウント設定";
+        const string pageTitle = "プロフィール";
+        Title = pageTitle;
+        accountPageTitle.Text = pageTitle;
+        mainHeaderTitle.Text = pageTitle;
+        profilePageContent.Visibility = Visibility.Visible;
+        ApplyStandardHeaderStyle();
         pageHost.Content = homeView;
         activeListPage?.Dispose();
         activeListPage = null;
+        mainHeader.Visibility = Visibility.Visible;
+        mainSidebar.Visibility = Visibility.Visible;
         pageHost.Visibility = Visibility.Collapsed;
         loginManagementView.Visibility = Visibility.Visible;
+    }
+
+    private void HelpMenu_Click(object sender, RoutedEventArgs e)
+    {
+        CloseAccountMenu();
+        MessageBox.Show(this,
+            "プロフィールでは個人情報、プロフィール写真、パスワードを管理できます。各業務画面は左側のメニューから開きます。",
+            "ヘルプ", MessageBoxButton.OK, MessageBoxImage.Information);
+    }
+
+    private string ProfilePhotoDirectory => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "SalesManagement_SysDev", "Profiles");
+
+    private string[] GetProfilePhotoPaths()
+    {
+        var employeeId = AppSession.Employee!.EmId;
+        return new[] { ".png", ".jpg", ".jpeg" }.Select(extension => Path.Combine(ProfilePhotoDirectory, $"{employeeId}{extension}")).ToArray();
+    }
+
+    private void LoadProfilePhoto()
+    {
+        try
+        {
+            var path = GetProfilePhotoPaths().FirstOrDefault(File.Exists);
+            if (path == null)
+            {
+                profilePhoto.Source = null;
+                profilePhoto.Visibility = Visibility.Collapsed;
+                profileInitials.Visibility = Visibility.Visible;
+                return;
+            }
+
+            profilePhoto.Source = ReadProfilePhoto(path);
+            profilePhoto.Visibility = Visibility.Visible;
+            profileInitials.Visibility = Visibility.Collapsed;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.NotSupportedException or InvalidOperationException or ArgumentException or FormatException)
+        {
+            profilePhoto.Source = null;
+            profilePhoto.Visibility = Visibility.Collapsed;
+            profileInitials.Visibility = Visibility.Visible;
+            profilePhotoMessage.Foreground = AppTheme.DangerText;
+            profilePhotoMessage.Text = "プロフィール写真を読み込めませんでした。別の画像を選択してください。";
+        }
+    }
+
+    private void ChangeProfilePhoto_Click(object sender, RoutedEventArgs e)
+    {
+        var picker = new OpenFileDialog
+        {
+            Title = "プロフィール写真を選択",
+            Filter = "画像ファイル (*.png;*.jpg;*.jpeg)|*.png;*.jpg;*.jpeg",
+            CheckFileExists = true,
+            Multiselect = false
+        };
+        if (picker.ShowDialog(this) != true) return;
+
+        try
+        {
+            var destination = Path.Combine(ProfilePhotoDirectory,
+                $"{AppSession.Employee!.EmId}{Path.GetExtension(picker.FileName).ToLowerInvariant()}");
+            _ = ReadProfilePhoto(picker.FileName);
+            Directory.CreateDirectory(ProfilePhotoDirectory);
+            if (!string.Equals(Path.GetFullPath(picker.FileName), Path.GetFullPath(destination), StringComparison.OrdinalIgnoreCase))
+                File.Copy(picker.FileName, destination, overwrite: true);
+            foreach (var oldPath in GetProfilePhotoPaths().Where(path => !string.Equals(path, destination, StringComparison.OrdinalIgnoreCase) && File.Exists(path)))
+                File.Delete(oldPath);
+
+            profilePhotoMessage.Text = "プロフィール写真を更新しました。";
+            profilePhotoMessage.Foreground = AppTheme.SuccessText;
+            LoadProfilePhoto();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or System.NotSupportedException or InvalidOperationException or FormatException)
+        {
+            profilePhotoMessage.Text = "写真を保存できませんでした。PNG、JPG、JPEG形式の画像を選択してください。";
+            profilePhotoMessage.Foreground = AppTheme.DangerText;
+        }
+    }
+
+    private static BitmapImage ReadProfilePhoto(string path)
+    {
+        var image = new BitmapImage();
+        image.BeginInit();
+        image.CacheOption = BitmapCacheOption.OnLoad;
+        image.UriSource = new Uri(path, UriKind.Absolute);
+        image.EndInit();
+        image.Freeze();
+        return image;
+    }
+
+    private void DeleteProfilePhoto_Click(object sender, RoutedEventArgs e)
+    {
+        var paths = GetProfilePhotoPaths().Where(File.Exists).ToArray();
+        if (paths.Length == 0)
+        {
+            profilePhotoMessage.Text = "削除できるプロフィール写真はありません。";
+            profilePhotoMessage.Foreground = AppTheme.SecondaryText;
+            return;
+        }
+        if (MessageBox.Show(this, "プロフィール写真を削除しますか？", "写真の削除", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+
+        try
+        {
+            foreach (var path in paths) File.Delete(path);
+            profilePhoto.Source = null;
+            profilePhoto.Visibility = Visibility.Collapsed;
+            profileInitials.Visibility = Visibility.Visible;
+            profilePhotoMessage.Text = "プロフィール写真を削除しました。";
+            profilePhotoMessage.Foreground = AppTheme.SuccessText;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            profilePhotoMessage.Text = "プロフィール写真を削除できませんでした。";
+            profilePhotoMessage.Foreground = AppTheme.DangerText;
+        }
     }
 
     private void ChangePassword_Click(object sender, RoutedEventArgs e)
@@ -509,10 +699,13 @@ public partial class F_Main : Window
     private async void Home_Click(object sender, RoutedEventArgs e)
     {
         if (!await TryApprovePageLeaveAsync()) return;
-        DisposeEntryIfLeaving(homeView);
+        DisposeOrderRegistrationIfLeaving(homeView);
         SetActiveNavigation(homeButton);
         Title = "販売管理システム";
-        mainHeaderTitle.Text = "ホーム";
+        mainHeaderTitle.Text = "販売管理システム";
+        ApplyStandardHeaderStyle();
+        mainHeader.Visibility = Visibility.Visible;
+        mainSidebar.Visibility = Visibility.Visible;
         HideLoginManagement();
         pageHost.Content = homeView;
         activeListPage?.Dispose();

@@ -19,6 +19,29 @@ public partial class ProductManagementView : UserControl
     {
         InitializeComponent();
         DataContext = viewModel;
+        UpdateTabVisuals(viewModel.ActiveTab);
+    }
+
+    private void AllTab_Click(object sender, RoutedEventArgs e) => SelectTab(ProductStatusTab.All);
+    private void VisibleTab_Click(object sender, RoutedEventArgs e) => SelectTab(ProductStatusTab.Visible);
+    private void HiddenTab_Click(object sender, RoutedEventArgs e) => SelectTab(ProductStatusTab.Hidden);
+
+    private void SelectTab(ProductStatusTab tab)
+    {
+        ViewModel.SelectTab(tab);
+        UpdateTabVisuals(ViewModel.ActiveTab);
+    }
+
+    private void UpdateTabVisuals(ProductStatusTab active)
+    {
+        foreach (var (button, tab) in new[]
+        {
+            (AllTab, ProductStatusTab.All), (VisibleTab, ProductStatusTab.Visible), (HiddenTab, ProductStatusTab.Hidden)
+        })
+        {
+            var selected = tab == active;
+            button.Tag = selected ? "StatusActive" : null;
+        }
     }
 
     private void ToggleFilters_Click(object sender, RoutedEventArgs e) => ViewModel.IsFiltersExpanded = !ViewModel.IsFiltersExpanded;
@@ -60,9 +83,10 @@ public partial class ProductManagementView : UserControl
         e.Column.SortDirection = direction;
         ViewModel.SortBy(e.Column.SortMemberPath, direction);
     }
+    private void ClearSelection_Click(object sender, RoutedEventArgs e) => ViewModel.ClearSelection();
     private void SelectAll_Click(object sender, RoutedEventArgs e) => ViewModel.SelectAllVisible(ViewModel.VisibleSelectionState != true);
 
-    private void OpenRegistration_Click(object sender, RoutedEventArgs e)
+    internal void OpenRegistration()
     {
         if (!ViewModel.CanRegister) return;
         var dialog = new ProductEditorDialog(ViewModel, null, Window.GetWindow(this));
@@ -116,6 +140,7 @@ public partial class ProductManagementView : UserControl
             detail.ShowDialog();
             if (detail.NextAction == "edit") OpenEditor(product);
             else if (detail.NextAction == "hide") await HideRowsAsync([new ProductRow(product)]);
+            else if (detail.NextAction == "restore") await RestoreAsync(product);
         }
         finally { presentingDetail = false; }
     }
@@ -151,6 +176,17 @@ public partial class ProductManagementView : UserControl
         }
     }
 
+    private async Task RestoreAsync(ProductRowData product)
+    {
+        if (!ViewModel.CanEditProducts || !ProductService.IsRestorable(product.ManagementFlag, product.HiddenReason)) return;
+        var owner = Window.GetWindow(this);
+        if (!F_OrderNotice.Confirm(owner, "商品を表示に戻しますか？",
+            $"商品コード：{product.Code}\n商品名：{product.Name}\n管理状態：非表示 → 表示中\n\n商品の表示状態だけを変更します。",
+            "表示に戻す")) return;
+        var result = await ViewModel.RestoreAsync(product);
+        F_OrderNotice.Show(owner, result.Succeeded ? "商品の表示を復元しました" : "復元できませんでした", result.Message,
+            result.Succeeded ? OrderNoticeKind.Success : OrderNoticeKind.Warning);
+    }
 }
 
 internal sealed class ProductEditorDialog : Window
@@ -443,6 +479,8 @@ internal sealed class ProductDetailDialog : Window
             AddAction("編集", "edit", true);
             AddAction("非表示にする", "hide", false);
         }
+        else if (canEdit && ProductService.IsRestorable(product.ManagementFlag, product.HiddenReason))
+            AddAction("表示を復元", "restore", true);
         actions.Children.Add(new Button { Content = "閉じる", IsCancel = true });
         var footer = new Border { BorderBrush = AppTheme.Border, BorderThickness = new Thickness(0, 1, 0, 0), Child = actions };
         Grid.SetRow(footer, 2); root.Children.Add(footer);
@@ -487,7 +525,7 @@ internal sealed class ProductHideDialog : Window
 
     public ProductHideDialog(IReadOnlyCollection<ProductRow> products, Window? owner)
     {
-        Owner = owner; Title = "非表示の確認"; WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize;
+        Owner = owner; Title = "商品を非表示にしますか？"; WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize;
         AllowsTransparency = true; Background = Brushes.Transparent; ShowInTaskbar = false;
         WindowStartupLocation = owner == null ? WindowStartupLocation.CenterScreen : WindowStartupLocation.CenterOwner;
         Width = 520; MaxWidth = Math.Max(360, (owner?.ActualWidth > 0 ? owner.ActualWidth : SystemParameters.WorkArea.Width) * .9);
@@ -500,11 +538,11 @@ internal sealed class ProductHideDialog : Window
         var entries = string.Join(Environment.NewLine, products.Take(8).Select(x => $"商品コード：{x.Code}　商品名：{x.Name}\n管理状態：{x.ManagementState}"));
         if (products.Count > 8) entries += $"\nほか {products.Count - 8:N0} 件";
         body.Children.Add(new TextBlock { Text = entries, Background = AppTheme.Canvas, Padding = new Thickness(10), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 12) });
-        body.Children.Add(new TextBlock { Text = "非表示理由（必須）", FontWeight = FontWeights.Medium, Margin = new Thickness(0, 0, 0, 5) });
+        body.Children.Add(new TextBlock { Text = "非表示理由（任意）", FontWeight = FontWeights.Medium, Margin = new Thickness(0, 0, 0, 5) });
         body.Children.Add(reason);
         body.Children.Add(new TextBlock
         {
-            Text = "非表示にした商品は「履歴管理」から再表示できます。",
+            Text = "非表示にすると、通常の商品一覧と新規受注の商品候補から外れます。既存の受注・売上・在庫データは保持されます。",
             Foreground = AppTheme.WarningText, Background = AppTheme.Canvas, Padding = new Thickness(10),
             TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 0)
         });
@@ -512,9 +550,8 @@ internal sealed class ProductHideDialog : Window
         Grid.SetRow(scroll, 1); root.Children.Add(scroll);
         var actions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(20, 10, 20, 14) };
         actions.Children.Add(new Button { Content = "キャンセル", IsCancel = true, Padding = new Thickness(16, 8, 16, 8), Margin = new Thickness(0, 0, 8, 0), BorderBrush = AppTheme.Border });
-        var hide = new Button { Content = "非表示にする", Padding = new Thickness(16, 8, 16, 8), IsEnabled = false,
-            Style = (Style)FindResource("ThemeHideButton") };
-        reason.TextChanged += (_, _) => hide.IsEnabled = Reason.Length > 0;
+        var hide = new Button { Content = "非表示にする", Padding = new Thickness(16, 8, 16, 8),
+            Background = AppTheme.Danger, Foreground = Brushes.White, BorderBrush = AppTheme.Danger };
         hide.Click += (_, _) => DialogResult = true; actions.Children.Add(hide);
         var footer = new Border { BorderBrush = AppTheme.Border, BorderThickness = new Thickness(0, 1, 0, 0), Child = actions };
         Grid.SetRow(footer, 2); root.Children.Add(footer);

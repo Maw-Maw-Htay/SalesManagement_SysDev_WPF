@@ -61,7 +61,7 @@ public static class CustomerInput
 }
 
 /// <summary>顧客マスタの読取・登録・更新・非表示／復元。DBスキーマは変更しない。</summary>
-public static partial class CustomerService
+public static class CustomerService
 {
     public const int ActiveFlag = 0;
     // Existing customer data uses 1 with a recorded hide reason. Older WPF builds

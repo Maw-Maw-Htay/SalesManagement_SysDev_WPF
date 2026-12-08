@@ -86,48 +86,6 @@
             </Setter.Value>
         </Setter>
     </Style>
-    <Style x:Key="ThemeHideButton" TargetType="Button" BasedOn="{StaticResource ThemeButton}">
-        <Setter Property="Background" Value="#DC2626" />
-        <Setter Property="Foreground" Value="White" />
-        <Setter Property="BorderBrush" Value="#DC2626" />
-        <Setter Property="Template">
-            <Setter.Value>
-                <ControlTemplate TargetType="Button">
-                    <Grid>
-                        <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="6" Padding="{TemplateBinding Padding}">
-                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
-                                <local:LucideIcon Data="{DynamicResource IconEyeOff}" Stroke="{TemplateBinding Foreground}"
-                                                  Width="15" Height="15" Margin="0,0,6,0" />
-                                <ContentPresenter RecognizesAccessKey="True" VerticalAlignment="Center" />
-                            </StackPanel>
-                        </Border>
-                        <Border x:Name="focusRing" BorderBrush="{StaticResource ThemeAccent}" BorderThickness="2"
-                                CornerRadius="8" Margin="-3" Visibility="Collapsed" IsHitTestVisible="False" />
-                    </Grid>
-                    <ControlTemplate.Triggers>
-                        <Trigger Property="IsKeyboardFocused" Value="True">
-                            <Setter TargetName="focusRing" Property="Visibility" Value="Visible" />
-                        </Trigger>
-                    </ControlTemplate.Triggers>
-                </ControlTemplate>
-            </Setter.Value>
-        </Setter>
-        <Style.Triggers>
-            <Trigger Property="IsMouseOver" Value="True">
-                <Setter Property="Background" Value="#B91C1C" />
-                <Setter Property="BorderBrush" Value="#B91C1C" />
-            </Trigger>
-            <Trigger Property="IsPressed" Value="True">
-                <Setter Property="Background" Value="#991B1B" />
-                <Setter Property="BorderBrush" Value="#991B1B" />
-            </Trigger>
-            <Trigger Property="IsEnabled" Value="False">
-                <Setter Property="Background" Value="#FCA5A5" />
-                <Setter Property="BorderBrush" Value="#FCA5A5" />
-            </Trigger>
-        </Style.Triggers>
-    </Style>
     <Style x:Key="StatusFilterButton" TargetType="Button" BasedOn="{StaticResource ThemeButton}">
         <Setter Property="Background" Value="{StaticResource ThemeSurface}" />
         <Setter Property="Foreground" Value="{StaticResource ThemeSecondaryText}" />
@@ -481,31 +439,5 @@
     <Style TargetType="Label">
         <Setter Property="FontSize" Value="{StaticResource TypographyLabelSize}" />
         <Setter Property="FontWeight" Value="{StaticResource TypographyMedium}" />
-    </Style>
-    <DataTemplate x:Key="ManagementSearchFilterChipTemplate">
-        <Border Background="{StaticResource ThemePaleBlue}" BorderBrush="{StaticResource ThemeBorder}"
-                MaxWidth="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                BorderThickness="1" CornerRadius="12" Padding="8,3" Margin="0,0,6,5">
-            <DockPanel LastChildFill="True">
-                <Button DockPanel.Dock="Right" Command="{Binding RemoveCommand}" Width="18" Height="18" MinWidth="18" MinHeight="18"
-                        Margin="5,0,0,0" Padding="0" Background="Transparent" BorderThickness="0"
-                        Foreground="{StaticResource ThemeSecondaryText}" ToolTip="この条件を解除" AutomationProperties.Name="この検索条件を解除">
-                    <TextBlock Text="×" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" HorizontalAlignment="Center" />
-                </Button>
-                <TextBlock Text="{Binding Text}" FontSize="12" Foreground="{StaticResource ThemeText}" VerticalAlignment="Center" TextWrapping="Wrap" />
-            </DockPanel>
-        </Border>
-    </DataTemplate>
-    <Style x:Key="ManagementSearchFilterChips" TargetType="ItemsControl">
-        <Setter Property="ItemTemplate" Value="{StaticResource ManagementSearchFilterChipTemplate}" />
-        <Setter Property="ItemContainerStyle"><Setter.Value><Style TargetType="ContentPresenter">
-            <Setter Property="MaxWidth" Value="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=ItemsControl}}" />
-        </Style></Setter.Value></Setter>
-        <Setter Property="ItemsPanel">
-            <Setter.Value><ItemsPanelTemplate><WrapPanel Orientation="Horizontal" /></ItemsPanelTemplate></Setter.Value>
-        </Setter>
-        <Setter Property="HorizontalContentAlignment" Value="Left" />
-        <Setter Property="Margin" Value="0,6,0,0" />
-        <Style.Triggers><Trigger Property="HasItems" Value="False"><Setter Property="Visibility" Value="Collapsed" /></Trigger></Style.Triggers>
     </Style>
 </ResourceDictionary>

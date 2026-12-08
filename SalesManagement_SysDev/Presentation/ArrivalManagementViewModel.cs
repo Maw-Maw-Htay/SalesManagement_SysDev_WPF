@@ -44,7 +44,7 @@ public sealed class ArrivalRow : ViewModelBase
     public ArrivalRow(ArrivalRecord data) => Data = data;
 }
 
-public sealed partial class ArrivalManagementViewModel : ViewModelBase, IDisposable
+public sealed class ArrivalManagementViewModel : ViewModelBase, IDisposable
 {
     private readonly DispatcherTimer debounce = new() { Interval = TimeSpan.FromMilliseconds(280) };
     private IReadOnlyList<ArrivalRecord> source = [];
@@ -52,7 +52,6 @@ public sealed partial class ArrivalManagementViewModel : ViewModelBase, IDisposa
     private IReadOnlyList<ArrivalEmployeeOption> employees = [];
     private ArrivalSummary summary = new(0, 0, 0);
     private ArrivalManagementTab activeTab = ArrivalManagementTab.Visible;
-    private ArrivalStateFilter tabState = ArrivalStateFilter.Unconfirmed;
     private ArrivalStateFilter selectedState;
     private string keyword = "", feedback = "", searchError = "";
     private DateTime? startDate, endDate;
@@ -70,11 +69,11 @@ public sealed partial class ArrivalManagementViewModel : ViewModelBase, IDisposa
     ];
 
     public string Keyword { get => keyword; set { if (Set(ref keyword, value ?? "")) ScheduleSearch(); } }
-    public DateTime? StartDate { get => startDate; set { if (Set(ref startDate, value?.Date)) ScheduleSearch(immediate: true); } }
-    public DateTime? EndDate { get => endDate; set { if (Set(ref endDate, value?.Date)) ScheduleSearch(immediate: true); } }
-    public int OfficeSelection { get => officeSelection; set { if (Set(ref officeSelection, value)) ScheduleSearch(immediate: true); } }
-    public int EmployeeSelection { get => employeeSelection; set { if (Set(ref employeeSelection, value)) ScheduleSearch(immediate: true); } }
-    public ArrivalStateFilter SelectedState { get => selectedState; set { if (Set(ref selectedState, value)) ScheduleSearch(immediate: true); } }
+    public DateTime? StartDate { get => startDate; set { if (Set(ref startDate, value?.Date)) ScheduleSearch(); } }
+    public DateTime? EndDate { get => endDate; set { if (Set(ref endDate, value?.Date)) ScheduleSearch(); } }
+    public int OfficeSelection { get => officeSelection; set { if (Set(ref officeSelection, value)) ScheduleSearch(); } }
+    public int EmployeeSelection { get => employeeSelection; set { if (Set(ref employeeSelection, value)) ScheduleSearch(); } }
+    public ArrivalStateFilter SelectedState { get => selectedState; set { if (Set(ref selectedState, value)) ScheduleSearch(); } }
     public string Feedback { get => feedback; private set => Set(ref feedback, value); }
     public string SearchError { get => searchError; private set { if (Set(ref searchError, value)) NotifyEmptyState(); } }
     public bool ShowSearchError => !string.IsNullOrWhiteSpace(SearchError);
@@ -87,9 +86,6 @@ public sealed partial class ArrivalManagementViewModel : ViewModelBase, IDisposa
     public int TotalCount => source.Count;
     public int VisibleCount => source.Count(x => x.ManagementFlag == ArrivalService.ActiveFlag);
     public int HiddenCount => CanViewHidden ? source.Count(x => x.ManagementFlag == ArrivalService.HiddenFlag) : 0;
-    public int PendingCount => source.Count(x => x.ManagementFlag == ArrivalService.ActiveFlag && x.ArrivalState == ArrivalService.UnconfirmedState);
-    public int ConfirmedCount => source.Count(x => x.ManagementFlag == ArrivalService.ActiveFlag && x.ArrivalState == ArrivalService.ConfirmedState);
-    public ArrivalStateFilter TabState => tabState;
     public string CountText => $"{Rows.Count:N0} 件表示 / 全 {CurrentTabCount:N0} 件";
     public string AllTabText => $"すべて　{TotalCount:N0}";
     public string VisibleTabText => $"表示中　{VisibleCount:N0}";
@@ -106,8 +102,9 @@ public sealed partial class ArrivalManagementViewModel : ViewModelBase, IDisposa
         || OfficeSelection > 0 || EmployeeSelection > 0 || SelectedState != ArrivalStateFilter.All;
     private int CurrentTabCount => ActiveTab switch
     {
+        ArrivalManagementTab.Visible => VisibleCount,
         ArrivalManagementTab.Hidden => HiddenCount,
-        _ => TabState switch { ArrivalStateFilter.Unconfirmed => PendingCount, ArrivalStateFilter.Confirmed => ConfirmedCount, _ => TotalCount }
+        _ => TotalCount
     };
 
     public ArrivalManagementViewModel()
@@ -125,7 +122,7 @@ public sealed partial class ArrivalManagementViewModel : ViewModelBase, IDisposa
         {
             var directory = await Task.Run(ArrivalService.Load);
             if (isDisposed) return;
-            source = directory.Arrivals.Where(row => row.ManagementFlag == ArrivalService.ActiveFlag).ToArray();
+            source = directory.Arrivals;
             offices = directory.Offices;
             employees = directory.Employees;
             summary = directory.Summary;
@@ -150,12 +147,10 @@ public sealed partial class ArrivalManagementViewModel : ViewModelBase, IDisposa
         finally { IsLoading = false; NotifyEmptyState(); }
     }
 
-    public void SelectTab(ArrivalManagementTab tab, ArrivalStateFilter state = ArrivalStateFilter.All)
+    public void SelectTab(ArrivalManagementTab tab)
     {
         if (tab == ArrivalManagementTab.Hidden && !CanViewHidden) tab = ArrivalManagementTab.Visible;
-        tabState = state;
         ActiveTab = tab;
-        Notify(nameof(TabState)); NotifyTabCounts();
         _ = ApplyFiltersAsync();
     }
 
@@ -169,19 +164,16 @@ public sealed partial class ArrivalManagementViewModel : ViewModelBase, IDisposa
         _ = ApplyFiltersAsync();
     }
 
-    private void ScheduleSearch(bool immediate = false)
+    private void ScheduleSearch()
     {
-        if (DeferSearch(() => ScheduleSearch(immediate: true))) return;
         if (isDisposed) return;
         Notify(nameof(HasConditions));
         debounce.Stop();
-        if (immediate) _ = ApplyFiltersAsync(); else debounce.Start();
+        debounce.Start();
     }
 
     private async Task ApplyFiltersAsync()
     {
-        if (DeferSearch(() => _ = ApplyFiltersAsync())) return;
-        debounce.Stop();
         var revision = Interlocked.Increment(ref searchRevision);
         var criteria = new ArrivalSearchCriteria(Keyword, StartDate, EndDate,
             OfficeSelection > 0 ? OfficeSelection : null,
@@ -198,9 +190,7 @@ public sealed partial class ArrivalManagementViewModel : ViewModelBase, IDisposa
         // not dynamically generated SQL, and the debounce prevents an update for every keystroke.
         await Task.Yield();
         if (revision != Volatile.Read(ref searchRevision) || isDisposed) return;
-        var filtered = source.Where(x => ArrivalFilter.Matches(x, criteria, ActiveTab, CanViewHidden))
-            .Where(x => TabState == ArrivalStateFilter.All || x.ArrivalState == (TabState == ArrivalStateFilter.Unconfirmed
-                ? ArrivalService.UnconfirmedState : ArrivalService.ConfirmedState)).ToArray();
+        var filtered = source.Where(x => ArrivalFilter.Matches(x, criteria, ActiveTab, CanViewHidden)).ToArray();
         Rows.Clear();
         foreach (var arrival in filtered) Rows.Add(new ArrivalRow(arrival));
         SearchError = "";
@@ -210,7 +200,6 @@ public sealed partial class ArrivalManagementViewModel : ViewModelBase, IDisposa
     private void NotifyTabCounts()
     {
         Notify(nameof(TotalCount)); Notify(nameof(VisibleCount)); Notify(nameof(HiddenCount));
-        Notify(nameof(PendingCount)); Notify(nameof(ConfirmedCount));
         Notify(nameof(AllTabText)); Notify(nameof(VisibleTabText)); Notify(nameof(HiddenTabText));
         Notify(nameof(CountText)); Notify(nameof(CanViewHidden)); NotifyEmptyState();
     }

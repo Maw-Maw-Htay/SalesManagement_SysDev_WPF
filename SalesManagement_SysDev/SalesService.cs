@@ -123,7 +123,7 @@ public static class SalesFilter
 }
 
 /// <summary>Read-only sales reporting and logical hiding over the existing sales tables.</summary>
-public static partial class SalesService
+public static class SalesService
 {
     public const int ActiveFlag = 0;
     // The application uses 0 for visible and 2 for logically hidden records across its existing modules.

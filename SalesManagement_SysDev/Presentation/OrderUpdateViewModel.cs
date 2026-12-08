@@ -128,7 +128,7 @@ public sealed class OrderUpdateViewModel : ViewModelBase, IDisposable
         this.lookups=lookups??new OrderRegistrationDataSource();
         this.confirmCustomerChange=confirmCustomerChange??(_=>false);
         this.confirmDeleteAll = confirmDeleteAll ?? (() => false);
-        HeaderSession = OrderEntrySession.Create();
+        HeaderSession = OrderEntrySession.Create(data.OfficeName);
         remarks=data.CustomerContact??""; orderDate=data.OrderDate; deliveryDate=data.DeliveryDate;
         customer=new MClient {ClId=data.CustomerId, ClName=data.CustomerName, SoId=data.OfficeId,
             ClAddress=data.CustomerAddress, ClPhone=data.CustomerPhone};

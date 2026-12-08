@@ -34,8 +34,8 @@
             <Border Grid.Row="2" BorderBrush="{StaticResource ThemeBorder}" BorderThickness="0,1,0,0" Padding="18,10">
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                     <Button Content="キャンセル" IsCancel="True" MinWidth="90" Padding="14,7" Margin="0,0,8,0" />
-                    <Button Style="{StaticResource ThemeHideButton}" Content="非表示にする" Command="{Binding ConfirmCommand}" IsDefault="True" IsEnabled="{Binding CanConfirm}"
-                            MinWidth="130" Padding="14,7" />
+                    <Button Content="非表示にする" Command="{Binding ConfirmCommand}" IsDefault="True" IsEnabled="{Binding CanConfirm}"
+                            MinWidth="130" Padding="14,7" Background="{StaticResource ThemeDanger}" Foreground="White" BorderBrush="{StaticResource ThemeDanger}" />
                 </StackPanel>
             </Border>
         </Grid>

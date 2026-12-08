@@ -56,6 +56,11 @@ public sealed partial class BusinessService
         return true;
     }
 
+    public static void EnsureStock(MProduct product, SalesManagementContext db)
+    {
+        if (!db.TStocks.Any(x => x.PrId == product.PrId)) db.TStocks.Add(new TStock { PrId = product.PrId, StQuantity = 0, StFlag = 0 });
+    }
+
     public static bool ConfirmOrder(int orderId, int employeeId, out string message)
     {
         if (!AppSession.CanManageOrders || AppSession.Employee?.EmId != employeeId)
@@ -283,7 +288,6 @@ public sealed partial class BusinessService
                 stock.StQuantity -= quantity;
             }
 
-            InventoryService.RecordStockMovement(db, employeeId, quantities.Keys, InventoryActivityKind.OrderConfirmation, $"注文確定 CH-{order.ChId:000000}");
             var outbound = new TSyukko
             {
                 ClId = order.ClId, SoId = order.SoId, OrId = order.OrId,

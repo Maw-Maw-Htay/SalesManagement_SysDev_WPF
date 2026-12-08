@@ -46,7 +46,7 @@ public sealed class EmployeeRow : ViewModelBase
     public EmployeeRow(EmployeeRecord data) => Data = data;
 }
 
-public sealed partial class EmployeeManagementViewModel : ViewModelBase
+public sealed class EmployeeManagementViewModel : ViewModelBase
 {
     private readonly Func<EmployeeDirectory> loadDirectory;
     private readonly DispatcherTimer debounce = new() { Interval = TimeSpan.FromMilliseconds(280) };
@@ -95,22 +95,9 @@ public sealed partial class EmployeeManagementViewModel : ViewModelBase
     public bool CanViewRoles => hasLoaded && EmployeeService.CanManage && CanReload && Roles.Count > 0;
     public bool CanHide => CanEdit && SelectedCount == 1 && Rows.Any(x => x.IsSelected && x.IsSelectable);
     public bool CanClearSelection => Rows.Any(x => x.IsSelected);
-    public RelayCommand ClearSelectionCommand { get; }
     public int SelectedCount => Rows.Count(x => x.IsSelected);
-    public string FilterError
-    {
-        get => filterError;
-        private set
-        {
-            if (!Set(ref filterError, value)) return;
-            Notify(nameof(HasFilterError));
-            Notify(nameof(HasConditions));
-        }
-    }
+    public string FilterError { get => filterError; private set { if (Set(ref filterError, value)) Notify(nameof(HasFilterError)); } }
     public bool HasFilterError => FilterError.Length != 0;
-    public bool HasConditions => HasFilterError || !string.IsNullOrWhiteSpace(QuickSearch) || !string.IsNullOrWhiteSpace(IdFilter)
-        || !string.IsNullOrWhiteSpace(NameFilter) || !string.IsNullOrWhiteSpace(PhoneFilter) || OfficeFilter.HasValue
-        || RoleFilter.HasValue || ManagementFilter.HasValue || LoginFilter.HasValue || HiredFrom.HasValue || HiredTo.HasValue;
     public bool IsEmpty => Rows.Count == 0;
     public bool ShowEmptyState => hasLoaded && !IsLoading && IsEmpty && !HasFilterError;
     public int TotalCount => sourceRows.Count;
@@ -120,6 +107,7 @@ public sealed partial class EmployeeManagementViewModel : ViewModelBase
     public string VisibleTabText => $"表示中　{VisibleCount:N0}";
     public string HiddenTabText => $"非表示　{HiddenCount:N0}";
     public string CountText => $"{filteredRows.Length:N0} 件該当 / 全 {CurrentTabCount:N0} 件";
+    public string SelectionText => $"選択 {SelectedCount:N0} 件";
     private int CurrentTabCount => ActiveTab switch { EmployeeStatusTab.Visible => VisibleCount, EmployeeStatusTab.Hidden => HiddenCount, _ => TotalCount };
     public IReadOnlyList<int> PageSizes { get; } = [10, 20, 50, 100];
     public int PageSize
@@ -144,7 +132,6 @@ public sealed partial class EmployeeManagementViewModel : ViewModelBase
     internal EmployeeManagementViewModel(Func<EmployeeDirectory> loadDirectory)
     {
         this.loadDirectory = loadDirectory;
-        ClearSelectionCommand = new RelayCommand(ClearSelection, () => CanClearSelection);
         debounce.Tick += (_, _) => { debounce.Stop(); ApplyFilters(resetPage: true); };
         _ = LoadAsync();
     }
@@ -156,7 +143,7 @@ public sealed partial class EmployeeManagementViewModel : ViewModelBase
         try
         {
             var directory = await Task.Run(loadDirectory);
-            sourceRows = directory.Employees.Where(row => row.ManagementFlag == EmployeeService.ActiveFlag).Select(x => new EmployeeRow(x)).ToList();
+            sourceRows = directory.Employees.Select(x => new EmployeeRow(x)).ToList();
             foreach (var row in sourceRows) row.SelectionChanged = NotifySelection;
             offices = directory.Offices; roles = directory.Roles;
             OfficeOptions = Options(directory.Employees.Select(x => (x.OfficeId, x.OfficeName))
@@ -269,16 +256,11 @@ public sealed partial class EmployeeManagementViewModel : ViewModelBase
         if (criteria == value) return;
         criteria = value;
         Notify(property);
-        Notify(nameof(HasConditions));
-        if (DeferSearch(() => ApplyFilters(resetPage: true))) return;
-        debounce.Stop();
-        if (property is nameof(QuickSearch) or nameof(IdFilter) or nameof(NameFilter) or nameof(PhoneFilter)) debounce.Start();
-        else ApplyFilters(resetPage: true);
+        debounce.Stop(); debounce.Start();
     }
 
     private void ApplyFilters(bool resetPage = false)
     {
-        if (DeferSearch(() => ApplyFilters(resetPage))) return;
         debounce.Stop();
         FilterError = criteria.IsDateRangeValid ? "" : "入社日の開始日は終了日以前を指定してください。";
         var flag = ActiveTab switch { EmployeeStatusTab.Visible => EmployeeService.ActiveFlag, EmployeeStatusTab.Hidden => EmployeeService.HiddenFlag, _ => (int?)null };
@@ -318,8 +300,7 @@ public sealed partial class EmployeeManagementViewModel : ViewModelBase
     private void NotifySelection()
     {
         if (updatingSelection) return;
-        Notify(nameof(SelectedCount)); Notify(nameof(CanClearSelection)); Notify(nameof(CanHide));
-        ClearSelectionCommand.Refresh();
+        Notify(nameof(SelectedCount)); Notify(nameof(SelectionText)); Notify(nameof(CanClearSelection)); Notify(nameof(CanHide));
     }
     private void NotifyTabs()
     {

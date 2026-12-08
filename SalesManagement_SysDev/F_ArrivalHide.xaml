@@ -29,7 +29,8 @@
             <Border Grid.Row="2" Padding="20,0" BorderBrush="{StaticResource ThemeBorder}" BorderThickness="0,1,0,0">
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
                     <Button Content="キャンセル" Click="Cancel_Click" IsCancel="True" MinWidth="110" Height="38" Margin="0,0,8,0" />
-                    <Button Style="{StaticResource ThemeHideButton}" Content="非表示にする" Click="Confirm_Click" MinWidth="130" Height="38" IsEnabled="{Binding CanConfirm}" FontWeight="SemiBold" />
+                    <Button Content="非表示にする" Click="Confirm_Click" MinWidth="130" Height="38" IsEnabled="{Binding CanConfirm}"
+                            Background="{StaticResource ThemeDanger}" BorderBrush="{StaticResource ThemeDanger}" Foreground="White" FontWeight="SemiBold" />
                 </StackPanel>
             </Border>
         </Grid>

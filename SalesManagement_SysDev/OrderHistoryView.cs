@@ -173,7 +173,9 @@ public sealed partial class F_OrderManagement
         pendingBadge.Visibility = isHistoryView ? Visibility.Collapsed : Visibility.Visible;
         confirmedBadge.Visibility = isHistoryView ? Visibility.Collapsed : Visibility.Visible;
         draftsBadge.Visibility = isHistoryView ? Visibility.Collapsed : Visibility.Visible;
+        hiddenBadge.Visibility = isHistoryView ? Visibility.Collapsed : Visibility.Visible;
         allBadge.Visibility = isHistoryView ? Visibility.Collapsed : Visibility.Visible;
+        selectionCount.Visibility = isHistoryView ? Visibility.Collapsed : Visibility.Visible;
         listActions.Visibility = isHistoryView ? Visibility.Collapsed : Visibility.Visible;
         resultCount.Visibility = isHistoryView ? Visibility.Collapsed : Visibility.Visible;
         dateRangeLabel.Text = isHistoryView ? "操作期間（履歴日時）" : "受注期間（受注日）";
