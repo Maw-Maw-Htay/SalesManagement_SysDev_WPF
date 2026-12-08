@@ -1,5 +1,6 @@
 using System.Data;
 using System.Globalization;
+using System.IO;
 using Microsoft.EntityFrameworkCore;
 
 namespace SalesManagement_SysDev;
@@ -39,6 +40,10 @@ public sealed record SalesDetail(SalesRecord Sale, IReadOnlyList<SalesLineRecord
 public sealed record SalesOperationResult(bool Succeeded, string Message, int? SalesId = null);
 public sealed record SalesSearchCriteria(string Keyword, DateTime? StartDate, DateTime? EndDate,
     int? EmployeeId, int? OfficeId, decimal? MinimumAmount, decimal? MaximumAmount);
+public sealed record SalesMonthPoint(DateTime Month, int Count, decimal Amount);
+public enum SalesRankingCategory { Customer, Employee, Office }
+public sealed record SalesRankingEntry(int Rank, string Name, int Count, decimal Amount,
+    decimal SharePercent, decimal AverageAmount);
 
 public enum SalesStatusTab { All, Visible, Hidden }
 
@@ -187,6 +192,92 @@ public static class SalesService
             .Select(x => new SalesLineRecord(x.PrId, x.Pr.PrJcode, x.Pr.PrName, x.SaQuantity, x.SaPrTotalPrice))
             .ToList();
         return new(sale, lines);
+    }
+
+    public static IReadOnlyList<SalesMonthPoint> BuildMonthlySeries(
+        IReadOnlyList<SalesRecord> sales, DateTime startDate, DateTime endDate)
+    {
+        if (startDate.Date > endDate.Date) throw new ArgumentException("開始日は終了日以前の日付を指定してください。");
+        var firstMonth = new DateTime(startDate.Year, startDate.Month, 1);
+        var lastMonth = new DateTime(endDate.Year, endDate.Month, 1);
+        var afterLastMonth = lastMonth.AddMonths(1);
+        var grouped = sales.Where(x => x.ManagementFlag == ActiveFlag
+                && x.SaleDate.Date >= firstMonth && x.SaleDate.Date < afterLastMonth)
+            .GroupBy(x => new DateTime(x.SaleDate.Year, x.SaleDate.Month, 1))
+            .ToDictionary(x => x.Key, x => new SalesSummary(x.Count(), x.Sum(y => y.Amount)));
+
+        var result = new List<SalesMonthPoint>();
+        for (var month = firstMonth; month <= lastMonth; month = month.AddMonths(1))
+        {
+            var summary = grouped.GetValueOrDefault(month, new SalesSummary(0, 0m));
+            result.Add(new(month, summary.Count, summary.TotalAmount));
+        }
+        return result;
+    }
+
+    public static IReadOnlyList<SalesRankingEntry> BuildRanking(
+        IReadOnlyList<SalesRecord> sales, DateTime startDate, DateTime endDate, SalesRankingCategory category)
+    {
+        if (startDate.Date > endDate.Date) throw new ArgumentException("開始日は終了日以前の日付を指定してください。");
+        var start = startDate.Date;
+        var endExclusive = endDate.Date.AddDays(1);
+        var selected = sales.Where(x => x.ManagementFlag == ActiveFlag
+            && x.SaleDate.Date >= start && x.SaleDate.Date < endExclusive).ToArray();
+        var total = selected.Sum(x => x.Amount);
+
+        var groups = category switch
+        {
+            SalesRankingCategory.Customer => selected.GroupBy(x => x.CustomerId)
+                .Select(g => new { Id = g.Key, Name = g.First().CustomerName, Rows = g.ToArray() }),
+            SalesRankingCategory.Employee => selected.GroupBy(x => x.EmployeeId)
+                .Select(g => new { Id = g.Key, Name = g.First().EmployeeName, Rows = g.ToArray() }),
+            SalesRankingCategory.Office => selected.GroupBy(x => x.OfficeId)
+                .Select(g => new { Id = g.Key, Name = g.First().OfficeName, Rows = g.ToArray() }),
+            _ => throw new ArgumentOutOfRangeException(nameof(category))
+        };
+
+        return groups.Select(g => new
+            {
+                g.Id,
+                g.Name,
+                Count = g.Rows.Length,
+                Amount = g.Rows.Sum(x => x.Amount)
+            })
+            .OrderByDescending(g => g.Amount)
+            .ThenBy(g => g.Name, StringComparer.CurrentCulture)
+            .ThenBy(g => g.Id)
+            .Take(10)
+            .Select((g, index) => new SalesRankingEntry(index + 1, g.Name, g.Count, g.Amount,
+                total == 0m ? 0m : g.Amount / total * 100m,
+                g.Count == 0 ? 0m : g.Amount / g.Count))
+            .ToArray();
+    }
+
+    public static async Task WriteCsvAsync(SalesSearchCriteria criteria, SalesStatusTab tab,
+        TextWriter output, CancellationToken cancellationToken = default)
+    {
+        if (!CanView) throw new UnauthorizedAccessException("売上情報を出力する権限がありません。");
+        var authorizedSales = Load().Sales;
+        var validationError = SalesFilter.Validate(criteria);
+        if (validationError != null) throw new ArgumentException(validationError, nameof(criteria));
+        var sales = authorizedSales.Where(sale => SalesFilter.Matches(sale, criteria, tab)).ToArray();
+
+        await output.WriteLineAsync("売上番号,売上日,注文番号,顧客名,担当社員,営業所,売上金額,管理状態".AsMemory(), cancellationToken)
+            .ConfigureAwait(false);
+        foreach (var sale in sales)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var line = string.Join(",",
+                SpreadsheetCsv.EscapeText(sale.Code),
+                SpreadsheetCsv.EscapeText(sale.SaleDate.ToString("yyyy/MM/dd", CultureInfo.InvariantCulture)),
+                SpreadsheetCsv.EscapeText(sale.OrderCode),
+                SpreadsheetCsv.EscapeText(sale.CustomerName),
+                SpreadsheetCsv.EscapeText(sale.EmployeeName),
+                SpreadsheetCsv.EscapeText(sale.OfficeName),
+                sale.Amount.ToString("0.############################", CultureInfo.InvariantCulture),
+                SpreadsheetCsv.EscapeText(sale.ManagementLabel));
+            await output.WriteLineAsync(line.AsMemory(), cancellationToken).ConfigureAwait(false);
+        }
     }
 
     public static SalesOperationResult Hide(int actorId, int salesId, string? reason)
