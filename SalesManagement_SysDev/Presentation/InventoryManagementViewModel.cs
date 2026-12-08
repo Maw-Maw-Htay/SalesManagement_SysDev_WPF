@@ -6,7 +6,7 @@ namespace SalesManagement_SysDev;
 
 internal enum InventorySaveScope { Filtered, Marked, All }
 
-public sealed class InventoryManagementViewModel : ViewModelBase
+public sealed partial class InventoryManagementViewModel : ViewModelBase
 {
     private readonly DispatcherTimer debounce = new() { Interval = TimeSpan.FromMilliseconds(280) };
     private readonly Func<InventoryFilters, int, int, bool, CancellationToken, Task<InventoryPage>> loadPage;
@@ -50,12 +50,14 @@ public sealed class InventoryManagementViewModel : ViewModelBase
     public int PageCount => matchCount == 0 ? 1 : (matchCount - 1) / pageSize + 1;
     public IReadOnlyList<int> PageSizes { get; } = [10, 20, 50, 100];
     public bool StorageReady { get; private set; }
+    public bool CanViewHidden => InventoryService.CanManage;
     public bool IsHiddenTab => hiddenTab;
     public string VisibilityActionText => hiddenTab ? "再表示" : "非表示";
     public string StorageNotice => displayedFilters != null && !StorageReady
-        ? "在庫更新・非表示・発注方式・履歴を使うには、在庫管理用のデータベース更新が必要です。" : "";
+        ? "在庫更新・非表示・発注方式を使うには、在庫管理用のデータベース更新が必要です。" : "";
     public IReadOnlyList<InventoryRowData> Selection => Rows.Where(row => row.IsMarked).ToArray();
-    public string SelectionText => $"{Rows.Count(row => row.IsMarked):N0}件選択中";
+    public int SelectedCount => Rows.Count(row => row.IsMarked);
+    public RelayCommand ClearSelectionCommand { get; }
     public bool CanSelectPage => CanUseDisplayedFilters && Rows.Count > 0;
     public bool? PageSelection => Rows.Count == 0 || Rows.All(row => !row.IsMarked) ? false
         : Rows.All(row => row.IsMarked) ? true : null;
@@ -68,7 +70,6 @@ public sealed class InventoryManagementViewModel : ViewModelBase
     internal bool CanChangeVisibility(InventoryRowData row) => StorageReady && CanUseDisplayedFilters && InventoryService.CanManage
         && row.ManagementFlag == (hiddenTab ? InventoryService.HiddenFlag : 0);
     internal bool CanSetPolicy(InventoryRowData row) => CanChangeVisibility(row) && row.ManagementFlag == 0;
-    internal bool CanOpenHistory => StorageReady && CanUseDisplayedFilters && InventoryService.CanView;
     public int PageSize
     {
         get => pageSize;
@@ -84,6 +85,7 @@ public sealed class InventoryManagementViewModel : ViewModelBase
     internal InventoryManagementViewModel(Func<InventoryFilters, int, int, bool, CancellationToken, Task<InventoryPage>> loadPage)
     {
         this.loadPage = loadPage;
+        ClearSelectionCommand = new RelayCommand(() => SetPageSelection(false), () => SelectedCount > 0);
         debounce.Tick += (_, _) => { debounce.Stop(); _ = RefreshAsync(1); };
     }
 
@@ -96,22 +98,27 @@ public sealed class InventoryManagementViewModel : ViewModelBase
     internal Task RefreshAfterMutationAsync()
     {
         summaryNeeded = true;
-        foreach (var row in Rows) row.IsMarked = false;
+        SetPageSelection(false);
         return RefreshAsync(currentPage, preserveRows: true);
     }
 
     internal void TogglePageSelection()
     {
         if (!CanSelectPage) return;
-        var select = PageSelection != true;
+        SetPageSelection(PageSelection != true);
+    }
+
+    private void SetPageSelection(bool select)
+    {
         foreach (var row in Rows) row.IsMarked = select;
         NotifySelection();
     }
 
     internal void NotifySelection()
     {
-        Notify(nameof(SelectionText)); Notify(nameof(PageSelection)); Notify(nameof(CanSelectPage));
+        Notify(nameof(SelectedCount)); Notify(nameof(PageSelection)); Notify(nameof(CanSelectPage));
         Notify(nameof(CanAdjustSelected)); Notify(nameof(CanChangeSelectedVisibility));
+        ClearSelectionCommand.Refresh();
     }
 
     public async Task ExportAsync(TextWriter output) => await SaveAsync(InventorySaveScope.Filtered, output, default);
@@ -142,9 +149,10 @@ public sealed class InventoryManagementViewModel : ViewModelBase
 
     public Task SelectConditionAsync(InventoryCondition? condition, bool hidden = false)
     {
+        if (hidden && !CanViewHidden) return Task.CompletedTask;
         selectedCondition = condition;
         hiddenTab = hidden;
-        Notify(nameof(IsHiddenTab)); Notify(nameof(VisibilityActionText));
+        Notify(nameof(IsHiddenTab)); Notify(nameof(VisibilityActionText)); Notify(nameof(CanViewHidden));
         return RefreshAsync(1);
     }
 
@@ -186,6 +194,7 @@ public sealed class InventoryManagementViewModel : ViewModelBase
 
     private void ScheduleSearch()
     {
+        if (DeferSearch(() => _ = RefreshAsync(1))) return;
         request?.Cancel();
         queryPending = true;
         summaryNeeded = true;
@@ -196,6 +205,7 @@ public sealed class InventoryManagementViewModel : ViewModelBase
 
     private async Task RefreshAsync(int page, bool preserveRows = false)
     {
+        if (DeferSearch(() => _ = RefreshAsync(page, preserveRows))) return;
         debounce.Stop();
         request?.Cancel();
         using var next = new CancellationTokenSource();

@@ -58,7 +58,7 @@ public sealed class PurchaseOrderRow : ViewModelBase
     public PurchaseOrderRow(PurchaseOrderRecord data) => Data = data;
 }
 
-public sealed class PurchaseOrderManagementViewModel : ViewModelBase, IDisposable
+public sealed partial class PurchaseOrderManagementViewModel : ViewModelBase, IDisposable
 {
     private readonly DispatcherTimer debounce = new() { Interval = TimeSpan.FromMilliseconds(300) };
     private IReadOnlyList<PurchaseOrderRecord> source = [];
@@ -91,11 +91,11 @@ public sealed class PurchaseOrderManagementViewModel : ViewModelBase, IDisposabl
     public string Keyword { get => keyword; set { if (Set(ref keyword, value ?? "")) ScheduleSearch(); } }
     public string OrderCode { get => orderCode; set { if (Set(ref orderCode, value)) ScheduleSearch(); } }
     public string ProductFilter { get => productFilter; set { if (Set(ref productFilter, value)) ScheduleSearch(); } }
-    public DateTime? StartDate { get => startDate; set { if (Set(ref startDate, value?.Date)) ScheduleSearch(); } }
-    public DateTime? EndDate { get => endDate; set { if (Set(ref endDate, value?.Date)) ScheduleSearch(); } }
-    public int MakerSelection { get => makerSelection; set { if (Set(ref makerSelection, value)) ScheduleSearch(); } }
-    public int EmployeeSelection { get => employeeSelection; set { if (Set(ref employeeSelection, value)) ScheduleSearch(); } }
-    public PurchaseProgressFilter SelectedProgress { get => selectedProgress; set { if (Set(ref selectedProgress, value)) ScheduleSearch(); } }
+    public DateTime? StartDate { get => startDate; set { if (Set(ref startDate, value?.Date)) ScheduleSearch(immediate: true); } }
+    public DateTime? EndDate { get => endDate; set { if (Set(ref endDate, value?.Date)) ScheduleSearch(immediate: true); } }
+    public int MakerSelection { get => makerSelection; set { if (Set(ref makerSelection, value)) ScheduleSearch(immediate: true); } }
+    public int EmployeeSelection { get => employeeSelection; set { if (Set(ref employeeSelection, value)) ScheduleSearch(immediate: true); } }
+    public PurchaseProgressFilter SelectedProgress { get => selectedProgress; set { if (Set(ref selectedProgress, value)) ScheduleSearch(immediate: true); } }
     public string Feedback { get => feedback; private set => Set(ref feedback, value); }
     public string SearchError { get => searchError; private set { if (Set(ref searchError, value)) Notify(nameof(ShowSearchError)); } }
     public bool ShowSearchError => !string.IsNullOrWhiteSpace(SearchError);
@@ -110,7 +110,8 @@ public sealed class PurchaseOrderManagementViewModel : ViewModelBase, IDisposabl
     public bool CanHide => PurchaseOrderService.CanHide && !IsLoading && !IsBusy
         && !searchPending && ActiveTab != PurchaseManagementTab.Hidden && SelectedRow is { IsSelectable: true };
     public bool CanClearSelection => SelectedRow != null;
-    public string SelectionText => SelectedRow == null ? "選択なし" : "選択 1 件";
+    public RelayCommand ClearSelectionCommand { get; }
+    public int SelectedCount => SelectedRow == null ? 0 : 1;
     public bool CanViewHidden => PurchaseOrderService.CanViewHidden;
     public int TotalCount => source.Count;
     public int VisibleCount => source.Count(x => x.ManagementFlag == PurchaseOrderService.ActiveFlag);
@@ -162,6 +163,7 @@ public sealed class PurchaseOrderManagementViewModel : ViewModelBase, IDisposabl
 
     internal PurchaseOrderManagementViewModel(bool loadOnCreate)
     {
+        ClearSelectionCommand = new RelayCommand(ClearSelection, () => CanClearSelection);
         debounce.Tick += async (_, _) => { debounce.Stop(); await ApplyFiltersAsync(); };
         if (loadOnCreate) _ = LoadAsync();
     }
@@ -174,7 +176,7 @@ public sealed class PurchaseOrderManagementViewModel : ViewModelBase, IDisposabl
         try
         {
             var directory = await Task.Run(PurchaseOrderService.Load);
-            source = directory.Orders;
+            source = directory.Orders.Where(row => row.ManagementFlag == PurchaseOrderService.ActiveFlag).ToArray();
             makers = directory.Makers;
             employees = directory.Employees;
             summary = directory.Summary;
@@ -258,18 +260,21 @@ public sealed class PurchaseOrderManagementViewModel : ViewModelBase, IDisposabl
         finally { IsBusy = false; }
     }
 
-    private void ScheduleSearch()
+    private void ScheduleSearch(bool immediate = false)
     {
+        if (DeferSearch(() => ScheduleSearch(immediate: true))) return;
         Interlocked.Increment(ref searchRevision);
         searchPending = true;
         Notify(nameof(HasConditions));
         NotifyPaging();
         debounce.Stop();
-        if (!isDisposed) debounce.Start();
+        if (!isDisposed) if (immediate) _ = ApplyFiltersAsync(); else debounce.Start();
     }
 
     private async Task ApplyFiltersAsync()
     {
+        if (DeferSearch(() => _ = ApplyFiltersAsync())) return;
+        debounce.Stop();
         debounce.Stop();
         var revision = Interlocked.Increment(ref searchRevision);
         searchPending = true;
@@ -381,7 +386,7 @@ public sealed class PurchaseOrderManagementViewModel : ViewModelBase, IDisposabl
         try
         {
             var directory = await Task.Run(PurchaseOrderService.Load);
-            source = directory.Orders;
+            source = directory.Orders.Where(row => row.ManagementFlag == PurchaseOrderService.ActiveFlag).ToArray();
             makers = directory.Makers; employees = directory.Employees; summary = directory.Summary;
             Notify(nameof(MakerOptions)); Notify(nameof(EmployeeOptions));
             Notify(nameof(TotalSummaryText)); Notify(nameof(OutstandingSummaryText));
@@ -422,7 +427,8 @@ public sealed class PurchaseOrderManagementViewModel : ViewModelBase, IDisposabl
     private void NotifyEmptyState() { Notify(nameof(EmptyTitle)); Notify(nameof(EmptyDescription)); Notify(nameof(ShowEmptyState)); }
     private void NotifySelection()
     {
-        Notify(nameof(SelectedRow)); Notify(nameof(CanHide)); Notify(nameof(CanClearSelection)); Notify(nameof(SelectionText));
+        Notify(nameof(SelectedRow)); Notify(nameof(CanHide)); Notify(nameof(CanClearSelection)); Notify(nameof(SelectedCount));
+        ClearSelectionCommand.Refresh();
     }
     private void NotifyActions()
     {

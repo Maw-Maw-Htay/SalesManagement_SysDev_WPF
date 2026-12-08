@@ -133,6 +133,7 @@ public static partial class InventoryService
     internal static async Task<InventoryPage> ReadPageAsync(SalesManagementContext db, InventoryFilters filters,
         int page, int pageSize, bool includeSummary, CancellationToken cancellationToken)
     {
+        if (filters.Hidden && !CanManage) throw new UnauthorizedAccessException("非表示の在庫情報を表示する権限がありません。");
         var storageReady = await HasManagementStorageAsync(db, cancellationToken);
         var balances = QueryBalances(db, storageReady);
         var summary = includeSummary

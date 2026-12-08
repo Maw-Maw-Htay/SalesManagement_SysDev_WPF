@@ -53,7 +53,7 @@ public sealed class WarehouseMovementRow : ViewModelBase
     public WarehouseMovementRow(WarehouseMovementRecord data) => Data = data;
 }
 
-public sealed class WarehouseMovementViewModel : ViewModelBase, IDisposable
+public sealed partial class WarehouseMovementViewModel : ViewModelBase, IDisposable
 {
     private readonly DispatcherTimer debounce = new() { Interval = TimeSpan.FromMilliseconds(280) };
     private readonly Func<WarehouseMovementDirectory> loadDirectory;
@@ -67,7 +67,7 @@ public sealed class WarehouseMovementViewModel : ViewModelBase, IDisposable
     private DateTime? startDate, endDate;
     private int primarySelection, employeeSelection, searchRevision;
     private bool filtersExpanded = true, isLoading, isDisposed;
-    private WarehouseBusinessStatusFilter tabStatus;
+    private WarehouseBusinessStatusFilter tabStatus = WarehouseBusinessStatusFilter.Unconfirmed;
     private IReadOnlyList<WarehouseMovementRecord> filtered = [];
     private int page = 1, pageSize = 20;
     private string outboundCode = "", relatedCode = "", customer = "", product = "", dateError = "";
@@ -76,6 +76,7 @@ public sealed class WarehouseMovementViewModel : ViewModelBase, IDisposable
     private string receiptNumber = "", purchaseNumber = "", supplier = "", productCode = "", productName = "";
     private DateTime? purchaseFrom, purchaseTo;
     private WarehouseMovementRow? selectedReceipt;
+    private WarehouseMovementRow? selectedOutboundRow;
     private Func<WarehouseMovementRecord, IComparable?>? sortKey;
     private bool descending;
 
@@ -112,8 +113,8 @@ public sealed class WarehouseMovementViewModel : ViewModelBase, IDisposable
     public string Supplier { get => supplier; set { if (Set(ref supplier, value ?? "")) ScheduleSearch(); } }
     public string ReceiptProductCode { get => productCode; set { if (Set(ref productCode, value ?? "")) ScheduleSearch(); } }
     public string ReceiptProductName { get => productName; set { if (Set(ref productName, value ?? "")) ScheduleSearch(); } }
-    public DateTime? PurchaseFrom { get => purchaseFrom; set { if (Set(ref purchaseFrom, value?.Date)) ScheduleSearch(); } }
-    public DateTime? PurchaseTo { get => purchaseTo; set { if (Set(ref purchaseTo, value?.Date)) ScheduleSearch(); } }
+    public DateTime? PurchaseFrom { get => purchaseFrom; set { if (Set(ref purchaseFrom, value?.Date)) ScheduleSearch(immediate: true); } }
+    public DateTime? PurchaseTo { get => purchaseTo; set { if (Set(ref purchaseTo, value?.Date)) ScheduleSearch(immediate: true); } }
     public string OutboundCode { get => outboundCode; set { if (Set(ref outboundCode, value ?? "")) ScheduleSearch(); } }
     public string RelatedCode { get => relatedCode; set { if (Set(ref relatedCode, value ?? "")) ScheduleSearch(); } }
     public string Customer { get => customer; set { if (Set(ref customer, value ?? "")) ScheduleSearch(); } }
@@ -121,18 +122,19 @@ public sealed class WarehouseMovementViewModel : ViewModelBase, IDisposable
     public int ArrivalSelection
     {
         get => arrivalFilter.HasValue ? (int)arrivalFilter.Value : -1;
-        set { if (Set(ref arrivalFilter, value < 0 ? null : (OutboundArrivalStatus?)value)) ScheduleSearch(); }
+        set { if (Set(ref arrivalFilter, value < 0 ? null : (OutboundArrivalStatus?)value)) ScheduleSearch(immediate: true); }
     }
     public IReadOnlyList<WarehouseLookupOption> ArrivalOptions { get; } =
         [new(-1, "すべて"), new(0, "未連携"), new(1, "入荷未確定"), new(2, "入荷済み"), new(3, "要確認")];
-    public DateTime? StartDate { get => startDate; set { if (Set(ref startDate, value?.Date)) ScheduleSearch(); } }
-    public DateTime? EndDate { get => endDate; set { if (Set(ref endDate, value?.Date)) ScheduleSearch(); } }
-    public int PrimarySelection { get => primarySelection; set { if (Set(ref primarySelection, value)) ScheduleSearch(); } }
-    public int EmployeeSelection { get => employeeSelection; set { if (Set(ref employeeSelection, value)) ScheduleSearch(); } }
-    public WarehouseBusinessStatusFilter SelectedStatus { get => selectedStatus; set { if (Set(ref selectedStatus, value)) ScheduleSearch(); } }
+    public DateTime? StartDate { get => startDate; set { if (Set(ref startDate, value?.Date)) ScheduleSearch(immediate: true); } }
+    public DateTime? EndDate { get => endDate; set { if (Set(ref endDate, value?.Date)) ScheduleSearch(immediate: true); } }
+    public int PrimarySelection { get => primarySelection; set { if (Set(ref primarySelection, value)) ScheduleSearch(immediate: true); } }
+    public int EmployeeSelection { get => employeeSelection; set { if (Set(ref employeeSelection, value)) ScheduleSearch(immediate: true); } }
+    public WarehouseBusinessStatusFilter SelectedStatus { get => selectedStatus; set { if (Set(ref selectedStatus, value)) ScheduleSearch(immediate: true); } }
     public string Feedback { get => feedback; private set => Set(ref feedback, value); }
     public string SearchError { get => searchError; private set { if (Set(ref searchError, value)) NotifyEmpty(); } }
     public WarehouseManagementTab ActiveTab { get => activeTab; private set { if (Set(ref activeTab, value)) NotifyTabCounts(); } }
+    public WarehouseBusinessStatusFilter TabStatus => tabStatus;
     public bool IsFiltersExpanded { get => filtersExpanded; set { if (Set(ref filtersExpanded, value)) Notify(nameof(FiltersToggleLabel)); } }
     public string FiltersToggleLabel => IsFiltersExpanded ? "詳細条件を折りたたむ" : "詳細条件を展開";
     public bool IsLoading { get => isLoading; private set { if (Set(ref isLoading, value)) { Notify(nameof(CanReload)); Notify(nameof(CanConfirmReceipt)); NotifyPages(); } } }
@@ -165,8 +167,14 @@ public sealed class WarehouseMovementViewModel : ViewModelBase, IDisposable
     public string InboundListTitle => ShowingInboundHistory ? "入庫履歴" : "入庫一覧";
     public string InboundHistoryButtonText => ShowingInboundHistory ? "入庫一覧に戻る" : "入庫履歴";
     public WarehouseMovementRow? SelectedReceipt => selectedReceipt;
+    public WarehouseMovementRow? SelectedOutboundRow
+    {
+        get => selectedOutboundRow;
+        set { if (Set(ref selectedOutboundRow, value)) NotifySelection(); }
+    }
     public bool CanConfirmReceipt => !IsLoading && !ShowingInboundHistory && selectedReceipt is { CanSelectInbound: true };
-    public string ReceiptSelectionText => selectedReceipt == null ? "選択 0 件" : "選択 1 件";
+    public int SelectedCount => (Kind == WarehouseMovementKind.Inbound ? selectedReceipt : selectedOutboundRow) == null ? 0 : 1;
+    public RelayCommand ClearSelectionCommand { get; }
     public string ReceiptSelectionAction => selectedReceipt?.Data.IsAwaitingReceipt == true ? "入庫確認" : "選択を確定";
     public IReadOnlyList<int> PageSizes { get; }
     public int PageSize { get => pageSize; set { if (PageSizes.Contains(value) && Set(ref pageSize, value)) SetPage(1); } }
@@ -213,6 +221,7 @@ public sealed class WarehouseMovementViewModel : ViewModelBase, IDisposable
         Kind = kind;
         PageSizes = kind == WarehouseMovementKind.Inbound ? [5, 10, 20, 50, 100] : [20, 50, 100];
         this.loadDirectory = loadDirectory ?? (kind == WarehouseMovementKind.Inbound ? WarehousingService.Load : OutboundService.Load);
+        ClearSelectionCommand = new RelayCommand(ClearSelection, () => SelectedCount > 0);
         debounce.Tick += async (_, _) => { debounce.Stop(); await ApplyFiltersAsync(); };
         if (loadOnCreate) _ = LoadAsync();
     }
@@ -226,7 +235,7 @@ public sealed class WarehouseMovementViewModel : ViewModelBase, IDisposable
         {
             var directory = await Task.Run(loadDirectory);
             if (isDisposed) return;
-            source = directory.Records;
+            source = directory.Records.Where(row => row.ManagementFlag == WarehousingService.ActiveFlag).ToArray();
             primaryOptions = directory.PrimaryOptions;
             employees = directory.Employees;
             summary = directory.Summary;
@@ -255,6 +264,7 @@ public sealed class WarehouseMovementViewModel : ViewModelBase, IDisposable
     {
         if (tab == WarehouseManagementTab.Hidden && !CanViewHidden) tab = WarehouseManagementTab.Visible;
         tabStatus = status;
+        Notify(nameof(TabStatus));
         ActiveTab = tab;
         _ = ApplyFiltersAsync();
     }
@@ -278,7 +288,20 @@ public sealed class WarehouseMovementViewModel : ViewModelBase, IDisposable
         selectedReceipt = ReferenceEquals(previous, row) ? null : row;
         if (previous != null) previous.SelectedForConfirmation = false;
         if (selectedReceipt != null) selectedReceipt.SelectedForConfirmation = true;
-        Notify(nameof(SelectedReceipt)); Notify(nameof(CanConfirmReceipt)); Notify(nameof(ReceiptSelectionText)); Notify(nameof(ReceiptSelectionAction));
+        Notify(nameof(SelectedReceipt)); Notify(nameof(CanConfirmReceipt)); Notify(nameof(ReceiptSelectionAction));
+        NotifySelection();
+    }
+
+    private void ClearSelection()
+    {
+        if (Kind == WarehouseMovementKind.Inbound) SelectReceipt(null);
+        else SelectedOutboundRow = null;
+    }
+
+    private void NotifySelection()
+    {
+        Notify(nameof(SelectedCount));
+        ClearSelectionCommand.Refresh();
     }
 
     public void ClearConditions()
@@ -294,17 +317,20 @@ public sealed class WarehouseMovementViewModel : ViewModelBase, IDisposable
         _ = ApplyFiltersAsync();
     }
 
-    private void ScheduleSearch()
+    private void ScheduleSearch(bool immediate = false)
     {
+        if (DeferSearch(() => ScheduleSearch(immediate: true))) return;
         if (isDisposed) return;
         Interlocked.Increment(ref searchRevision);
         Notify(nameof(HasConditions)); Notify(nameof(InboundAdvancedCount)); Notify(nameof(HasInboundAdvanced));
         debounce.Stop();
-        debounce.Start();
+        if (immediate) _ = ApplyFiltersAsync(); else debounce.Start();
     }
 
     private async Task ApplyFiltersAsync()
     {
+        if (DeferSearch(() => _ = ApplyFiltersAsync())) return;
+        debounce.Stop();
         debounce.Stop();
         var revision = Interlocked.Increment(ref searchRevision);
         var criteria = new WarehouseMovementSearchCriteria(Keyword, StartDate, EndDate,
@@ -370,7 +396,7 @@ public sealed class WarehouseMovementViewModel : ViewModelBase, IDisposable
     public void SetPage(int requested)
     {
         page = Math.Clamp(requested, 1, PageCount);
-        if (selectedReceipt != null) SelectReceipt(null);
+        if (SelectedCount > 0) ClearSelection();
         Rows.Clear();
         foreach (var record in filtered.Skip((page - 1) * PageSize).Take(PageSize)) Rows.Add(new WarehouseMovementRow(record));
         if (Kind == WarehouseMovementKind.Inbound)

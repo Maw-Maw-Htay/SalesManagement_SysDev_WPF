@@ -273,15 +273,20 @@ internal static class Program
                   && Descendants<LucideIcon>(actionButtons[1]).Any(icon => icon.Data != null),
                 "authorized purchase list shows advanced search, icon-labeled reload, then registration at the right edge");
             var searchField = (Border)listView.FindName("QuickSearchField");
-            var reset = Descendants<Button>(searchField).Single(button => AutomationProperties.GetName(button) == "条件クリア");
+            var search = Descendants<SearchBarControl>(searchField).Single();
+            var reset = (Button)search.Template.FindName("PART_Clear", search);
             var listModel = (PurchaseOrderManagementViewModel)listView.DataContext;
-            Check(!reset.IsVisible && reset.Content is LucideIcon, "purchase search uses an in-field reset icon only when there are conditions");
+            Check(!reset.IsVisible && reset.Content is LucideIcon, "purchase search shows the in-field clear icon for keywords");
             listModel.OrderCode = "PO-1234";
             Pump();
-            Check(reset.IsVisible && !listModel.IsFiltersExpanded, "the reset icon is visible for an advanced condition with the panel closed");
+            Check(!reset.IsVisible && !listModel.IsFiltersExpanded, "an advanced condition keeps the keyword clear icon hidden");
+            search.Text = "仕入先";
+            Pump();
+            Check(reset.IsVisible, "typing a keyword shows the clear icon");
             Click(reset);
             Pump();
-            Check(!listModel.HasConditions && !reset.IsVisible && !listModel.IsFiltersExpanded, "reset clears the conditions and preserves the collapsed panel");
+            Check(search.Text == "" && listModel.OrderCode == "PO-1234" && !reset.IsVisible && !listModel.IsFiltersExpanded,
+                "clearing the keyword preserves the advanced condition and the collapsed panel");
             Click(registerButton);
             Pump();
             Check(pageHost.Content is F_HattyuRegister && shell.Title == "発注登録"

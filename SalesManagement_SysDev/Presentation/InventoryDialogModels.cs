@@ -174,8 +174,8 @@ internal sealed class InventoryReorderDialogModel(InventoryRowData product, Inve
         InventoryService.SaveReorderAsync(Product.ProductId, snapshot.Version, Policy);
 }
 
-internal sealed class InventoryHistoryDialogModel(InventoryRowData product,
-    Func<int, DateTime?, DateTime?, int?, int, Task<InventoryHistoryPage>>? read = null) : InventoryDialogModel
+internal sealed class InventoryHistoryDialogModel(
+    Func<string, DateTime?, DateTime?, int?, int, Task<InventoryHistoryPage>>? read = null) : InventoryDialogModel
 {
     private IReadOnlyList<InventoryHistoryEntry> entries = [];
     private IReadOnlyList<InventoryHistoryActor> actors = [new(0, "すべての担当者")];
@@ -183,7 +183,7 @@ internal sealed class InventoryHistoryDialogModel(InventoryRowData product,
     private bool dateError;
     public override string Title => "在庫更新履歴";
     public override bool IsReadOnly => true;
-    public string ProductTitle => $"{product.DisplayCode}　{product.ProductName}";
+    public string ProductSearch { get; set; } = "";
     public DateTime? From { get; set; }
     public DateTime? To { get; set; }
     public int SelectedActorId { get; set; }
@@ -203,7 +203,7 @@ internal sealed class InventoryHistoryDialogModel(InventoryRowData product,
         try
         {
             var actor = SelectedActorId;
-            var result = await (read ?? InventoryService.LoadHistoryAsync)(product.ProductId, From, To,
+            var result = await (read ?? InventoryService.SearchHistoryAsync)(ProductSearch, From, To,
                 actor == 0 ? null : actor, direction == 0 ? 1 : page + direction);
             Entries = result.Entries;
             var nextActors = new[] { new InventoryHistoryActor(0, "すべての担当者") }.Concat(result.Actors).ToArray();
@@ -214,6 +214,14 @@ internal sealed class InventoryHistoryDialogModel(InventoryRowData product,
             pageCount = Math.Max(1, (result.Count - 1) / result.PageSize + 1);
             Notify(nameof(PageText));
             Feedback = result.Count == 0 ? "条件に一致する履歴がありません。" : "";
+        }
+        catch (InvalidOperationException ex) when (ex.Message == InventoryService.HistoryStorageNotReady)
+        {
+            Feedback = InventoryService.HistoryStorageNotReady;
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            Feedback = ex.Message;
         }
         catch (Exception ex)
         {

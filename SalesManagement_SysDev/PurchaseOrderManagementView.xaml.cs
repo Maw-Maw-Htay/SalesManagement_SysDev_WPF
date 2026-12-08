@@ -23,6 +23,7 @@ public partial class PurchaseOrderManagementView : UserControl
         this.viewModel = viewModel;
         viewModel.IsFiltersExpanded = false;
         DataContext = viewModel;
+        viewModel.SearchUi.Cleared += invalidDates.Clear;
         UpdateTabs(viewModel.CanViewHidden ? VisibleTab : AllTab);
         Loaded += (_, _) => RegisterPurchaseButton.Visibility = Window.GetWindow(this) is F_Main && PurchaseOrderService.CanRegister
             ? Visibility.Visible : Visibility.Collapsed;
@@ -48,7 +49,6 @@ public partial class PurchaseOrderManagementView : UserControl
     private void ClearQuickSearch_Click(object sender, RoutedEventArgs e) { viewModel.Keyword = ""; QuickSearch.Focus(); }
     private void AllTab_Click(object sender, RoutedEventArgs e) => SelectTab(AllTab, PurchaseManagementTab.All);
     private void VisibleTab_Click(object sender, RoutedEventArgs e) => SelectTab(VisibleTab, PurchaseManagementTab.Visible);
-    private void HiddenTab_Click(object sender, RoutedEventArgs e) => SelectTab(HiddenTab, PurchaseManagementTab.Hidden);
     private void WaitingTab_Click(object sender, RoutedEventArgs e) => SelectTab(WaitingTab, PurchaseManagementTab.Visible, PurchaseProgressFilter.Waiting);
     private void PartialTab_Click(object sender, RoutedEventArgs e) => SelectTab(PartialTab, PurchaseManagementTab.Visible, PurchaseProgressFilter.Partial);
     private void ReceivedTab_Click(object sender, RoutedEventArgs e) => SelectTab(ReceivedTab, PurchaseManagementTab.Visible, PurchaseProgressFilter.Received);
@@ -61,7 +61,7 @@ public partial class PurchaseOrderManagementView : UserControl
 
     private void UpdateTabs(MenuItem active)
     {
-        foreach (var tab in new[] { AllTab, VisibleTab, HiddenTab, WaitingTab, PartialTab, ReceivedTab })
+        foreach (var tab in new[] { AllTab, VisibleTab, WaitingTab, PartialTab, ReceivedTab })
             tab.IsChecked = ReferenceEquals(tab, active);
     }
 
@@ -114,7 +114,6 @@ public partial class PurchaseOrderManagementView : UserControl
 
     private void View_SizeChanged(object sender, SizeChangedEventArgs e)
     {
-        FilterFields.Columns = e.NewSize.Width < 610 ? 2 : 4;
         FilterScroll.MaxHeight = Math.Clamp(e.NewSize.Height - 385, 48, 132);
     }
 
@@ -161,23 +160,6 @@ public partial class PurchaseOrderManagementView : UserControl
         {
             System.Diagnostics.Debug.WriteLine(ex);
             F_OrderNotice.Show(Window.GetWindow(this), "発注書", "発注情報を読み込めませんでした。再読込してからお試しください。", OrderNoticeKind.Error);
-        }
-        finally { isOpeningDetail = false; }
-    }
-
-    private async void History_Click(object sender, RoutedEventArgs e)
-    {
-        if (isOpeningDetail) return;
-        isOpeningDetail = true;
-        try
-        {
-            var receipts = await Task.Run(PurchaseOrderService.LoadReceipts);
-            new PurchaseReceiptHistoryWindow(receipts) { Owner = Window.GetWindow(this) }.ShowDialog();
-        }
-        catch (Exception ex)
-        {
-            System.Diagnostics.Debug.WriteLine(ex);
-            F_OrderNotice.Show(Window.GetWindow(this), "発注履歴", "入庫履歴を読み込めませんでした。接続状態を確認してください。", OrderNoticeKind.Error);
         }
         finally { isOpeningDetail = false; }
     }

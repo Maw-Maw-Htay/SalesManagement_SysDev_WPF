@@ -189,7 +189,7 @@ public static class PurchaseOrderFilter
 }
 
 /// <summary>Owns purchase-order registration and visibility while preserving receiving and stock records.</summary>
-public static class PurchaseOrderService
+public static partial class PurchaseOrderService
 {
     public const int ActiveFlag = 0;
     public const int HiddenFlag = 2;

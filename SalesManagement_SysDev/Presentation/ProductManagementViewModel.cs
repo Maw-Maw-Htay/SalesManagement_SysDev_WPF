@@ -28,7 +28,7 @@ public sealed class ProductRow : ViewModelBase
     public ProductRow(ProductRowData data) => Data = data;
 }
 
-public sealed class ProductManagementViewModel : ViewModelBase
+public sealed partial class ProductManagementViewModel : ViewModelBase
 {
     private readonly DispatcherTimer debounce = new() { Interval = TimeSpan.FromMilliseconds(280) };
     private readonly Func<ProductCatalog> loadCatalog;
@@ -64,16 +64,16 @@ public sealed class ProductManagementViewModel : ViewModelBase
     public string NameFilter { get => nameFilter; set { if (Set(ref nameFilter, value)) ScheduleSearch(); } }
     public string JanFilter { get => janFilter; set { if (Set(ref janFilter, value)) ScheduleSearch(); } }
     public string ModelFilter { get => modelFilter; set { if (Set(ref modelFilter, value)) ScheduleSearch(); } }
-    public int? MakerFilter { get => makerFilter; set { var normalized = value is 0 ? null : value; if (Set(ref makerFilter, normalized)) { Notify(nameof(MakerSelection)); ScheduleSearch(); } } }
-    public int? ClassificationFilter { get => classificationFilter; set { var normalized = value is 0 ? null : value; if (Set(ref classificationFilter, normalized)) { Notify(nameof(ClassificationSelection)); ScheduleSearch(); } } }
+    public int? MakerFilter { get => makerFilter; set { var normalized = value is 0 ? null : value; if (Set(ref makerFilter, normalized)) { Notify(nameof(MakerSelection)); ScheduleSearch(immediate: true); } } }
+    public int? ClassificationFilter { get => classificationFilter; set { var normalized = value is 0 ? null : value; if (Set(ref classificationFilter, normalized)) { Notify(nameof(ClassificationSelection)); ScheduleSearch(immediate: true); } } }
     public int MakerSelection { get => MakerFilter ?? 0; set => MakerFilter = value; }
     public int ClassificationSelection { get => ClassificationFilter ?? 0; set => ClassificationFilter = value; }
     public string MinimumPrice { get => lowPrice; set { if (Set(ref lowPrice, value)) ScheduleSearch(); } }
     public string MaximumPrice { get => highPrice; set { if (Set(ref highPrice, value)) ScheduleSearch(); } }
-    public DateTime? ReleaseFrom { get => releaseFrom; set { if (Set(ref releaseFrom, value)) ScheduleSearch(); } }
-    public DateTime? ReleaseTo { get => releaseTo; set { if (Set(ref releaseTo, value)) ScheduleSearch(); } }
-    public int VisibilitySelection { get => visibilitySelection; set { if (Set(ref visibilitySelection, value)) ScheduleSearch(); } }
-    public int StockSelection { get => stockSelection; set { if (Set(ref stockSelection, value)) ScheduleSearch(); } }
+    public DateTime? ReleaseFrom { get => releaseFrom; set { if (Set(ref releaseFrom, value)) ScheduleSearch(immediate: true); } }
+    public DateTime? ReleaseTo { get => releaseTo; set { if (Set(ref releaseTo, value)) ScheduleSearch(immediate: true); } }
+    public int VisibilitySelection { get => visibilitySelection; set { if (Set(ref visibilitySelection, value)) ScheduleSearch(immediate: true); } }
+    public int StockSelection { get => stockSelection; set { if (Set(ref stockSelection, value)) ScheduleSearch(immediate: true); } }
     public string FilterError { get => filterError; private set { if (Set(ref filterError, value)) Notify(nameof(HasFilterError)); } }
     public bool HasFilterError => FilterError.Length != 0;
     public string Feedback { get => feedback; private set => Set(ref feedback, value); }
@@ -101,10 +101,10 @@ public sealed class ProductManagementViewModel : ViewModelBase
     public string VisibleTabText => $"表示中　{VisibleCount:N0}";
     public string HiddenTabText => $"非表示　{HiddenCount:N0}";
     public string CountText => $"{filteredRows.Length:N0} 件該当 / 全 {TabCount:N0} 件";
-    public string SelectionText => $"選択 {SelectedCount:N0} 件";
     public bool IsEmpty => Rows.Count == 0;
     public bool ShowEmptyState => hasLoaded && !IsLoading && IsEmpty && !HasFilterError;
     public bool CanClearSelection => SelectedCount > 0;
+    public RelayCommand ClearSelectionCommand { get; }
     public bool CanHideSelected => CanEditProducts && ActiveTab != ProductStatusTab.Hidden
         && filteredRows.Any(x => x.IsSelected && x.IsSelectable);
     public bool CanSelectAll => CanEditProducts && ActiveTab != ProductStatusTab.Hidden
@@ -134,6 +134,7 @@ public sealed class ProductManagementViewModel : ViewModelBase
     internal ProductManagementViewModel(Func<ProductCatalog> loadCatalog)
     {
         this.loadCatalog = loadCatalog;
+        ClearSelectionCommand = new RelayCommand(ClearSelection, () => CanClearSelection);
         debounce.Tick += (_, _) => ApplyFilters(resetPage: true);
         _ = LoadAsync();
     }
@@ -218,23 +219,15 @@ public sealed class ProductManagementViewModel : ViewModelBase
         var selected = targets.Where(x => x.IsSelectable).DistinctBy(x => x.Id).ToArray();
         if (!ProductService.CanEdit || selected.Length == 0)
             return new(false, "非表示にできる商品を選択してください。");
-        var errors = new List<string>();
-        var succeeded = 0;
         IsBusy = true;
         try
         {
-            foreach (var row in selected)
-            {
-                var result = await Task.Run(() => ProductService.Hide(CurrentEmployeeId, row.Id, reason));
-                if (result.Succeeded) succeeded++;
-                else errors.Add($"{row.Code}　{result.Message}");
-            }
+            var result = await ProductService.HideProductsAsync(selected.Select(row => row.Id).ToArray(), CurrentEmployeeId, reason);
             await ReloadCatalogAsync();
+            var label = result.FailedId is int id ? $"P-{id:0000}：" : "";
+            return new(result.Succeeded, label + result.Message);
         }
         finally { IsBusy = false; }
-        var message = $"成功　{succeeded:N0} 件\n失敗　{errors.Count:N0} 件";
-        if (errors.Count > 0) message += "\n\n" + string.Join("\n", errors.Take(8));
-        return new(errors.Count == 0, message, succeeded);
     }
 
     private int CurrentEmployeeId => AppSession.Employee?.EmId ?? 0;
@@ -272,7 +265,7 @@ public sealed class ProductManagementViewModel : ViewModelBase
         makers = catalog.Makers;
         classifications = catalog.Classifications;
         sourceRows = catalog.Products
-            .Where(x => CanViewHidden || x.ManagementFlag == ProductService.ActiveFlag)
+            .Where(x => x.ManagementFlag == ProductService.ActiveFlag)
             .Select(x => new ProductRow(x) { IsSelected = x.ManagementFlag == ProductService.ActiveFlag && selected.Contains(x.Id) }).ToList();
         foreach (var row in sourceRows) row.SelectionChanged = NotifySelection;
         NotifyCatalog();
@@ -286,14 +279,16 @@ public sealed class ProductManagementViewModel : ViewModelBase
         Notify(nameof(HiddenCount)); Notify(nameof(MakerSelection)); Notify(nameof(ClassificationSelection));
     }
 
-    private void ScheduleSearch()
+    private void ScheduleSearch(bool immediate = false)
     {
+        if (DeferSearch(() => ScheduleSearch(immediate: true))) return;
         Notify(nameof(HasConditions)); Notify(nameof(AdvancedCount)); Notify(nameof(HasAdvancedConditions));
-        debounce.Stop(); debounce.Start();
+        debounce.Stop(); if (immediate) ApplyFilters(resetPage: true); else debounce.Start();
     }
 
     private void ApplyFilters(bool resetPage = false)
     {
+        if (DeferSearch(() => ApplyFilters(resetPage))) return;
         debounce.Stop();
         var minValid = TryPrice(MinimumPrice, out var min);
         var maxValid = TryPrice(MaximumPrice, out var max);
@@ -380,8 +375,9 @@ public sealed class ProductManagementViewModel : ViewModelBase
     private void NotifySelection()
     {
         if (updatingSelection) return;
-        Notify(nameof(SelectedCount)); Notify(nameof(SelectionText)); Notify(nameof(CanClearSelection));
+        Notify(nameof(SelectedCount)); Notify(nameof(CanClearSelection));
         Notify(nameof(CanHideSelected)); Notify(nameof(VisibleSelectionState));
+        ClearSelectionCommand.Refresh();
     }
 
     private void NotifyState()

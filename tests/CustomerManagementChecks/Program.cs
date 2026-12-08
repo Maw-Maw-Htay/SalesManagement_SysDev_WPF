@@ -168,22 +168,11 @@ internal static partial class Program
             var scroll = Descendants(grid).OfType<ScrollViewer>().First();
             Check(scroll.ScrollableHeight > 0 && scroll.ScrollableWidth < 1 && grid.IsReadOnly && !vm.IsFiltersExpanded,
                 "list scrolls vertically, fits the normal content width and starts with filters collapsed");
-            Check(vm.AllCount == 47 && vm.VisibleCount == 45 && vm.HiddenCount == 2 && vm.Rows.Count == 20, "counts and default paging reflect the authorized directory");
+            Check(vm.VisibleCount == 45 && vm.Rows.Count == 20 && vm.Rows.All(row => row.Data.ManagementFlag == CustomerService.ActiveFlag),
+                "normal paging only includes visible customers");
             vm.PageNumber = 3;
-            Check(vm.Rows.Count == 7 && !vm.CanGoForward, "last page contains only the remaining customers");
-            var visibleIcon = Descendants((Button)view.FindName("VisibleTab")).OfType<LucideIcon>().Single();
-            Check(((SolidColorBrush)visibleIcon.Stroke).Color == ((SolidColorBrush)app.FindResource("ThemeSuccessText")).Color,
-                "unselected visible icon is green");
-            foreach (var name in new[] { "VisibleTab", "HiddenTab", "AllTab" })
-            {
-                var button = (Button)view.FindName(name);
-                button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
-                host.UpdateLayout();
-                Check(((SolidColorBrush)button.Background).Color == ((SolidColorBrush)app.FindResource("ThemePrimary")).Color
-                    && ((SolidColorBrush)Descendants(button).OfType<LucideIcon>().Single().Stroke).Color == Colors.White
-                    && ((SolidColorBrush)Descendants(button).OfType<TextBlock>().Single().Foreground).Color == Colors.White,
-                    $"{name} renders a navy background with white label, count and icon");
-            }
+            Check(vm.Rows.Count == 5 && !vm.CanGoForward, "the last page contains the remaining visible customers");
+            Check(view.FindName("HiddenTab") == null, "customer visibility is managed centrally");
             var search = (TextBox)view.FindName("QuickSearchBox");
             search.Text = "acme"; vm.OfficeFilterId = 4;
             WaitFor(() => vm.Rows.Count == 0, "primary and advanced filters both apply");
@@ -211,8 +200,8 @@ internal static partial class Program
                 "both detail headings stay readable on the white cards");
             Check(tabs.Items.Cast<TabItem>().Select(x => x.Header).SequenceEqual(new[] { "基本情報", "取引履歴（受注）", "変更履歴" })
                 && ((TabItem)tabs.Items[1]).Content is CustomerOrderHistoryView, "detail tabs include the paged related-orders view");
-            Check(Descendants(detail).OfType<Button>().Any(x => Equals(x.Content, "表示を復元"))
-                && !Descendants(detail).OfType<Button>().Any(x => Equals(x.Content, "非表示にする")), "hidden detail only offers restore");
+            Check(!Descendants(detail).OfType<Button>().Any(x => x.Content is "表示を復元" or "非表示にする"),
+                "customer detail keeps hidden records read-only and leaves restoration to history management");
             detail.Close();
 
             var sampleOrder = new OrderDetailSnapshot { OrderId = 1, OfficeId = 4, CustomerId = 3 };

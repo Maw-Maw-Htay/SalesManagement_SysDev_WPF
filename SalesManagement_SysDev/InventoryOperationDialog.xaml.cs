@@ -12,6 +12,8 @@ public partial class InventoryOperationDialog : Window
     private bool saved;
     internal string ResultMessage { get; private set; } = "";
 
+    internal static void ShowHistory(Window owner) => new InventoryOperationDialog(new InventoryHistoryDialogModel(), owner).ShowDialog();
+
     internal InventoryOperationDialog(InventoryDialogModel model, Window? owner)
     {
         this.model = model;

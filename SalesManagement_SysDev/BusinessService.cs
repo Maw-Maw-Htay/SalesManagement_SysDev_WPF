@@ -283,6 +283,7 @@ public sealed partial class BusinessService
                 stock.StQuantity -= quantity;
             }
 
+            InventoryService.RecordStockMovement(db, employeeId, quantities.Keys, InventoryActivityKind.OrderConfirmation, $"注文確定 CH-{order.ChId:000000}");
             var outbound = new TSyukko
             {
                 ClId = order.ClId, SoId = order.SoId, OrId = order.OrId,

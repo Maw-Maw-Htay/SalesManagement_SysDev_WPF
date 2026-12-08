@@ -9,8 +9,6 @@ namespace SalesManagement_SysDev;
 
 public partial class SalesManagementView : UserControl
 {
-    private void BusinessHistory_Click(object sender, RoutedEventArgs e) => BusinessHistoryWindow.OpenFor(this, "売上管理");
-
     private SalesManagementViewModel ViewModel => (SalesManagementViewModel)DataContext;
 
     public SalesManagementView()
@@ -19,27 +17,13 @@ public partial class SalesManagementView : UserControl
         DataContext = new SalesManagementViewModel();
         ViewModel.IsFiltersExpanded = false;
         SalesGrid.Columns[0].Visibility = ViewModel.CanHideSales ? Visibility.Visible : Visibility.Collapsed;
-        UpdateTabs(SalesStatusTab.Visible);
         Unloaded += (_, _) => ViewModel.Dispose();
-    }
-
-    private void AllTab_Click(object sender, RoutedEventArgs e) => SetTab(SalesStatusTab.All);
-    private void VisibleTab_Click(object sender, RoutedEventArgs e) => SetTab(SalesStatusTab.Visible);
-    private void HiddenTab_Click(object sender, RoutedEventArgs e) => SetTab(SalesStatusTab.Hidden);
-    private void SetTab(SalesStatusTab tab) { ViewModel.SelectTab(tab); UpdateTabs(tab); }
-
-    private void UpdateTabs(SalesStatusTab active)
-    {
-        AllTab.IsChecked = active == SalesStatusTab.All;
-        VisibleTab.IsChecked = active == SalesStatusTab.Visible;
-        HiddenTab.IsChecked = active == SalesStatusTab.Hidden;
     }
 
     private void ClearQuickSearch_Click(object sender, RoutedEventArgs e) { ViewModel.Keyword = ""; QuickSearch.Focus(); }
     private void ToggleFilters_Click(object sender, RoutedEventArgs e) => ViewModel.ToggleFilters();
     private void ClearConditions_Click(object sender, RoutedEventArgs e) => ViewModel.ClearConditions();
     private async void Reload_Click(object sender, RoutedEventArgs e) => await ViewModel.LoadAsync();
-    private void ClearSelection_Click(object sender, RoutedEventArgs e) => ViewModel.ClearSelection();
 
     private void QuickSearchRow_SizeChanged(object sender, SizeChangedEventArgs e)
     {
@@ -57,16 +41,6 @@ public partial class SalesManagementView : UserControl
         Grid.SetColumn(StatusActions, wrapActions ? 0 : 1);
         Grid.SetColumnSpan(StatusActions, wrapActions ? 2 : 1);
         StatusActions.Margin = new Thickness(0, wrapActions ? 6 : 0, 0, 0);
-    }
-
-    private void ListHeader_SizeChanged(object sender, SizeChangedEventArgs e)
-    {
-        var wrapActions = e.NewSize.Width < 760;
-        Grid.SetRow(BulkActions, wrapActions ? 1 : 0);
-        Grid.SetColumn(BulkActions, wrapActions ? 0 : 1);
-        Grid.SetColumnSpan(BulkActions, wrapActions ? 2 : 1);
-        Grid.SetRow(ListHint, wrapActions ? 2 : 1);
-        BulkActions.Margin = new Thickness(0, wrapActions ? 8 : 0, 0, 0);
     }
 
     private void OpenDetail_Click(object sender, RoutedEventArgs e)

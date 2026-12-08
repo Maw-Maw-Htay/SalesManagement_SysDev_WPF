@@ -32,7 +32,7 @@ BEGIN
         ProductId int NOT NULL REFERENCES dbo.M_Product (PrID),
         ProductName nvarchar(100) NOT NULL,
         OccurredAt datetimeoffset NOT NULL,
-        Kind int NOT NULL CONSTRAINT CK_InventoryActivityKind CHECK (Kind IN (0, 1, 2)),
+        Kind int NOT NULL CONSTRAINT CK_InventoryActivityKind CHECK (Kind IN (0, 1, 2, 3, 4)),
         [Before] int NULL,
         [After] int NULL,
         Reason nvarchar(240) NOT NULL,
@@ -43,7 +43,9 @@ BEGIN
         CONSTRAINT UQ_InventoryActivityBatch UNIQUE (BatchId, ProductId),
         CONSTRAINT CK_InventoryActivityAdjustment CHECK (Kind <> 0 OR (
             [Before] IS NOT NULL AND [Before] >= 0 AND [After] IS NOT NULL AND [After] >= 0
-            AND [Before] <> [After] AND ApproverId IS NOT NULL AND ApproverId <> ActorId))
+            AND [Before] <> [After] AND ApproverId IS NOT NULL AND ApproverId <> ActorId)),
+        CONSTRAINT CK_InventoryActivityMovement CHECK (Kind NOT IN (3, 4) OR (
+            [Before] IS NOT NULL AND [After] IS NOT NULL AND [Before] >= 0 AND [After] >= 0 AND [Before] <> [After]))
     );
     CREATE INDEX IX_InventoryActivity_ProductKindDate
         ON dbo.T_InventoryActivity (ProductId, Kind, OccurredAt DESC, Id DESC);

@@ -75,6 +75,7 @@ public partial class SalesManagementContext : DbContext
 
     protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
     {
+        optionsBuilder.AddInterceptors(VisibilityHistoryInterceptor.Instance);
         if (optionsBuilder.IsConfigured) return;
 
         var connectionString = Environment.GetEnvironmentVariable("SALESMANAGEMENT_CONNECTION_STRING");
@@ -86,6 +87,7 @@ public partial class SalesManagementContext : DbContext
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        VisibilityHistoryStore.Configure(modelBuilder);
         modelBuilder.Entity<MClient>(entity =>
         {
             entity.HasKey(e => e.ClId).HasName("PK__M_Client__B1FCF8D58C35E4D2");

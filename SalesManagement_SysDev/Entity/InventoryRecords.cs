@@ -51,7 +51,8 @@ public partial class SalesManagementContext
         });
         builder.Entity<InventoryActivity>(entity =>
         {
-            entity.ToTable("T_InventoryActivity", "dbo");
+            entity.ToTable("T_InventoryActivity", "dbo", table => table.HasCheckConstraint("CK_InventoryActivityMovement",
+                "Kind NOT IN (3, 4) OR ([Before] IS NOT NULL AND [After] IS NOT NULL AND [Before] >= 0 AND [After] >= 0 AND [Before] <> [After])"));
             entity.HasKey(row => row.Id);
             entity.Property(row => row.ProductName).HasMaxLength(100);
             entity.Property(row => row.ActorName).HasMaxLength(100);

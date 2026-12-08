@@ -23,6 +23,7 @@ public sealed class OrderHideViewModel : ViewModelBase
     private readonly int[] orderIds;
     private readonly int employeeId;
     private readonly Func<int, int, string, Task<OrderHideResult>> changeVisibility;
+    private readonly bool useBatch;
     private readonly HashSet<int> succeeded = [];
     private readonly Dictionary<int, string> failures = [];
     private readonly RelayCommand hideCommand, closeCommand;
@@ -39,6 +40,7 @@ public sealed class OrderHideViewModel : ViewModelBase
         this.orderIds = orderIds.Distinct().ToArray();
         employeeId = AppSession.Employee?.EmId ?? 0;
         IsRestore = restore;
+        useBatch = !restore && source == null;
         changeVisibility = source is null
             ? (id, actorId, reason) => OrderVisibilityDataSource.ChangeAsync(id, actorId, !restore, reason)
             : source.HideAsync;
@@ -50,10 +52,10 @@ public sealed class OrderHideViewModel : ViewModelBase
 
     public bool IsRestore { get; }
     private string ActionPhrase => IsRestore ? "復元" : "非表示に";
-    public string DialogTitle => IsRestore ? "受注を復元" : "受注を非表示";
+    public string DialogTitle => IsRestore ? "受注を復元" : "非表示の確認";
     public string ReasonLabel => IsRestore ? "復元理由" : "非表示理由";
     public string ReasonExample => IsRestore ? "例：誤って非表示にしたため復元する" : "例：重複登録のため非表示にする";
-    public string VisibilityHelp => IsRestore ? "復元した受注は、受注一覧に再表示されます。" : "非表示にした受注は、非表示一覧から再表示できます。";
+    public string VisibilityHelp => IsRestore ? "復元した受注は、受注一覧に再表示されます。" : "非表示にした受注は「履歴管理」から再表示できます。";
     public string TargetText => orderIds.Length == 1 ? $"対象受注：ORD-{orderIds[0]:000000}" : $"対象：選択した受注 {orderIds.Length}件";
     public string ConfirmationMessage => $"{(orderIds.Length == 1 ? "この受注" : "選択した受注")}を{ActionPhrase}しますか？";
     public string Reason
@@ -78,7 +80,8 @@ public sealed class OrderHideViewModel : ViewModelBase
     public string FailureDetails => string.Join("\n", orderIds.Where(failures.ContainsKey).Select(id => $"ORD-{id:000000}：{failures[id]}"));
     public IReadOnlyCollection<int> SuccessfulOrderIds => succeeded.ToArray();
     public bool CanHide => CanEdit && orderIds.Length > 0 && orderIds.All(id => id > 0) && !string.IsNullOrWhiteSpace(reason);
-    public string ConfirmLabel => isBusy ? "処理中…" : hasAttempted && !IsComplete ? "失敗分を再試行" : $"{ActionPhrase}する";
+    public string ConfirmLabel => isBusy ? "処理中…" : hasAttempted && !IsComplete
+        ? useBatch ? "再試行" : "失敗分を再試行" : $"{ActionPhrase}する";
     public string CloseLabel => hasAttempted ? "閉じる" : "キャンセル";
     public ICommand HideCommand => hideCommand;
     public ICommand CloseCommand => closeCommand;
@@ -95,14 +98,22 @@ public sealed class OrderHideViewModel : ViewModelBase
     {
         if (isBusy || IsComplete) return;
         if (!ValidateReason() || !CanHide) return;
-        // Capture the submitted text once; each successful order keeps the reason from its own transaction.
         var submittedReason = reason.Trim();
         isBusy = true;
         Feedback = "";
         Refresh();
         try
         {
-            // Existing bulk policy: each order + audit is atomic, other orders continue after a failure.
+            if (useBatch)
+            {
+                var result = await BusinessService.HideOrdersAsync(orderIds, employeeId, submittedReason);
+                hasAttempted = true;
+                failures.Clear();
+                if (result.Succeeded) succeeded.UnionWith(orderIds);
+                if (result.FailedId is int failedId) failures[failedId] = result.Message;
+                Feedback = result.Message;
+                return;
+            }
             foreach (var id in orderIds.Where(id => !succeeded.Contains(id)))
             {
                 try

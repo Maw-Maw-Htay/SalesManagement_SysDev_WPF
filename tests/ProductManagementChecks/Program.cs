@@ -18,6 +18,12 @@ internal static partial class Program
     {
         try
         {
+            if (args.Contains("--search-ui"))
+            {
+                CheckManagementSearchUi();
+                Console.WriteLine($"PASS: {checks} management search UI checks.");
+                return 0;
+            }
             if (args.Contains("--inventory-ui"))
             {
                 CheckInventoryWindows();
@@ -132,9 +138,26 @@ internal static partial class Program
                 "compact grid fits the normal content width and scrolls while filters start collapsed");
             Check(grid.Columns.Single(x => Equals(x.Header, "カテゴリ")).ActualWidth > 100,
                 "the category column uses spare room to keep names readable");
-            Check(vm.AllCount == 47 && vm.VisibleCount == 45 && vm.HiddenCount == 2 && vm.Rows.Count == 20, "all counts and default page are data-driven");
+            Check(vm.VisibleCount == 45 && vm.Rows.Count == 20 && vm.Rows.All(row => row.Data.ManagementFlag == ProductService.ActiveFlag),
+                "normal paging only includes visible products");
+            vm.QuickSearch = "P-0003";
+            Check(vm.ActiveSearchChipCount == 0, "keyword search is excluded from the advanced-filter count");
+            vm.CodeFilter = "P-0003";
+            vm.NameFilter = "試験商品";
+            Check(vm.ActiveSearchChipCount == 2 && vm.ActiveFilterChips.Count == 2,
+                "advanced product filters create one count and chip per active field");
+            vm.ActiveFilterChips.Single(chip => chip.Text.StartsWith("商品コード", StringComparison.Ordinal)).RemoveCommand.Execute(null);
+            Check(vm.CodeFilter == "" && vm.NameFilter == "試験商品" && vm.ActiveSearchChipCount == 1,
+                "removing a filter chip clears only its own condition");
+            vm.ReleaseFrom = new DateTime(2026, 1, 1);
+            vm.ReleaseTo = new DateTime(2026, 1, 31);
+            Check(vm.ActiveSearchChipCount == 2 && vm.ActiveFilterChips.Any(chip => chip.Text == "発売日：2026/01/01 ～ 2026/01/31"),
+                "paired dates display as one removable date-range chip");
+            vm.ClearConditions();
+            Check(vm.ActiveSearchChipCount == 0 && vm.ActiveFilterChips.Count == 0 && vm.QuickSearch == "",
+                "clearing all conditions removes chips and the keyword");
             vm.PageNumber = 3;
-            Check(vm.Rows.Count == 7 && !vm.CanGoForward, "last page shows its remaining records");
+            Check(vm.Rows.Count == 5 && !vm.CanGoForward, "the last page shows its remaining visible products");
             vm.PageSize = 10;
             Check(vm.PageNumber == 1 && vm.Rows.Count == 10, "page size resets the first page");
             vm.IsFiltersExpanded = true;
@@ -144,16 +167,7 @@ internal static partial class Program
             if (renderPreview) SavePreview(view, "product-filters");
             vm.IsFiltersExpanded = false;
 
-            foreach (var name in new[] { "VisibleTab", "HiddenTab", "AllTab" })
-            {
-                var tab = (Button)view.FindName(name);
-                tab.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
-                host.UpdateLayout();
-                Check(((SolidColorBrush)tab.Background).Color == ((SolidColorBrush)app.FindResource("ThemePrimary")).Color
-                    && ((SolidColorBrush)Descendants(tab).OfType<LucideIcon>().Single().Stroke).Color == Colors.White
-                    && ((SolidColorBrush)Descendants(tab).OfType<TextBlock>().Single().Foreground).Color == Colors.White,
-                    $"{name} shows navy with a white icon, label and count");
-            }
+            Check(view.FindName("HiddenTab") == null, "product visibility is managed centrally");
 
             var search = (TextBox)view.FindName("QuickSearchBox");
             search.Text = "p-000003";
@@ -193,8 +207,8 @@ internal static partial class Program
             var relatedGrid = (DataGrid)related.FindName("OrdersGrid");
             Check(relatedGrid.IsReadOnly && relatedGrid.Columns.Count == 8 && relatedGrid.Columns.Any(x => Equals(x.Header, "顧客名")),
                 "related orders reuse the read-only history grid with line-level columns");
-            Check(Descendants(detail).OfType<Button>().Any(x => Equals(x.Content, "表示を復元"))
-                && !Descendants(detail).OfType<Button>().Any(x => Equals(x.Content, "非表示にする")), "hidden detail offers restore only");
+            Check(!Descendants(detail).OfType<Button>().Any(x => x.Content is "表示を復元" or "非表示にする"),
+                "product detail keeps hidden records read-only and leaves restoration to history management");
             tabs.SelectedIndex = 1; detail.UpdateLayout();
             Check(Descendants(detail).OfType<TextBlock>().Any(x => x.Text == "安全在庫数"), "stock tab exposes the stored threshold");
             if (renderPreview) SavePreview(detail, "product-stock");
@@ -279,6 +293,10 @@ internal static partial class Program
             && view.FindName("EmptyTab") == null, "inventory uses the requested columns, pagination and filter tabs");
         var adjust = (Button)view.FindName("AdjustAction");
         var visibility = (Button)view.FindName("VisibilityAction");
+        var clear = Descendants(view).OfType<Button>().Single(button => Equals(button.Content, "解除"));
+        var selectionCount = ((StackPanel)clear.Parent).Children.OfType<TextBlock>().Last();
+        Check(clear.Visibility == Visibility.Collapsed && selectionCount.Visibility == Visibility.Collapsed,
+            "inventory hides both selection controls on an unchecked page");
         Check(!adjust.IsEnabled && !visibility.IsEnabled, "inventory operations require a selection");
         var selectedRow = vm.Rows[0];
         grid.SelectedItem = selectedRow;
@@ -296,6 +314,12 @@ internal static partial class Program
         selectPage.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
         selectPage.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
         Check(vm.Selection.Count == 0 && !adjust.IsEnabled, "page selection clears all checked rows");
+        selectPage.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        Check(selectionCount.Text == "20件選択中" && clear.IsEnabled, "inventory reports all checked rows including virtualized ones");
+        typeof(Button).GetMethod("OnClick", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(clear, null);
+        Check(vm.Selection.Count == 0 && selectPage.IsChecked == false && !adjust.IsEnabled
+            && clear.Visibility == Visibility.Collapsed && selectionCount.Visibility == Visibility.Collapsed,
+            "inventory clear resets the page checkbox, count and bulk actions");
         swapFirstRows = true;
         vm.RefreshAfterMutationAsync().GetAwaiter().GetResult();
         Check(ReferenceEquals(vm.Rows[1], selectedRow) && ReferenceEquals(grid.SelectedItem, selectedRow)
@@ -305,9 +329,9 @@ internal static partial class Program
         var action = Descendants(grid).OfType<Button>().First(button => Equals(button.Content, "⋯"));
         action.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
         Check(action.ContextMenu.IsOpen && action.ContextMenu.Items.OfType<MenuItem>().Select(item => item.Header)
-            .SequenceEqual(new[] { "在庫更新", "発注方式設定", "非表示", "更新履歴" })
+            .SequenceEqual(new[] { "在庫更新", "発注方式設定", "非表示" })
             && action.ContextMenu.Items.OfType<MenuItem>().All(item => item.Icon != null),
-            "row operations open the four labeled menu items with icons");
+            "inventory row menu shows the three stock actions with icons");
         action.ContextMenu.IsOpen = false;
         grid.ScrollIntoView(grid.Items[19]);
         host.UpdateLayout();
@@ -331,11 +355,7 @@ internal static partial class Program
         save.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Check(((MenuItem)saveMenu.Items[1]).IsEnabled, "inventory enables saving checked rows on the current page");
         saveMenu.IsOpen = false;
-        ((MenuItem)view.FindName("HiddenTab")).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
-        WaitFor(() => grid.Items.Count == 1, "hidden tab loads only hidden inventory records");
-        vm.TogglePageSelection();
-        Check(vm.VisibilityActionText == "再表示" && visibility.IsEnabled && !adjust.IsEnabled,
-            "hidden selection offers restore and blocks stock adjustments");
+        Check(view.FindName("HiddenTab") == null, "inventory no longer exposes the hidden-data filter button");
         CheckInventoryOperationDialogs(host, catalog[0], catalog[1]);
         vm.QuickSearch = "新しい条件";
         Check(!save.IsEnabled, "inventory cannot save a stale page while the updated search is pending");

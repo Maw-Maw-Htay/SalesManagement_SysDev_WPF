@@ -163,9 +163,12 @@
 
             <DataTemplate DataType="{x:Type local:InventoryHistoryDialogModel}">
                 <Grid>
-                    <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
-                    <TextBlock Text="{Binding ProductTitle}" FontWeight="SemiBold" />
-                    <WrapPanel Grid.Row="1" Margin="0,8,0,10">
+                    <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+                    <WrapPanel Margin="0,0,0,10">
+                        <StackPanel Style="{StaticResource InventoryDialogField}">
+                            <TextBlock Text="商品コード・商品名" Style="{StaticResource FormLabel}" />
+                            <TextBox Width="165" Text="{Binding ProductSearch, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="履歴の商品コード・商品名" />
+                        </StackPanel>
                         <StackPanel Style="{StaticResource InventoryDialogField}">
                             <TextBlock Text="開始日" Style="{StaticResource FormLabel}" />
                             <DatePicker Width="140" SelectedDate="{Binding From, Mode=TwoWay}" DateValidationError="Date_Invalid" SelectedDateChanged="Date_Changed"
@@ -183,7 +186,7 @@
                         </StackPanel>
                         <Button Content="検索" Click="SearchHistory_Click" Style="{StaticResource ThemeButton}" VerticalAlignment="Bottom" />
                     </WrapPanel>
-                    <DataGrid Grid.Row="2" ItemsSource="{Binding Entries}" Style="{StaticResource DialogGrid}">
+                    <DataGrid Grid.Row="1" ItemsSource="{Binding Entries}" Style="{StaticResource DialogGrid}">
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="更新日時" Binding="{Binding DateText}" Width="122" ElementStyle="{StaticResource TableText}" />
                             <DataGridTextColumn Header="商品コード" Binding="{Binding ProductCode}" Width="92" ElementStyle="{StaticResource TableText}" />
@@ -200,7 +203,7 @@
                             <DataGridTextColumn Header="更新担当者" Binding="{Binding ActorName}" Width="96" ElementStyle="{StaticResource TableText}" />
                         </DataGrid.Columns>
                     </DataGrid>
-                    <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,8,0,0">
+                    <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,8,0,0">
                         <Button Content="前へ" Click="PreviousHistory_Click" IsEnabled="{Binding CanPrevious}" Style="{StaticResource OrderPageButton}" />
                         <TextBlock Text="{Binding PageText}" VerticalAlignment="Center" Margin="8,0" />
                         <Button Content="次へ" Click="NextHistory_Click" IsEnabled="{Binding CanNext}" Style="{StaticResource OrderPageButton}" />

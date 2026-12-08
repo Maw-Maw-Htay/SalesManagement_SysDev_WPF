@@ -1,6 +1,8 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Shell;
+using System.Windows.Threading;
 using Microsoft.EntityFrameworkCore;
 
 namespace SalesManagement_SysDev;
@@ -18,9 +20,9 @@ public partial class F_Main : Window
     private SidebarEntry? activeNavigationItem;
     private SidebarEntry? historyNavigationItem;
     private readonly Dictionary<string, SidebarEntry> navigationItems = [];
-    private readonly string standardSessionText;
     private readonly Func<PurchaseOrderRegisterViewModel> createPurchaseRegistration;
     private bool allowWindowClose;
+    private bool titleBarLayoutPending;
 
     public F_Main() : this(() => new PurchaseOrderRegisterViewModel()) { }
 
@@ -56,15 +58,16 @@ public partial class F_Main : Window
         homeView = (UIElement)pageHost.Content;
         ((FrameworkElement)homeView).DataContext = new HomeViewModel(NavigateFromHome);
         var employee = AppSession.Employee!;
-        var isDemoMode = SalesManagementContext.IsDemoMode;
-        var demoPrefix = isDemoMode ? "［デモ］ " : "";
-        var officeName = employee.So?.SoName ?? "未設定";
-        standardSessionText = $"{demoPrefix}社員: {employee.EmName}　役職: {employee.Po.PoName}　営業所: {officeName}";
-        status.Text = standardSessionText;
-        if (isDemoMode) Title += "［デモ］";
+        orderEntrySession.Content = OrderEntrySession.Create();
+        if (SalesManagementContext.IsDemoMode) Title += "［デモ］";
         loginName.Text = employee.EmName;
         loginId.Text = employee.EmId.ToString();
         loginPhone.Text = string.IsNullOrWhiteSpace(employee.EmPhone) ? "未登録" : employee.EmPhone;
+        Loaded += (_, _) => QueueTitleBarLayout();
+        StateChanged += (_, _) => QueueTitleBarLayout();
+        LocationChanged += (_, _) => { if (WindowState == WindowState.Maximized) QueueTitleBarLayout(); };
+        SizeChanged += (_, _) => { if (WindowState == WindowState.Maximized) QueueTitleBarLayout(); };
+        DpiChanged += (_, _) => QueueTitleBarLayout();
         if (AppSession.IsAdmin || AppSession.IsSales)
         {
             AddCategory("販売管理");
@@ -86,12 +89,54 @@ public partial class F_Main : Window
         Add("商品管理", "Product", () => ShowListPage(() => new F_Product()), AppSession.IsAdmin || AppSession.IsSales || AppSession.IsLogistics);
         Add("社員管理", "Employee", () => ShowListPage(() => new F_Employee()), AppSession.IsAdmin);
         AddCategory("システム管理");
-        Add("履歴管理", "History", ShowHistoryManagement, AppSession.IsAdmin || AppSession.IsSales, supportsUnreadBadge: true);
-        if (navigationItems.TryGetValue("履歴管理", out historyNavigationItem))
+        var canReadAudit = AppSession.IsAdmin || AppSession.IsSales;
+        Add("履歴管理", "History", ShowHistoryManagement, canReadAudit || AppSession.IsLogistics, supportsUnreadBadge: canReadAudit);
+        if (navigationItems.TryGetValue("履歴管理", out historyNavigationItem) && canReadAudit)
         {
             historyNavigationItem.UnreadCount = HistoryNotificationService.UnreadCount;
             HistoryNotificationService.UnreadCountChanged += OnHistoryUnreadCountChanged;
         }
+    }
+
+    private void MinimizeWindow_Click(object sender, RoutedEventArgs e) => SystemCommands.MinimizeWindow(this);
+
+    private void MaximizeWindow_Click(object sender, RoutedEventArgs e)
+    {
+        if (WindowState == WindowState.Maximized) SystemCommands.RestoreWindow(this);
+        else SystemCommands.MaximizeWindow(this);
+    }
+
+    private void CloseWindow_Click(object sender, RoutedEventArgs e) => Close();
+
+    private void QueueTitleBarLayout()
+    {
+        if (titleBarLayoutPending) return;
+        titleBarLayoutPending = true;
+        Dispatcher.InvokeAsync(() =>
+        {
+            titleBarLayoutPending = false;
+            if (PresentationSource.FromVisual(shellFrame) == null) return;
+
+            // The maximized HWND still includes the resize border. Inset the WPF layout to the visible work area.
+            var margin = new Thickness();
+            if (WindowState == WindowState.Maximized)
+            {
+                var topLeft = shellFrame.PointToScreen(new Point());
+                var bottomRight = shellFrame.PointToScreen(new Point(shellFrame.ActualWidth, shellFrame.ActualHeight));
+                var work = RegistrationWindowPlacement.ReadWorkAreaAt(topLeft + (bottomRight - topLeft) / 2);
+                if (!work.IsEmpty)
+                {
+                    var dpi = VisualTreeHelper.GetDpi(shellFrame);
+                    margin = new Thickness(Math.Max(0, work.Left - topLeft.X) / dpi.DpiScaleX,
+                        Math.Max(0, work.Top - topLeft.Y) / dpi.DpiScaleY,
+                        Math.Max(0, bottomRight.X - work.Right) / dpi.DpiScaleX,
+                        Math.Max(0, bottomRight.Y - work.Bottom) / dpi.DpiScaleY);
+                }
+            }
+            shellLayout.Margin = margin;
+            if (WindowChrome.GetWindowChrome(this) is { } chrome)
+                chrome.CaptionHeight = mainHeader.Height + margin.Top - chrome.ResizeBorderThickness.Top;
+        }, DispatcherPriority.Loaded);
     }
 
     private void Add(string text, string icon, Action navigate, bool allowed, bool supportsUnreadBadge = false)
@@ -156,7 +201,7 @@ public partial class F_Main : Window
         else if (hidden) activeOrdersWindow.NavigateToHiddenOrders();
         else if (state == 0) activeOrdersWindow.NavigateToPendingOrders();
         else if (state == 1) activeOrdersWindow.NavigateToConfirmedOrders();
-        else activeOrdersWindow.NavigateToAllOrders();
+        else activeOrdersWindow.NavigateToPendingOrders();
     }
 
     private void ShowListPage(Func<ManagementListPage> createPage)
@@ -166,6 +211,13 @@ public partial class F_Main : Window
         activeListPage = page;
         ShowBusinessView(page.PageTitle, page);
         previousPage?.Dispose();
+    }
+
+    internal void SetOrderExportOverlay(UIElement? dialog)
+    {
+        orderExportOverlayHost.Content = dialog;
+        orderExportOverlayHost.Visibility = dialog == null ? Visibility.Collapsed : Visibility.Visible;
+        pageHost.IsEnabled = mainSidebar.IsEnabled = dialog == null;
     }
 
     private void ShowHistoryManagement()
@@ -199,7 +251,7 @@ public partial class F_Main : Window
             historyNavigationItem.UnreadCount = HistoryNotificationService.UnreadCount;
     }
 
-    private void OpenOrderFromHistory(int orderId)
+    private async void OpenOrderFromHistory(int orderId)
     {
         if (!AppSession.CanManageOrders || AppSession.Employee is not { } sessionEmployee)
         {
@@ -207,25 +259,21 @@ public partial class F_Main : Window
             return;
         }
 
+        var currentPage = pageHost.Content;
         try
         {
             using var db = new SalesManagementContext();
-            var actor = db.MEmployees.AsNoTracking().Include(x => x.Po)
-                .SingleOrDefault(x => x.EmId == sessionEmployee.EmId && x.EmFlag == EmployeeService.ActiveFlag);
-            if (actor == null || actor.Po.PoFlag != 0 || actor.Po.PoName is not ("管理者" or "営業"))
-            {
-                F_OrderNotice.Show(this, "受注詳細", "有効な受注参照権限を確認できません。再ログインしてください。", OrderNoticeKind.Warning);
-                return;
-            }
+            var actor = await HistoryManagementService.GetAuthorizedViewerAsync(db, CancellationToken.None);
 
-            var query = db.TOrders.AsNoTracking()
+            var query = db.TOrders.AsNoTracking().Where(x => x.OrFlag == 0)
                 .Include(x => x.Cl).Include(x => x.So).Include(x => x.Em)
                 .Include(x => x.TOrderDetails).ThenInclude(x => x.Pr).AsQueryable();
             if (actor.Po.PoName != "管理者") query = query.Where(x => x.SoId == actor.SoId);
-            var order = query.SingleOrDefault(x => x.OrId == orderId);
+            var order = await query.SingleOrDefaultAsync(x => x.OrId == orderId);
+            if (!IsVisible || !ReferenceEquals(sessionEmployee, AppSession.Employee) || !ReferenceEquals(currentPage, pageHost.Content)) return;
             if (order == null)
             {
-                F_OrderNotice.Show(this, "受注詳細", "受注が削除されているか、現在の営業所では参照できません。操作時の記録は履歴詳細で確認できます。", OrderNoticeKind.Information);
+                F_OrderNotice.Show(this, "受注詳細", "対象の受注を参照できません。操作時の記録は履歴詳細で確認できます。", OrderNoticeKind.Information);
                 return;
             }
 
@@ -248,9 +296,10 @@ public partial class F_Main : Window
             };
             new F_OrderDetail(snapshot, this, readOnly: true).ShowDialog();
         }
-        catch (Exception)
+        catch (Exception ex)
         {
-            F_OrderNotice.Show(this, "受注詳細", "受注詳細を開けませんでした。履歴詳細を確認してください。", OrderNoticeKind.Error);
+            if (IsVisible && ReferenceEquals(sessionEmployee, AppSession.Employee))
+                F_OrderNotice.Show(this, "受注詳細", ex is UnauthorizedAccessException ? ex.Message : "受注詳細を開けませんでした。履歴詳細を確認してください。", OrderNoticeKind.Error);
         }
     }
 
@@ -258,53 +307,9 @@ public partial class F_Main : Window
     {
         DisposeEntryIfLeaving(view);
         Title = title;
-        var isOrderPage = title is "受注管理" or "受注履歴";
-        var isOrderEntryPage = title is "受注登録" or "受注更新" or "発注登録";
-        mainHeaderTitle.Text = isOrderPage ? "受注管理" : title;
-        ApplyStandardHeaderStyle();
-        if (isOrderPage || view is ManagementListPage)
-        {
-            mainHeaderTitle.Foreground = (Brush)FindResource("ThemePrimary");
-            status.Visibility = Visibility.Collapsed;
-            orderEntrySession.Content = OrderEntrySession.Create();
-            orderEntrySession.Visibility = Visibility.Visible;
-        }
-        else if (isOrderEntryPage)
-        {
-            mainHeaderTitle.SetResourceReference(TextBlock.ForegroundProperty, "ThemeOrderEntryNavy");
-            mainHeaderTitle.FontSize = 24;
-            orderHeaderIcon.Width = orderHeaderIcon.Height = 25;
-            orderHeaderIcon.SetResourceReference(LucideIcon.DataProperty, title switch
-            {
-                "受注登録" => "IconOrder",
-                "発注登録" => "IconPurchase",
-                _ => "IconClipboardPlus"
-            });
-            orderHeaderIcon.SetResourceReference(LucideIcon.StrokeProperty, "ThemeOrderEntryAccent");
-            orderHeaderIcon.Visibility = Visibility.Visible;
-            status.Visibility = Visibility.Collapsed;
-            orderEntrySession.Content = view is FrameworkElement { DataContext: OrderUpdateViewModel update }
-                ? update.HeaderSession : OrderEntrySession.Create();
-            orderEntrySession.Visibility = Visibility.Visible;
-        }
+        mainHeaderTitle.Text = title;
         HideLoginManagement();
         pageHost.Content = view;
-        mainHeader.Visibility = Visibility.Visible;
-        mainSidebar.Visibility = Visibility.Visible;
-    }
-
-    private void ApplyStandardHeaderStyle()
-    {
-        mainHeader.Background = (Brush)FindResource("ThemeSurface");
-        mainHeader.BorderBrush = (Brush)FindResource("ThemeBorder");
-        mainHeaderTitle.Foreground = (Brush)FindResource("ThemeText");
-        mainHeaderTitle.FontSize = 18;
-        orderHeaderIcon.Visibility = Visibility.Collapsed;
-        orderHeaderSystemTitle.Visibility = Visibility.Collapsed;
-        status.Text = standardSessionText;
-        status.Visibility = Visibility.Visible;
-        orderEntrySession.Visibility = Visibility.Collapsed;
-        orderEntrySession.Content = null;
     }
 
     internal bool IsOrderWorkspaceActive => ordersView != null && ReferenceEquals(pageHost.Content, ordersView);
@@ -418,14 +423,10 @@ public partial class F_Main : Window
         DisposeEntryIfLeaving(homeView);
         SetActiveNavigation(accountButton);
         ResetPasswordForm();
-        Title = "ログイン管理";
-        mainHeaderTitle.Text = "アカウント設定";
-        ApplyStandardHeaderStyle();
+        Title = mainHeaderTitle.Text = "アカウント設定";
         pageHost.Content = homeView;
         activeListPage?.Dispose();
         activeListPage = null;
-        mainHeader.Visibility = Visibility.Visible;
-        mainSidebar.Visibility = Visibility.Visible;
         pageHost.Visibility = Visibility.Collapsed;
         loginManagementView.Visibility = Visibility.Visible;
     }
@@ -511,10 +512,7 @@ public partial class F_Main : Window
         DisposeEntryIfLeaving(homeView);
         SetActiveNavigation(homeButton);
         Title = "販売管理システム";
-        mainHeaderTitle.Text = "販売管理システム";
-        ApplyStandardHeaderStyle();
-        mainHeader.Visibility = Visibility.Visible;
-        mainSidebar.Visibility = Visibility.Visible;
+        mainHeaderTitle.Text = "ホーム";
         HideLoginManagement();
         pageHost.Content = homeView;
         activeListPage?.Dispose();

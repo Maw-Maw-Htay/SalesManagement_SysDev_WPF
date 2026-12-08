@@ -22,7 +22,7 @@ public sealed record ProductCatalog(IReadOnlyList<ProductRowData> Products,
     IReadOnlyList<ProductMasterOption> Makers, IReadOnlyList<ProductMasterOption> Classifications);
 
 /// <summary>商品マスタの読取・登録・更新・非表示／復元。</summary>
-public static class ProductService
+public static partial class ProductService
 {
     public const int ActiveFlag = 0;
     // M_Product uses 1 for hidden records; older WPF code provisionally wrote 2.

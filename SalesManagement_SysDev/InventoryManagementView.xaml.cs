@@ -48,7 +48,6 @@ public partial class InventoryManagementView : UserControl
     private async void AllTab_Click(object sender, RoutedEventArgs e) => await SetTabAsync(null);
     private async void NormalTab_Click(object sender, RoutedEventArgs e) => await SetTabAsync(InventoryCondition.Normal);
     private async void LowTab_Click(object sender, RoutedEventArgs e) => await SetTabAsync(InventoryCondition.Low);
-    private async void HiddenTab_Click(object sender, RoutedEventArgs e) => await SetTabAsync(null, hidden: true);
     private async Task SetTabAsync(InventoryCondition? condition, bool hidden = false)
     {
         UpdateTabs(condition, hidden);
@@ -56,10 +55,9 @@ public partial class InventoryManagementView : UserControl
     }
     private void UpdateTabs(InventoryCondition? selected, bool hidden = false)
     {
-        AllTab.IsChecked = !hidden && selected == null;
-        NormalTab.IsChecked = selected == InventoryCondition.Normal;
-        LowTab.IsChecked = selected == InventoryCondition.Low;
-        HiddenTab.IsChecked = hidden;
+        AllTab.IsChecked = selected == null && !hidden;
+        NormalTab.IsChecked = !hidden && selected == InventoryCondition.Normal;
+        LowTab.IsChecked = !hidden && selected == InventoryCondition.Low;
     }
     private void ClearQuickSearch_Click(object sender, RoutedEventArgs e) { ViewModel.QuickSearch = ""; QuickSearch.Focus(); }
     private void ToggleFilters_Click(object sender, RoutedEventArgs e) => ViewModel.ToggleFilters();
@@ -169,7 +167,6 @@ public partial class InventoryManagementView : UserControl
 
     private void InventoryView_SizeChanged(object sender, SizeChangedEventArgs e)
     {
-        AdvancedFilters.Columns = e.NewSize.Width < 610 ? 2 : 3;
     }
     private void QuickSearchRow_SizeChanged(object sender, SizeChangedEventArgs e)
     {
@@ -181,7 +178,7 @@ public partial class InventoryManagementView : UserControl
     }
     private void StatusFiltersRow_SizeChanged(object sender, SizeChangedEventArgs e)
     {
-        var wrapActions = e.NewSize.Width < 545;
+        var wrapActions = e.NewSize.Width < 620;
         Grid.SetRow(StatusActions, wrapActions ? 1 : 0);
         Grid.SetColumn(StatusActions, wrapActions ? 0 : 1);
         Grid.SetColumnSpan(StatusActions, wrapActions ? 2 : 1);
@@ -214,7 +211,7 @@ public partial class InventoryManagementView : UserControl
     private async void Visibility_Click(object sender, RoutedEventArgs e)
     {
         if (ViewModel.CanChangeSelectedVisibility)
-            await ShowOperationAsync(new InventoryVisibilityDialogModel(ViewModel.Selection, !ViewModel.IsHiddenTab));
+            await ShowOperationAsync(new InventoryVisibilityDialogModel(ViewModel.Selection, hide: true));
     }
 
     private void RowMenu_Click(object sender, RoutedEventArgs e)
@@ -227,14 +224,8 @@ public partial class InventoryManagementView : UserControl
                 "adjust" => ViewModel.CanAdjust(row),
                 "reorder" => ViewModel.CanSetPolicy(row),
                 "visibility" => ViewModel.CanChangeVisibility(row),
-                "history" => ViewModel.CanOpenHistory,
                 _ => false
             };
-            if (Equals(item.Tag, "visibility"))
-            {
-                item.Header = ViewModel.VisibilityActionText;
-                item.Icon = FindResource(ViewModel.IsHiddenTab ? "IconUndo" : "IconEyeOff");
-            }
         }
         menu.DataContext = row;
         menu.PlacementTarget = button;
@@ -250,10 +241,7 @@ public partial class InventoryManagementView : UserControl
                 await ShowOperationAsync(new InventoryAdjustmentDialogModel([row]));
                 break;
             case "visibility" when ViewModel.CanChangeVisibility(row):
-                await ShowOperationAsync(new InventoryVisibilityDialogModel([row], !ViewModel.IsHiddenTab));
-                break;
-            case "history" when ViewModel.CanOpenHistory:
-                await ShowOperationAsync(new InventoryHistoryDialogModel(row));
+                await ShowOperationAsync(new InventoryVisibilityDialogModel([row], hide: true));
                 break;
             case "reorder" when ViewModel.CanSetPolicy(row):
                 InventoryReorderSnapshot snapshot;

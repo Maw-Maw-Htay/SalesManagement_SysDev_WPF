@@ -143,7 +143,7 @@ public static class ShipmentFilter
 }
 
 /// <summary>Shipment read and state-transition boundary for the existing shipment schema.</summary>
-public static class ShipmentService
+public static partial class ShipmentService
 {
     public const int ActiveFlag = 0;
     public const int HiddenFlag = 2;

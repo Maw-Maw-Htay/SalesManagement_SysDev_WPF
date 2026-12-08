@@ -5,7 +5,10 @@ using Microsoft.EntityFrameworkCore.Storage;
 namespace SalesManagement_SysDev;
 
 public enum InventoryReorderMode { FixedQuantity = 1, Periodic = 2 }
-public enum InventoryActivityKind { Adjustment, Hidden, Restored }
+public enum InventoryActivityKind { Adjustment, Hidden, Restored, Receipt, OrderConfirmation }
+internal enum StockUpdateDirection { All, Increase, Decrease }
+internal sealed record StockUpdateHistoryFilter(string ProductCode, string ProductName, string Actor,
+    DateTime? From, DateTime? To, StockUpdateDirection Direction, int Page, int PageSize);
 
 public sealed record InventoryAdjustment(int ProductId, int StockId, int ExpectedQuantity, int Delta, DateTimeOffset? ExpectedUpdate);
 public sealed record InventoryReorderPolicy(InventoryReorderMode Mode, int? ReorderPoint, int? OrderQuantity,
@@ -15,13 +18,18 @@ public sealed record InventoryWriteResult(bool Succeeded, string Message);
 public sealed record InventoryHistoryEntry(DateTimeOffset OccurredAt, int ProductId, string ProductName,
     InventoryActivityKind Kind, int? Before, int? After, string Reason, int ActorId, string ActorName)
 {
-    public string DateText => OccurredAt.ToLocalTime().ToString("yyyy/MM/dd HH:mm");
+    public string DateText => OccurredAt.ToOffset(OrderHistoryService.JapanOffset).ToString("yyyy/MM/dd HH:mm");
     public string ProductCode => $"P-{ProductId:0000}";
     public int? Delta => After - Before;
+    public string DeltaText => Delta?.ToString("+#,0;-#,0;0") ?? "未記録";
+    public bool IsIncrease => Delta > 0;
+    public bool IsDecrease => Delta < 0;
     public string ActionText => Kind switch
     {
         InventoryActivityKind.Hidden => "非表示",
         InventoryActivityKind.Restored => "再表示",
+        InventoryActivityKind.Receipt => "入庫確定",
+        InventoryActivityKind.OrderConfirmation => "注文確定",
         _ => "在庫更新"
     };
 }
@@ -32,6 +40,7 @@ public static partial class InventoryService
     public static IReadOnlyList<string> HideReasons { get; } = ["廃番商品", "取扱終了", "登録ミス", "その他"];
     public static bool CanManage => CanView && AppSession.IsAdmin;
     private const string StorageNotReady = "更新を有効にするには在庫管理用のデータベース更新が必要です。";
+    internal const string HistoryStorageNotReady = "在庫更新履歴を表示するには、在庫管理用のデータベース更新が必要です。";
 
     internal static async Task<bool> HasManagementStorageAsync(SalesManagementContext db, CancellationToken token = default)
     {
@@ -185,43 +194,83 @@ public static partial class InventoryService
         });
     }
 
-    public static async Task<InventoryHistoryPage> LoadHistoryAsync(int productId, DateTime? from, DateTime? to,
-        int? actorId, int page = 1)
+    public static Task<InventoryHistoryPage> LoadHistoryAsync(int productId, DateTime? from, DateTime? to,
+        int? actorId, int page = 1) => ReadHistoryAsync(productId, "", from, to, actorId, page);
+
+    internal static Task<InventoryHistoryPage> SearchHistoryAsync(string productSearch, DateTime? from, DateTime? to,
+        int? actorId, int page = 1) => ReadHistoryAsync(null, productSearch.Trim(), from, to, actorId, page);
+
+    internal static Task<InventoryHistoryPage> ReadStockUpdatesAsync(StockUpdateHistoryFilter filter, CancellationToken token) =>
+        ReadHistoryAsync(null, "", filter.From, filter.To, null, filter.Page, filter, token);
+
+    private static async Task<InventoryHistoryPage> ReadHistoryAsync(int? productId, string productSearch, DateTime? from,
+        DateTime? to, int? actorId, int page, StockUpdateHistoryFilter? updates = null, CancellationToken token = default)
     {
-        if (from > to) throw new ArgumentException("開始日は終了日以前を指定してください。");
+        if (from?.Date > to?.Date) throw new ArgumentException("開始日は終了日以前を指定してください。");
         using var db = new SalesManagementContext();
-        var actor = await RequireActorAsync(db);
-        if (!await HasManagementStorageAsync(db)) throw new InvalidOperationException(StorageNotReady);
-        var source = db.InventoryActivities.AsNoTracking().Where(row => row.ProductId == productId);
+        var actor = await RequireActorAsync(db, token);
+        if (!await HasManagementStorageAsync(db, token)) throw new InvalidOperationException(HistoryStorageNotReady);
+        var source = db.InventoryActivities.AsNoTracking();
         if (!actor.IsAdministrator) source = source.Where(row => row.ActorOfficeId == actor.OfficeId);
-        var actors = await source.Select(row => new { row.ActorId, row.ActorName }).Distinct().OrderBy(row => row.ActorName)
-            .Select(row => new InventoryHistoryActor(row.ActorId, row.ActorName)).ToListAsync();
+        if (productId is int selectedProductId) source = source.Where(row => row.ProductId == selectedProductId);
+        IReadOnlyList<InventoryHistoryActor> actors = [];
+        if (updates == null)
+            actors = await source.Select(row => new { row.ActorId, row.ActorName }).Distinct().OrderBy(row => row.ActorName)
+                .Select(row => new InventoryHistoryActor(row.ActorId, row.ActorName)).ToListAsync(token);
+        else
+        {
+            source = source.Where(row => row.Kind == InventoryActivityKind.Adjustment || row.Kind == InventoryActivityKind.Receipt
+                || row.Kind == InventoryActivityKind.OrderConfirmation);
+            var code = updates.ProductCode.Trim();
+            if (code.Length > 0)
+            {
+                if (code.StartsWith("P-", StringComparison.OrdinalIgnoreCase)) code = code[2..];
+                source = int.TryParse(code, out var codeId) && codeId > 0 ? source.Where(row => row.ProductId == codeId) : source.Where(_ => false);
+            }
+            var name = updates.ProductName.Trim();
+            if (name.Length > 0) source = source.Where(row => row.ProductName.Contains(name));
+            var operatorName = updates.Actor.Trim();
+            if (operatorName.Length > 0) source = source.Where(row => row.ActorName.Contains(operatorName));
+            source = updates.Direction switch
+            {
+                StockUpdateDirection.Increase => source.Where(row => row.After > row.Before),
+                StockUpdateDirection.Decrease => source.Where(row => row.After < row.Before),
+                _ => source
+            };
+        }
+        if (productSearch.Length > 0)
+        {
+            var productNumber = productSearch.StartsWith("P-", StringComparison.OrdinalIgnoreCase) ? productSearch[2..] : productSearch;
+            var hasProductNumber = int.TryParse(productNumber, out var searchedProductId);
+            source = source.Where(row => row.ProductName.Contains(productSearch) || hasProductNumber && row.ProductId == searchedProductId);
+        }
         if (from is { } start)
         {
-            var bound = new DateTimeOffset(start.Date).ToUniversalTime();
+            var bound = new DateTimeOffset(DateTime.SpecifyKind(start.Date, DateTimeKind.Unspecified), OrderHistoryService.JapanOffset);
             source = source.Where(row => row.OccurredAt >= bound);
         }
         if (to is { } end && end.Date < DateTime.MaxValue.Date)
         {
-            var bound = new DateTimeOffset(end.Date.AddDays(1)).ToUniversalTime();
+            var bound = new DateTimeOffset(DateTime.SpecifyKind(end.Date.AddDays(1), DateTimeKind.Unspecified), OrderHistoryService.JapanOffset);
             source = source.Where(row => row.OccurredAt < bound);
         }
         if (actorId is int id) source = source.Where(row => row.ActorId == id);
-        const int pageSize = 50;
-        var count = await source.CountAsync();
+        var pageSize = updates == null ? 50 : updates.PageSize is 10 or 20 or 50 or 100 ? updates.PageSize : 20;
+        var count = await source.CountAsync(token);
         page = Math.Clamp(page, 1, Math.Max(1, (count - 1) / pageSize + 1));
         var entries = await source.OrderByDescending(row => row.OccurredAt).ThenByDescending(row => row.Id)
             .Skip((page - 1) * pageSize).Take(pageSize)
             .Select(row => new InventoryHistoryEntry(row.OccurredAt, row.ProductId, row.ProductName,
-                row.Kind, row.Before, row.After, row.Reason, row.ActorId, row.ActorName)).ToListAsync();
+                row.Kind, row.Before, row.After, row.Reason, row.ActorId, row.ActorName)).ToListAsync(token);
         return new(entries, actors.DistinctBy(row => row.Id).ToArray(), page, count, pageSize);
     }
 
-    private static async Task<WarehouseActor> RequireActorAsync(SalesManagementContext db)
+    private static async Task<WarehouseActor> RequireActorAsync(SalesManagementContext db, CancellationToken token = default)
     {
         EnsureCanView();
         var employeeId = AppSession.Employee!.EmId;
-        var actor = await Task.Run(() => WarehouseActorResolver.Resolve(db, employeeId));
+        var actor = await Task.Run(() => WarehouseActorResolver.Resolve(db, employeeId), token);
+        token.ThrowIfCancellationRequested();
         return actor ?? throw new UnauthorizedAccessException("在庫管理の権限を確認できません。再ログインしてください。");
     }
 
@@ -254,6 +303,43 @@ public static partial class InventoryService
     private static Task<Dictionary<int, string>> LoadActiveNamesAsync(SalesManagementContext db, int[] ids) =>
         db.MProducts.Where(row => ids.Contains(row.PrId) && row.PrFlag == ProductService.ActiveFlag)
             .ToDictionaryAsync(row => row.PrId, row => row.PrName);
+
+    // Called before the first SaveChanges of an existing confirmation transaction.
+    internal static void RecordStockMovement(SalesManagementContext db, int employeeId, IReadOnlyCollection<int> productIds,
+        InventoryActivityKind kind, string reference)
+    {
+        var changes = db.ChangeTracker.Entries<TStock>()
+            .Where(entry => productIds.Contains(entry.Entity.PrId) && entry.Entity.StFlag == 0
+                && (entry.State == EntityState.Added || entry.Property(row => row.StQuantity).IsModified))
+            .Select(entry => new
+            {
+                entry.Entity.PrId,
+                Before = entry.State == EntityState.Added ? 0 : entry.OriginalValues.GetValue<int>(nameof(TStock.StQuantity)),
+                After = entry.Entity.StQuantity
+            })
+            .Where(row => row.Before != row.After).ToArray();
+        if (changes.Length == 0) return;
+
+        var transaction = db.Database.CurrentTransaction ?? throw new InvalidOperationException("在庫更新履歴には確定処理のトランザクションが必要です。");
+        using (var command = db.Database.GetDbConnection().CreateCommand())
+        {
+            command.Transaction = transaction.GetDbTransaction();
+            command.CommandText = """
+                SELECT CASE WHEN OBJECT_ID(N'dbo.T_InventoryActivity', N'U') IS NOT NULL
+                             AND OBJECT_ID(N'dbo.CK_InventoryActivityMovement', N'C') IS NOT NULL THEN 1 ELSE 0 END;
+                """;
+            if (command.ExecuteScalar() is not 1) return;
+        }
+
+        var actor = db.MEmployees.AsNoTracking().Where(row => row.EmId == employeeId)
+            .Select(row => new Writer(row.EmId, row.SoId, row.EmName, false)).Single();
+        var ids = changes.Select(row => row.PrId).ToArray();
+        var names = db.MProducts.AsNoTracking().Where(row => ids.Contains(row.PrId)).ToDictionary(row => row.PrId, row => row.PrName);
+        var batch = Guid.NewGuid();
+        var now = DateTimeOffset.UtcNow;
+        foreach (var change in changes)
+            Record(db, actor, batch, change.PrId, names[change.PrId], now, kind, reference, change.Before, change.After);
+    }
 
     private static void Record(SalesManagementContext db, Writer actor, Guid batchId, int productId, string productName,
         DateTimeOffset now, InventoryActivityKind kind, string reason, int? before = null, int? after = null, int? approverId = null)

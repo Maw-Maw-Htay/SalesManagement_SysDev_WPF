@@ -13,8 +13,7 @@
     </UserControl.Resources>
     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
         <StackPanel Margin="24">
-            <TextBlock Text="ホーム" Style="{StaticResource TypographyPageTitle}" />
-            <Border Style="{StaticResource SectionCard}" Margin="0,24,0,24">
+            <Border Style="{StaticResource SectionCard}" Margin="0,0,0,24">
                 <StackPanel>
                     <TextBlock Text="{Binding Greeting}" Style="{StaticResource TypographySection}" TextWrapping="Wrap" />
                     <TextBlock Text="今日の業務を、ここからはじめましょう。" Style="{StaticResource PageSubtitle}" />

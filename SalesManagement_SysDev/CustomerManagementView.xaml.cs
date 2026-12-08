@@ -18,23 +18,6 @@ public partial class CustomerManagementView : UserControl
     {
         InitializeComponent();
         DataContext = viewModel;
-        UpdateTabVisuals(viewModel.ActiveTab);
-    }
-
-    private void AllTab_Click(object sender, RoutedEventArgs e) => SelectTab(CustomerStatusTab.All);
-    private void VisibleTab_Click(object sender, RoutedEventArgs e) => SelectTab(CustomerStatusTab.Visible);
-    private void HiddenTab_Click(object sender, RoutedEventArgs e) => SelectTab(CustomerStatusTab.Hidden);
-    private void SelectTab(CustomerStatusTab tab)
-    {
-        ViewModel.SelectTab(tab);
-        UpdateTabVisuals(ViewModel.ActiveTab);
-    }
-
-    private void UpdateTabVisuals(CustomerStatusTab active)
-    {
-        AllTab.IsChecked = active == CustomerStatusTab.All;
-        VisibleTab.IsChecked = active == CustomerStatusTab.Visible;
-        HiddenTab.IsChecked = active == CustomerStatusTab.Hidden;
     }
 
     private void ToggleFilters_Click(object sender, RoutedEventArgs e) => ViewModel.IsFiltersExpanded = !ViewModel.IsFiltersExpanded;
@@ -56,7 +39,6 @@ public partial class CustomerManagementView : UserControl
         ViewModel.SortBy(e.Column.SortMemberPath, direction);
     }
     private void SelectAll_Click(object sender, RoutedEventArgs e) => ViewModel.SelectAllVisible(ViewModel.VisibleSelectionState != true);
-    private void ClearSelection_Click(object sender, RoutedEventArgs e) => ViewModel.ClearSelection();
 
     private async void OpenRegistration_Click(object sender, RoutedEventArgs e)
     {
@@ -118,7 +100,6 @@ public partial class CustomerManagementView : UserControl
             {
                 case "edit": OpenEditor(customer); break;
                 case "hide": await HideRowsAsync([new CustomerRow(customer)]); break;
-                case "restore": await RestoreAsync(customer); break;
             }
         }
         finally { presentingDetail = false; }
@@ -156,17 +137,6 @@ public partial class CustomerManagementView : UserControl
         }
     }
 
-    private async Task RestoreAsync(CustomerRecord customer)
-    {
-        if (!ViewModel.CanEditCustomers || !CustomerService.IsRestorable(customer.ManagementFlag, customer.HiddenReason)) return;
-        var owner = Window.GetWindow(this);
-        if (!F_OrderNotice.Confirm(owner, "顧客を表示に戻しますか？",
-            $"顧客ID：{CustomerInput.FormatCode(customer.Id)}\n顧客名：{customer.Name}\n管理状態：非表示 → 表示中\n\n顧客の表示状態だけを変更します。",
-            "表示に戻す")) return;
-        var result = await ViewModel.RestoreAsync(customer);
-        F_OrderNotice.Show(owner, result.Succeeded ? "顧客の表示を復元しました" : "復元できませんでした", result.Message,
-            result.Succeeded ? OrderNoticeKind.Success : OrderNoticeKind.Warning);
-    }
 }
 
 internal sealed class CustomerEditorDialog : Window
@@ -420,12 +390,6 @@ internal sealed class CustomerDetailDialog : Window
             hide.Click += (_, _) => { NextAction = "hide"; Close(); }; buttons.Children.Add(hide);
             var edit = new Button { Content = "編集", Padding = new Thickness(16, 8, 16, 8), Margin = new Thickness(0, 0, 8, 0), Background = AppTheme.Primary, Foreground = Brushes.White, BorderBrush = AppTheme.Primary };
             edit.Click += (_, _) => { NextAction = "edit"; Close(); }; buttons.Children.Add(edit);
-        }
-        else if (canEdit && CustomerService.IsRestorable(customer.ManagementFlag, customer.HiddenReason))
-        {
-            var restore = new Button { Content = "表示を復元", Padding = new Thickness(16, 8, 16, 8), Margin = new Thickness(0, 0, 8, 0),
-                Background = AppTheme.Primary, Foreground = Brushes.White, BorderBrush = AppTheme.Primary };
-            restore.Click += (_, _) => { NextAction = "restore"; Close(); }; buttons.Children.Add(restore);
         }
         buttons.Children.Add(new Button { Content = "閉じる", Padding = new Thickness(16, 8, 16, 8), IsCancel = true, BorderBrush = AppTheme.Border });
         var footer = new Border { BorderBrush = AppTheme.Border, BorderThickness = new Thickness(0, 1, 0, 0), Child = buttons };

@@ -112,7 +112,7 @@
 
             <Border Grid.Row="2" Background="{StaticResource OrderSurface}" BorderBrush="{StaticResource OrderDivider}" BorderThickness="0,1,0,0" Padding="12,0">
                 <StackPanel HorizontalAlignment="Right" VerticalAlignment="Center" Orientation="Horizontal">
-                    <Button Content="非表示" Click="Hide_Click" Height="36" Margin="0,0,7,0" Style="{StaticResource OrderHideActionButton}"
+                    <Button Style="{StaticResource ThemeHideButton}" Content="非表示" Click="Hide_Click" Height="36" Margin="0,0,7,0"
                             Visibility="{Binding CanHide, Converter={StaticResource OrderBooleanVisibility}}" />
                     <Button Content="出庫確定" Click="Confirm_Click" Height="36" Margin="0,0,7,0" Style="{StaticResource OrderRegisterButton}"
                             Visibility="{Binding CanConfirm, Converter={StaticResource OrderBooleanVisibility}}" />

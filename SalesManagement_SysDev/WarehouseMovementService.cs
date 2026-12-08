@@ -215,7 +215,7 @@ public static class WarehouseMovementRules
         value.Contains(keyword, StringComparison.CurrentCultureIgnoreCase);
 }
 
-public static class WarehousingService
+public static partial class WarehousingService
 {
     public const int ActiveFlag = 0;
     public const int HiddenFlag = 2;
@@ -395,6 +395,8 @@ public static class WarehousingService
             if (WarehouseMovementRules.ValidateFullReceipt(receivedOn, ordered, actual) is { } validation)
                 return Denied(validation);
             if (IncreaseStock(db, purchase, actual) is { } stockError) return Denied(stockError);
+            InventoryService.RecordStockMovement(db, actorId, actual.Select(line => line.ProductId).ToArray(),
+                InventoryActivityKind.Receipt, $"入庫確定 {PurchaseOrderService.FormatCode(purchase.HaId)}");
 
             var receipt = new TWarehousing
             {
@@ -450,6 +452,8 @@ public static class WarehousingService
                 return Denied("入庫明細に発注明細にない商品が含まれています。");
 
             if (IncreaseStock(db, purchase, incoming) is { } stockError) return Denied(stockError);
+            InventoryService.RecordStockMovement(db, actorId, incoming.Select(line => line.ProductId).ToArray(),
+                InventoryActivityKind.Receipt, $"棚入れ確定 IN-{receipt.WaId:000000}");
 
             receipt.WaShelfFlag = ConfirmedState;
             db.SaveChanges();

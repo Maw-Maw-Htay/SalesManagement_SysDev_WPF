@@ -66,22 +66,26 @@ internal static partial class Program
         RespondToClose(policyWindow, approveDiscard: true);
 
         var filtered = false;
-        var history = new InventoryHistoryDialogModel(first, (id, from, to, actor, page) =>
+        var history = new InventoryHistoryDialogModel((productSearch, from, to, actor, page) =>
         {
-            filtered = id == first.ProductId && from == DateTime.Today && actor == 1;
-            var entry = new InventoryHistoryEntry(DateTimeOffset.Now, id, first.ProductName,
-                InventoryActivityKind.Adjustment, 60, 58, "棚卸差異", 1, "試験担当者");
-            return Task.FromResult(new InventoryHistoryPage([entry], [new(1, "試験担当者")], page, 1, 50));
+            filtered = productSearch == first.DisplayCode && from == DateTime.Today && actor == 1;
+            InventoryHistoryEntry Entry(InventoryRowData product) => new(DateTimeOffset.Now, product.ProductId,
+                product.ProductName, InventoryActivityKind.Adjustment, 60, 58, "棚卸差異", 1, "試験担当者");
+            InventoryHistoryEntry[] entries = filtered ? [Entry(first)] : [Entry(first), Entry(second)];
+            return Task.FromResult(new InventoryHistoryPage(entries, [new(1, "試験担当者")], page, entries.Length, 50));
         });
         var historyWindow = new InventoryOperationDialog(history, host);
         historyWindow.Show();
         historyWindow.UpdateLayout();
-        Check(history.Entries.Count == 1 && ((Button)historyWindow.FindName("SaveAction")).Visibility == Visibility.Collapsed,
-            "history shows read-only recorded rows");
+        Check(history.Entries.Select(entry => entry.ProductCode).SequenceEqual(new[] { first.DisplayCode, second.DisplayCode })
+            && ((Button)historyWindow.FindName("SaveAction")).Visibility == Visibility.Collapsed,
+            "central inventory history shows read-only rows with product codes across products");
+        history.ProductSearch = first.DisplayCode;
         history.From = DateTime.Today;
         history.SelectedActorId = 1;
         history.LoadAsync().GetAwaiter().GetResult();
-        Check(filtered, "history forwards selected dates and operator to its reader");
+        Check(filtered && history.Entries.Single().ProductId == first.ProductId,
+            "central inventory history forwards its product search, dates and operator to the reader");
         historyWindow.Close();
     }
 

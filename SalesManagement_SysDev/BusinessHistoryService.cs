@@ -6,6 +6,7 @@ public sealed record BusinessHistoryRow(string Module, int Id, string Number, Da
     string RelatedNumber, string State, string Management, string Office)
 {
     public string DateText => Date?.ToString("yyyy/MM/dd") ?? "未記録";
+    public string EmployeeName { get; init; } = "未記録";
 }
 
 /// <summary>Current completed business records, kept separate from recorded audit events.</summary>
@@ -13,9 +14,9 @@ public static class BusinessHistoryService
 {
     public static IReadOnlyList<string> GetModules(string role) => role switch
     {
-        "管理者" => ["受注管理", "注文管理", "発注管理", "入庫管理", "出庫管理", "入荷管理", "出荷管理", "売上管理", "在庫管理"],
+        "管理者" => ["受注管理", "注文管理", "発注管理", "入庫管理", "出庫管理", "入荷管理", "出荷管理", "売上管理"],
         "営業" => ["受注管理", "注文管理", "入荷管理", "出荷管理", "売上管理"],
-        "物流" => ["発注管理", "入庫管理", "出庫管理", "在庫管理"],
+        "物流" => ["発注管理", "入庫管理", "出庫管理"],
         _ => []
     };
 
@@ -67,6 +68,7 @@ public static class BusinessHistoryService
 
     private static BusinessHistoryRow WarehouseRow(WarehouseMovementRecord x) =>
         new(x.Kind == WarehouseMovementKind.Inbound ? "入庫管理" : "出庫管理", x.Id, x.Code, x.MovementDate,
-            x.PartnerDisplay, x.ReferenceCode, x.BusinessStatusLabel, x.ManagementLabel, string.IsNullOrWhiteSpace(x.OfficeName) ? "未記録" : x.OfficeName);
+            x.PartnerDisplay, x.ReferenceCode, x.BusinessStatusLabel, x.ManagementLabel, string.IsNullOrWhiteSpace(x.OfficeName) ? "未記録" : x.OfficeName)
+        { EmployeeName = string.IsNullOrWhiteSpace(x.EmployeeName) ? "未記録" : x.EmployeeName };
 
 }
