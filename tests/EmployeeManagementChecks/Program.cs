@@ -106,30 +106,20 @@ internal static class Program
             SavePreview(view, "employee-list");
             var grid = (DataGrid)view.FindName("EmployeeGrid");
             var scroll = Descendants(grid).OfType<ScrollViewer>().First();
-            Check(vm.PageSize == 20 && vm.Rows.Count == 20 && vm.PageCount == 3 && vm.CanGoForward,
-                "list defaults to 20 of the 42 records with more pages available");
+            Check(vm.PageSize == 20 && vm.Rows.Count == 20 && vm.PageCount == 2 && vm.CanGoForward,
+                "list defaults to 20 of the 40 visible employees with more pages available");
             Check(scroll.ScrollableHeight > 0 && scroll.ScrollableWidth < 1,
                 "the grid provides vertical scrolling and fits at the normal sidebar content width");
-            Check(vm.TotalCount == 42 && vm.VisibleCount == 40 && vm.HiddenCount == 2, "status counts use real row flags");
-            vm.PageNumber = 3;
-            Check(vm.Rows.Select(x => x.Data.Id).SequenceEqual(new[] { 41, 42 }) && !vm.CanGoForward, "last page shows its two remaining rows");
+            Check(vm.VisibleCount == 40, "status counts use current flags");
+            vm.PageNumber = 2;
+            Check(vm.Rows.Select(x => x.Data.Id).SequenceEqual(Enumerable.Range(21, 19).Append(42)) && !vm.CanGoForward,
+                "last page skips hidden employees and retains the visible employee with an inactive role");
             vm.PageSize = 10;
-            Check(vm.PageNumber == 1 && vm.Rows.Count == 10 && vm.PageCount == 5, "page size resets to the first page");
+            Check(vm.PageNumber == 1 && vm.Rows.Count == 10 && vm.PageCount == 4, "page size resets to the first page");
             vm.SortBy(nameof(EmployeeRow.Code), ListSortDirection.Descending);
             Check(vm.Rows[0].Data.Id == 42, "sort runs across every filtered page");
 
-            foreach (var (name, expected) in new[] { ("HiddenTab", 2), ("VisibleTab", 40), ("AllTab", 42) })
-            {
-                var tab = (Button)view.FindName(name);
-                tab.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
-                host.UpdateLayout();
-                var label = Descendants(tab).OfType<TextBlock>().Single();
-                var icon = Descendants(tab).OfType<LucideIcon>().Single();
-                Check(((SolidColorBrush)tab.Background).Color == ((SolidColorBrush)Application.Current.FindResource("ThemePrimary")).Color
-                    && ((SolidColorBrush)label.Foreground).Color == Colors.White && ((SolidColorBrush)icon.Stroke).Color == Colors.White,
-                    $"{name} has a navy background and white label, count and icon");
-                Check(vm.PageNumber == 1 && vm.PageCount == (expected + vm.PageSize - 1) / vm.PageSize, $"{name} shows the matching records");
-            }
+            Check(view.FindName("HiddenTab") == null, "employee visibility is managed centrally");
 
             var search = (TextBox)view.FindName("QuickSearchBox");
             search.Text = "aMaD";

@@ -11,7 +11,7 @@
                 <TextBox Text="{Binding Reason, UpdateSourceTrigger=PropertyChanged}" MaxLength="500" MinHeight="76" Height="Auto" AcceptsReturn="True" TextWrapping="Wrap" VerticalContentAlignment="Top" />
                 <TextBlock Text="{Binding ValidationMessage}" Foreground="{StaticResource ThemeDangerText}" Margin="0,6,0,0" TextWrapping="Wrap" />
             </StackPanel>
-            <Border Grid.Row="2" BorderBrush="{StaticResource ThemeBorder}" BorderThickness="0,1,0,0" Padding="18,10"><StackPanel Orientation="Horizontal" HorizontalAlignment="Right"><Button Content="キャンセル" Click="Cancel_Click" MinWidth="92" Margin="0,0,8,0" /><Button Content="非表示にする" Style="{StaticResource ThemePrimaryButton}" Click="Confirm_Click" IsEnabled="{Binding CanConfirm}" MinWidth="116" /></StackPanel></Border>
+            <Border Grid.Row="2" BorderBrush="{StaticResource ThemeBorder}" BorderThickness="0,1,0,0" Padding="18,10"><StackPanel Orientation="Horizontal" HorizontalAlignment="Right"><Button Content="キャンセル" Click="Cancel_Click" MinWidth="92" Margin="0,0,8,0" /><Button Style="{StaticResource ThemeHideButton}" Content="非表示にする" Click="Confirm_Click" IsEnabled="{Binding CanConfirm}" MinWidth="116" /></StackPanel></Border>
         </Grid>
     </Border>
 </Window>

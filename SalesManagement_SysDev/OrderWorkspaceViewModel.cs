@@ -8,7 +8,7 @@ public sealed record OrderPageLink(int Number, bool IsCurrent)
 }
 
 /// <summary>Presentation state shared by the existing 受注管理 window and its code-behind workflow.</summary>
-public sealed class OrderManagementViewModel : ViewModelBase
+public sealed partial class OrderManagementViewModel : ViewModelBase
 {
     private bool isFiltersExpanded;
     private bool isBusy;
@@ -40,11 +40,11 @@ public sealed class OrderManagementViewModel : ViewModelBase
         Action importCsv, Action printOrders, Action<int> requestPage, Action? saveOrders = null, Func<bool>? canSaveOrders = null)
     {
         this.requestPage = requestPage;
-        selectedTab = showHistory ? OrderStatusTab.History : OrderStatusTab.All;
+        selectedTab = showHistory ? OrderStatusTab.History : OrderStatusTab.Pending;
         ToggleFiltersCommand = new RelayCommand(() => IsFiltersExpanded = !IsFiltersExpanded);
         ClearFiltersCommand = new RelayCommand(clearFilters);
-        ConfirmSelectedCommand = new RelayCommand(confirmSelected, () => CanUseOrderList && ShowsActiveOrderActions && checkedRows.Values.Any(row => row.CanConfirm));
-        HideSelectedCommand = new RelayCommand(hideSelected, () => CanUseOrderList && ShowsActiveOrderActions && checkedRows.Values.Any(row => row.CanHide));
+        ConfirmSelectedCommand = new RelayCommand(confirmSelected, () => CanUseOrderList && ShowsActiveOrderActions && HasOrdersToConfirm);
+        HideSelectedCommand = new RelayCommand(hideSelected, () => CanUseOrderList && ShowsActiveOrderActions && HasOrdersToHide);
         RestoreSelectedCommand = new RelayCommand(
             () => restoreSelected(checkedRows.Values.Where(row => row.CanRestore).Select(row => row.OrderId).ToArray()),
             () => CanUseOrderList && ShowsRestoreAction && checkedRows.Values.Any(row => row.CanRestore));
@@ -122,14 +122,23 @@ public sealed class OrderManagementViewModel : ViewModelBase
     }
 
     public IReadOnlyList<OrderListRow> Rows { get; private set; } = [];
-    public bool HasSelection => checkedRows.Count > 0;
-    public string SelectionText => $"{checkedRows.Count:N0}件選択中";
+    public int SelectedCount => checkedRows.Count;
+    public bool HasSelection => SelectedCount > 0;
+    private bool HasOrdersToConfirm => checkedRows.Values.Any(row => row.CanConfirm);
+    private bool HasOrdersToHide => checkedRows.Values.Any(row => row.CanHide);
+    public string SelectionText => $"{SelectedCount:N0}件選択中";
     public string SelectionHelp => SelectedTab switch
     {
         OrderStatusTab.Draft => "全ページの下書きの選択件数",
         OrderStatusTab.Hidden => "全ページの非表示受注の選択件数",
         _ => $"全ページの選択 · 確定可能 {checkedRows.Values.Count(row => row.CanConfirm):N0} 件 / 非表示可能 {checkedRows.Values.Count(row => row.CanHide):N0} 件"
     };
+    public string ConfirmSelectionHelp => !HasSelection ? "確定する受注にチェックを付けてください。"
+        : HasOrdersToConfirm ? "選択した受注のうち、確定条件を満たす受注を確定します。"
+        : "確定できる受注がありません。明細があり、注文が作成されていない未確定・表示中の受注を選択してください。";
+    public string HideSelectionHelp => !HasSelection ? "非表示にする受注にチェックを付けてください。"
+        : HasOrdersToHide ? "選択した受注のうち、操作可能な受注を理由付きで非表示にします。"
+        : "非表示にできる受注がありません。操作権限のある表示中の受注を選択してください。";
     public bool? AllPageSelected => Rows.All(row => !row.IsChecked) ? false : Rows.All(row => row.IsChecked) ? true : null;
     internal IReadOnlyList<OrderListRow> SelectedOrders => checkedRows.Values.Where(row => row.IsRegisteredOrder).ToArray();
     internal IReadOnlyList<int> SelectedOrderIds => checkedRows.Keys.Where(key => key.OrderId.HasValue)
@@ -285,7 +294,8 @@ public sealed class OrderManagementViewModel : ViewModelBase
 
     private void NotifySelection()
     {
-        Notify(nameof(HasSelection)); Notify(nameof(SelectionText)); Notify(nameof(SelectionHelp)); Notify(nameof(AllPageSelected));
+        Notify(nameof(SelectedCount)); Notify(nameof(HasSelection)); Notify(nameof(SelectionText)); Notify(nameof(SelectionHelp)); Notify(nameof(AllPageSelected));
+        Notify(nameof(ConfirmSelectionHelp)); Notify(nameof(HideSelectionHelp));
         ConfirmSelectedCommand.Refresh(); HideSelectedCommand.Refresh(); RestoreSelectedCommand.Refresh(); DeleteSelectedDraftsCommand.Refresh();
         ClearSelectionCommand.Refresh(); TogglePageSelectionCommand.Refresh();
     }

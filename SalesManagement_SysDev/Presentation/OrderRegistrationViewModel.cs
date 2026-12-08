@@ -571,7 +571,8 @@ public sealed class OrderRegistrationViewModel : ViewModelBase, IDisposable
             var product = FindProduct(line.ProductId);
             Lines.Add(new RegistrationLine
             {
-                ProductId = line.ProductId, ProductCode = line.ProductCode, ProductName = line.ProductName,
+                ProductId = line.ProductId, ProductCode = product?.ProductCode ?? line.ProductCode,
+                ProductName = product?.ProductName ?? line.ProductName,
                 UnitPrice = line.UnitPrice, Quantity = line.Quantity, QuantityText = line.QuantityText, Stock = product?.Stock,
                 StockState = product?.StockState ?? InventoryStockState.NotRequested
             });

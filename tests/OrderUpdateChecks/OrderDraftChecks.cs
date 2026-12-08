@@ -406,7 +406,7 @@ internal static partial class Program
         public OrderDraftRegistration Register(OrderDraftToken token, OrderDraftForm form) => throw new NotSupportedException();
     }
 
-    private static void CheckDraftDatabase()
+    private static void CheckDraftDatabase(bool exportOnly = false)
     {
         const string connectionVariable = "SALESMANAGEMENT_CONNECTION_STRING";
         var previousConnection = Environment.GetEnvironmentVariable(connectionVariable);
@@ -429,10 +429,10 @@ internal static partial class Program
             var owner = ReadEmployee(1);
             AppSession.Employee = owner;
             var store = new OrderDraftService();
-            var noDraftRows = ExportCsv(new OrderListRequest(new OrderSearchCriteria(), OrderStatusTab.Draft,
-                OrderListSort.OrderDate, ListSortDirection.Descending));
-            Check(noDraftRows.Length == 1 && db.Database.SqlQueryRaw<int>("SELECT CASE WHEN OBJECT_ID(N'dbo.T_OrderDraft', N'U') IS NULL THEN 0 ELSE 1 END AS [Value]").Single() == 0,
-                "draft export works against the old schema without creating the draft table");
+            ExpectExportFailure<OrderExportException>(() => ExportCsv(new OrderListRequest(new OrderSearchCriteria(), OrderStatusTab.Draft,
+                OrderListSort.OrderDate, ListSortDirection.Descending)), "old-schema draft export rejects an empty scope");
+            Check(db.Database.SqlQueryRaw<int>("SELECT CASE WHEN OBJECT_ID(N'dbo.T_OrderDraft', N'U') IS NULL THEN 0 ELSE 1 END AS [Value]").Single() == 0,
+                "draft export on the old schema performs no schema write");
             var legacyShell = NewOrderListShell();
             try
             {
@@ -544,8 +544,8 @@ internal static partial class Program
             Check(store.List().Count == 0, "a converted draft disappears from the active list");
             Reject(() => store.Open(token.Id), "converted draft cannot be reopened");
             Reject(() => store.Save(edited, partial), "converted draft cannot be recreated by a stale save");
-            CheckDraftShell(db, store, partial, customer.ClId, missing.PrId);
-            CheckOrderListWorkspace(db);
+            if (!exportOnly) CheckDraftShell(db, store, partial, customer.ClId, missing.PrId);
+            CheckOrderListWorkspace(db, exportOnly);
         }
         finally
         {
@@ -572,10 +572,10 @@ internal static partial class Program
         var sidebar = ((FrameworkElement)shell.FindName("mainSidebar")).DataContext as SidebarViewModel;
         var orders = sidebar!.MenuItems.Single(entry => entry.Label == "受注管理");
         var products = sidebar.MenuItems.Single(entry => entry.Label == "商品管理");
-        Button HeaderButton(string name) => (Button)shell.FindName(name);
         void OpenOrders() => orders.NavigateCommand.Execute(null);
-        void NewRegistration() => HeaderButton("orderHeaderRegisterButton").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         FrameworkElement OrdersRoot() => (FrameworkElement)host.Content;
+        Button RegistrationButton() => Descendants<Button>(OrdersRoot()).Single(button => button.Name == "registerOrderButton");
+        void NewRegistration() => RegistrationButton().RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         OrderManagementViewModel OrderList() => (OrderManagementViewModel)Descendants<Grid>(OrdersRoot()).Single(grid => grid.Name == "orderRoot").DataContext;
         string TabCount(string name) => Descendants<TextBlock>(OrdersRoot()).Single(text => text.Name == name).Text;
         void OpenTab(string name)
@@ -598,8 +598,8 @@ internal static partial class Program
             WaitUntil(() => !OrderList().IsLoading && OrderList().TotalCount > 0);
             var allBeforeSave = OrderList().TotalCount;
             var pendingBeforeSave = int.Parse(TabCount("pendingCount"));
-            Check(shell.FindName("orderHeaderDraftsButton") == null && HeaderButton("orderHeaderRegisterButton").IsVisible,
-                "order header keeps registration as its only visible action");
+            Check(shell.FindName("orderHeaderDraftsButton") == null && RegistrationButton() is { IsVisible: true, Parent: StackPanel { Name: "searchActions" } },
+                "order workspace shows the registration action in the search toolbar");
             NewRegistration();
             FlushBindings();
             var model = Registration();

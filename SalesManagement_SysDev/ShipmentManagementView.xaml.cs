@@ -9,8 +9,6 @@ namespace SalesManagement_SysDev;
 
 public partial class ShipmentManagementView : UserControl
 {
-    private void BusinessHistory_Click(object sender, RoutedEventArgs e) => BusinessHistoryWindow.OpenFor(this, "出荷管理");
-
     private readonly ShipmentManagementViewModel viewModel;
     private bool isOpeningDetail;
 
@@ -28,15 +26,16 @@ public partial class ShipmentManagementView : UserControl
     private void ToggleFilters_Click(object sender, RoutedEventArgs e) => viewModel.ToggleFilters();
     private void ClearConditions_Click(object sender, RoutedEventArgs e) => viewModel.ClearConditions();
     private void ClearQuickSearch_Click(object sender, RoutedEventArgs e) { viewModel.Keyword = ""; QuickSearch.Focus(); }
-    private void AllTab_Click(object sender, RoutedEventArgs e) => SelectTab(ShipmentManagementTab.All);
-    private void VisibleTab_Click(object sender, RoutedEventArgs e) => SelectTab(ShipmentManagementTab.Visible);
-    private void HiddenTab_Click(object sender, RoutedEventArgs e) => SelectTab(ShipmentManagementTab.Hidden);
-    private void SelectTab(ShipmentManagementTab tab) { viewModel.SelectTab(tab); UpdateTabs(tab); }
+    private void AllTab_Click(object sender, RoutedEventArgs e) => SelectTab(ShipmentStateFilter.All);
+    private void PendingTab_Click(object sender, RoutedEventArgs e) => SelectTab(ShipmentStateFilter.Unconfirmed);
+    private void ConfirmedTab_Click(object sender, RoutedEventArgs e) => SelectTab(ShipmentStateFilter.Confirmed);
+    private void SelectTab(ShipmentStateFilter state) { viewModel.SelectTab(ShipmentManagementTab.Visible, state); UpdateTabs(viewModel.ActiveTab); }
     private void UpdateTabs(ShipmentManagementTab active)
     {
-        AllTab.IsChecked = active == ShipmentManagementTab.All;
-        VisibleTab.IsChecked = active == ShipmentManagementTab.Visible;
-        HiddenTab.IsChecked = active == ShipmentManagementTab.Hidden;
+        var visible = active != ShipmentManagementTab.Hidden;
+        PendingTab.IsChecked = visible && viewModel.TabState == ShipmentStateFilter.Unconfirmed;
+        ConfirmedTab.IsChecked = visible && viewModel.TabState == ShipmentStateFilter.Confirmed;
+        AllTab.IsChecked = visible && viewModel.TabState == ShipmentStateFilter.All;
     }
 
     private void QuickSearchRow_SizeChanged(object sender, SizeChangedEventArgs e)

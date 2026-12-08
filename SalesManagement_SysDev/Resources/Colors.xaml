@@ -28,6 +28,8 @@
     <SolidColorBrush x:Key="ThemeSubtle" Color="#F1F5F9" />
     <SolidColorBrush x:Key="ThemeBorder" Color="{StaticResource ThemeBorderColor}" />
     <SolidColorBrush x:Key="ThemeOrderNavy" Color="#091B38" />
+    <Color x:Key="ThemeActionNavyColor">#0B234A</Color>
+    <SolidColorBrush x:Key="ThemeActionNavy" Color="{StaticResource ThemeActionNavyColor}" />
     <SolidColorBrush x:Key="ThemeOrderText" Color="#0F172A" />
     <SolidColorBrush x:Key="ThemeOrderEntryNavy" Color="#081C3D" />
     <SolidColorBrush x:Key="ThemeOrderEntryAccent" Color="#2563EB" />

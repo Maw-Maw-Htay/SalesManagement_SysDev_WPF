@@ -77,7 +77,7 @@ public sealed class CustomerRow : ViewModelBase
     public CustomerRow(CustomerRecord data) => Data = data;
 }
 
-public sealed class CustomerManagementViewModel : ViewModelBase
+public sealed partial class CustomerManagementViewModel : ViewModelBase
 {
     private readonly DispatcherTimer debounce = new() { Interval = TimeSpan.FromMilliseconds(280) };
     private readonly Func<(IReadOnlyList<CustomerRecord> Customers, IReadOnlyList<CustomerOffice> Offices)> loadDirectory;
@@ -107,10 +107,10 @@ public sealed class CustomerManagementViewModel : ViewModelBase
     public int? OfficeFilterId
     {
         get => officeFilterId;
-        set { var normalized = value is 0 ? null : value; if (Set(ref officeFilterId, normalized)) { Notify(nameof(OfficeFilterSelection)); ScheduleSearch(); } }
+        set { var normalized = value is 0 ? null : value; if (Set(ref officeFilterId, normalized)) { Notify(nameof(OfficeFilterSelection)); ScheduleSearch(immediate: true); } }
     }
     public int OfficeFilterSelection { get => OfficeFilterId ?? 0; set => OfficeFilterId = value == 0 ? null : value; }
-    public int VisibilitySelection { get => visibilitySelection; set { if (Set(ref visibilitySelection, value)) ScheduleSearch(); } }
+    public int VisibilitySelection { get => visibilitySelection; set { if (Set(ref visibilitySelection, value)) ScheduleSearch(immediate: true); } }
     public string Feedback { get => feedback; private set => Set(ref feedback, value); }
     public CustomerStatusTab ActiveTab { get => activeTab; private set { if (Set(ref activeTab, value)) NotifyTabState(); } }
     public bool IsFiltersExpanded { get => filtersExpanded; set { if (Set(ref filtersExpanded, value)) Notify(nameof(FiltersToggleLabel)); } }
@@ -133,6 +133,7 @@ public sealed class CustomerManagementViewModel : ViewModelBase
         : filteredRows.Any(x => x.IsSelectable && x.IsSelected) ? null : false;
     public bool CanHideSelected => CanEditCustomers && filteredRows.Any(x => x.IsSelected && x.IsSelectable);
     public bool CanClearSelection => SelectedCount > 0;
+    public RelayCommand ClearSelectionCommand { get; }
     public bool CanSelectAll => CanEditCustomers && filteredRows.Any(x => x.IsSelectable);
     public int VisibleCount => sourceRows.Count(x => x.Data.ManagementFlag == CustomerService.ActiveFlag);
     public int HiddenCount => CanViewHidden ? sourceRows.Count(x => x.Data.ManagementFlag != CustomerService.ActiveFlag) : 0;
@@ -158,6 +159,7 @@ public sealed class CustomerManagementViewModel : ViewModelBase
     internal CustomerManagementViewModel(Func<(IReadOnlyList<CustomerRecord> Customers, IReadOnlyList<CustomerOffice> Offices)> loadDirectory)
     {
         this.loadDirectory = loadDirectory;
+        ClearSelectionCommand = new RelayCommand(ClearSelection, () => CanClearSelection);
         debounce.Tick += (_, _) => ApplyFilters(resetPage: true);
         _ = LoadAsync();
     }
@@ -172,7 +174,7 @@ public sealed class CustomerManagementViewModel : ViewModelBase
         {
             var loaded = await Task.Run(loadDirectory);
             var selected = sourceRows.Where(x => x.IsSelected).Select(x => x.Id).ToHashSet();
-            sourceRows = loaded.Customers.Select(x => new CustomerRow(x) { IsSelected = selected.Contains(x.Id) && x.ManagementFlag == CustomerService.ActiveFlag }).ToList();
+            sourceRows = loaded.Customers.Where(row => row.ManagementFlag == CustomerService.ActiveFlag).Select(x => new CustomerRow(x) { IsSelected = selected.Contains(x.Id) && x.ManagementFlag == CustomerService.ActiveFlag }).ToList();
             foreach (var row in sourceRows) row.SelectionChanged = NotifySelection;
             offices = loaded.Offices.ToList();
             Notify(nameof(Offices)); Notify(nameof(OfficeOptions)); Notify(nameof(OfficeFilterSelection));
@@ -276,24 +278,16 @@ public sealed class CustomerManagementViewModel : ViewModelBase
         if (!CanEditCustomers) return new(false, "顧客情報を変更できません。");
         if (string.IsNullOrWhiteSpace(reason)) return new(false, "非表示理由を入力してください。");
         if (!CustomerService.CanEdit || selected.Length == 0) return new(false, "非表示にできる顧客を選択してください。");
-        reason = reason.Trim();
         IsBusy = true;
-        var succeeded = 0; var errors = new List<string>();
         try
         {
             var actorId = AppSession.Employee?.EmId ?? 0;
-            foreach (var row in selected)
-            {
-                var result = await Task.Run(() => CustomerService.Hide(actorId, row.Id, reason));
-                if (result.Succeeded) succeeded++;
-                else errors.Add($"{row.Code}　{result.Message}");
-            }
+            var result = await CustomerService.HideCustomersAsync(selected.Select(row => row.Id).ToArray(), actorId, reason);
             await LoadAfterWriteAsync();
+            var label = result.FailedId is int id ? $"C-{id:0000}：" : "";
+            return new(result.Succeeded, label + result.Message);
         }
         finally { IsBusy = false; }
-        var message = $"成功　{succeeded:N0} 件\n失敗　{errors.Count:N0} 件";
-        if (errors.Count > 0) message += "\n\n" + string.Join("\n", errors.Take(8));
-        return new(errors.Count == 0, message, succeeded);
     }
 
     private async Task LoadAfterWriteAsync()
@@ -302,15 +296,17 @@ public sealed class CustomerManagementViewModel : ViewModelBase
         await LoadAsync();
     }
 
-    private void ScheduleSearch()
+    private void ScheduleSearch(bool immediate = false)
     {
+        if (DeferSearch(() => ScheduleSearch(immediate: true))) return;
         Notify(nameof(HasConditions));
         Notify(nameof(AdvancedCount)); Notify(nameof(HasAdvancedConditions));
-        debounce.Stop(); debounce.Start();
+        debounce.Stop(); if (immediate) ApplyFilters(resetPage: true); else debounce.Start();
     }
 
     private void ApplyFilters(bool resetPage = false)
     {
+        if (DeferSearch(() => ApplyFilters(resetPage))) return;
         debounce.Stop();
         var criteria = new CustomerSearchCriteria(CodeFilter, NameFilter, PhoneFilter, AddressFilter, OfficeFilterId,
             QuickSearch, VisibilitySelection >= 0 ? VisibilitySelection : null);
@@ -356,6 +352,7 @@ public sealed class CustomerManagementViewModel : ViewModelBase
         if (updatingSelection) return;
         Notify(nameof(SelectedCount)); Notify(nameof(VisibleSelectionState));
         Notify(nameof(CanHideSelected)); Notify(nameof(CanClearSelection)); Notify(nameof(CanSelectAll));
+        ClearSelectionCommand.Refresh();
     }
     private void NotifyOperations()
     {

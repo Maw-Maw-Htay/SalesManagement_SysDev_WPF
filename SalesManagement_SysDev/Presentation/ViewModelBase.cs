@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Collections.ObjectModel;
 using System.Runtime.CompilerServices;
 using System.Windows.Input;
 
@@ -7,8 +8,43 @@ namespace SalesManagement_SysDev;
 public abstract class ViewModelBase : INotifyPropertyChanged
 {
     public event PropertyChangedEventHandler? PropertyChanged;
-    protected void Notify([CallerMemberName] string? name = null) =>
+    private ManagementSearchState? searchUi;
+    private int searchEditDepth;
+    private Action? deferredSearch;
+    public ManagementSearchState SearchUi => searchUi ??= CreateSearchUi();
+    public ObservableCollection<SearchFilterChip> ActiveFilterChips => SearchUi.Chips;
+    public int ActiveSearchChipCount => SearchUi.AdvancedCount;
+    protected virtual ManagementSearchState CreateSearchUi() => new(() => "", () => { }, BatchSearchUpdates);
+    internal void BatchSearchUpdates(Action edit)
+    {
+        searchEditDepth++;
+        try { edit(); }
+        finally
+        {
+            if (--searchEditDepth == 0)
+            {
+                var refresh = deferredSearch;
+                deferredSearch = null;
+                refresh?.Invoke();
+                searchUi?.Refresh();
+            }
+        }
+    }
+    protected bool DeferSearch(Action refresh)
+    {
+        if (searchEditDepth == 0) return false;
+        deferredSearch = refresh;
+        return true;
+    }
+    protected void Notify([CallerMemberName] string? name = null)
+    {
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+        if (searchUi != null)
+        {
+            searchUi.Refresh();
+            PropertyChanged?.Invoke(this, new(nameof(ActiveSearchChipCount)));
+        }
+    }
     protected bool Set<T>(ref T field, T value, [CallerMemberName] string? name = null)
     {
         if (EqualityComparer<T>.Default.Equals(field, value)) return false;

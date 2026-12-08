@@ -16,10 +16,11 @@ internal static partial class Program
     {
         try
         {
-            if (args.Contains("--receiving-ui"))
+            if (args.Contains("--receiving-ui") || args.Contains("--selection-ui"))
             {
-                CheckReceivingUi(args.Contains("--render-preview"));
-                Console.WriteLine($"PASS: {checks} receiving UI checks.");
+                var selectionOnly = args.Contains("--selection-ui");
+                CheckReceivingUi(args.Contains("--render-preview"), selectionOnly);
+                Console.WriteLine($"PASS: {checks} {(selectionOnly ? "warehouse selection" : "receiving UI")} checks.");
                 return 0;
             }
             if (args is ["--receiving-read"])
@@ -155,18 +156,22 @@ internal static partial class Program
             Pump();
             var grid = (DataGrid)view.FindName("MovementsGrid");
             Check(!model.IsFiltersExpanded && grid.Columns.Count(x => x.Visibility == Visibility.Visible) == 11
-                && model.Rows.Count == 20 && model.PageCount == 3, "Outbound starts collapsed with eleven columns and twenty records per page");
+                && model.Rows.Count == 20 && model.PageCount == 1 && model.Rows.All(row => !row.Data.IsConfirmed),
+                "Outbound starts with its unconfirmed records and collapsed filters");
             Check(model.VisibleCount == 41 && model.PendingCount == 20 && model.ConfirmedCount == 21 && model.ArrivalPendingCount == 21
                 && model.HiddenCount == 1, "Summary separates active, confirmed, receipt-pending and hidden records");
             var scroll = Visuals<ScrollViewer>(grid).First();
             Check(scroll.ScrollableHeight > 0 && scroll.ScrollableWidth < 2, "Grid scrolls vertically and fits its normal viewport");
+            ((MenuItem)view.FindName("AllTab")).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            Pump();
+            Check(model.PageCount == 3 && view.FindName("HiddenTab") == null, "All pages contain visible records only");
             model.SetPage(2);
             Check(model.Page == 2 && model.Rows.First().Data.Id == 21, "Paging moves to the correct record");
             var tab = (MenuItem)view.FindName("ConfirmedTab");
             tab.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
             Pump();
             Check(model.Page == 1 && model.Rows.All(row => row.Data.IsConfirmed)
-                && ((SolidColorBrush)tab.Background).Color == Color.FromRgb(6, 26, 61)
+                && Equals(tab.Background, view.FindResource("OrderListTabActive"))
                 && Visuals<TextBlock>(tab).All(t => ((SolidColorBrush)t.Foreground).Color == Colors.White)
                 && ((SolidColorBrush)Visuals<LucideIcon>(tab).Single().Stroke).Color == Colors.White,
                 "Selected confirmed tab filters data and draws all text and icons in white");
@@ -177,14 +182,17 @@ internal static partial class Program
             model.Product = "ノート";
             model.ArrivalSelection = (int)OutboundArrivalStatus.Pending;
             Pump(380);
-            Check(model.Rows.Count == 1 && model.Rows[0].Data.Id == 5, "Advanced order, product and arrival filters combine");
+            Check(model.Rows.Count == 1 && model.Rows[0].Data.Id == 5,
+                $"Advanced order, product and arrival filters combine (rows {string.Join(", ", model.Rows.Select(row => row.Data.Id))}, order '{model.RelatedCode}', product '{model.Product}', arrival {model.ArrivalSelection})");
             model.StartDate = new(2026, 12, 6); model.EndDate = new(2026, 12, 5);
             Pump(380);
             Check(model.Rows.Count == 0 && model.SearchError.Length > 0, "Reversed dates are rejected");
-            ((Button)view.FindName("HistoryButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Check(view.FindName("HistoryButton") == null && !model.ShowingOutboundHistory,
+                "The outbound list leaves history access to the central history screen");
+            model.ClearConditions();
             Pump();
-            Check(model.ShowingOutboundHistory && model.Rows.All(x => x.Data.IsConfirmed)
-                && Visuals<TextBlock>(view).Any(t => t.IsVisible && t.Text == "操作履歴は未記録です。"), "Business history contains completed records and identifies missing audit history");
+            Check(model.Rows.Count > 0 && model.Rows.All(x => x.Data.IsConfirmed),
+                "Clearing the filters preserves the confirmed status tab");
 
             var arrival = new ArrivalRecord(73, 88, 44, "取引先", 7, "大阪", null, "未記録", null, 0, 0, null, 1, 5);
             var outbound = Record(WarehouseMovementKind.Outbound, 7, 1, 0) with { RelatedOrderId = 210, RelatedArrival = arrival };
@@ -211,7 +219,6 @@ internal static partial class Program
             confirm.IsProcessing = true;
             Check(!confirm.CanConfirm, "Confirmation cannot submit twice while processing");
             host.Width = 790; host.Height = 550;
-            ((Button)view.FindName("HistoryButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Pump();
             Check(grid.ActualHeight > 145 && scroll.ScrollableWidth < 3, "Compact list keeps its important columns inside a smaller window");
         }

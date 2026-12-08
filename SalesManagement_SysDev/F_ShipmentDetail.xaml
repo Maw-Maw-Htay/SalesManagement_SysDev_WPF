@@ -57,7 +57,7 @@
                     <Button x:Name="ConfirmButton" Content="出荷確定" Style="{StaticResource ThemePrimaryButton}" Click="Confirm_Click" IsEnabled="{Binding CanConfirm}" Visibility="{Binding CanConfirm, Converter={StaticResource BooleanVisibility}}" Margin="0,0,8,0" />
                     <TextBlock Text="{Binding HideUnavailableReason}" Foreground="{StaticResource ThemeWarningText}" VerticalAlignment="Center" Margin="0,0,8,0" TextWrapping="Wrap" MaxWidth="280"
                                Visibility="{Binding ShowHideAction, Converter={StaticResource BooleanVisibility}}" />
-                    <Button x:Name="HideButton" Content="非表示" Click="Hide_Click" IsEnabled="{Binding CanHide}" Visibility="{Binding ShowHideAction, Converter={StaticResource BooleanVisibility}}"
+                    <Button Style="{StaticResource ThemeHideButton}" x:Name="HideButton" Content="非表示" Click="Hide_Click" IsEnabled="{Binding CanHide}" Visibility="{Binding ShowHideAction, Converter={StaticResource BooleanVisibility}}"
                             ToolTip="確定済みの出荷だけを理由入力のうえ非表示にできます。" ToolTipService.ShowOnDisabled="True" Margin="0,0,8,0" />
                     <Button Content="閉じる" Click="Close_Click" MinWidth="88" />
                 </StackPanel>

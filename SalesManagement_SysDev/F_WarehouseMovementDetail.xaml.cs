@@ -55,19 +55,4 @@ public partial class F_WarehouseMovementDetail : Window
         finally { processing = false; }
     }
 
-    private async void Restore_Click(object sender, RoutedEventArgs e)
-    {
-        if (processing || !viewModel.CanRestore || AppSession.Employee is not { } employee) return;
-        var receipt = detail.Record;
-        if (!F_OrderNotice.Confirm(this, "入庫を表示に戻しますか？",
-            $"入庫番号：{receipt.Code}\n関連発注番号：{receipt.ReferenceCode}\n管理状態：非表示 → 表示中\n\n在庫数量と入庫の確定状態は変わりません。",
-            "表示に戻す")) return;
-        processing = true;
-        WarehouseMovementOperationResult result;
-        try { result = await Task.Run(() => WarehousingService.Restore(employee.EmId, receipt)); }
-        catch (Exception) { result = new(false, "入庫を復元できませんでした。再読込してからお試しください。"); }
-        finally { processing = false; }
-        F_OrderNotice.Show(this, "入庫の表示復元", result.Message, result.Succeeded ? OrderNoticeKind.Success : OrderNoticeKind.Warning);
-        if (result.Succeeded) DialogResult = true;
-    }
 }

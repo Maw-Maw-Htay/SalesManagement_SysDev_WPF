@@ -59,6 +59,22 @@ internal static partial class Program
                 app.Shutdown();
                 return 0;
             }
+            if (args.Contains("--export-integration"))
+            {
+                CheckDraftDatabase(exportOnly: true);
+                Check(bindingErrors.Count == 0, "XAML binding errors: " + string.Join(" | ", bindingErrors));
+                Console.WriteLine($"PASS: {checks} checks with the disposable export database. Output: {output}");
+                app.Shutdown();
+                return 0;
+            }
+            if (args.Contains("--shell-layout-only"))
+            {
+                CheckIntegratedTitleBar();
+                Check(bindingErrors.Count == 0, "XAML binding errors: " + string.Join(" | ", bindingErrors));
+                Console.WriteLine($"PASS: {checks} shell layout checks. Layout renders: {output}");
+                app.Shutdown();
+                return 0;
+            }
             var updateDatabaseOnly = args.Contains("--update-database-only");
             if(args.Contains("--draft-only")) CheckDraftNavigation();
             else if(args.Contains("--preview-only")) RenderLayout(1150,720,"update-ux-preview",true,count:2);
@@ -436,22 +452,21 @@ internal static partial class Program
             typeof(F_Main).GetMethod("ShowBusinessView", BindingFlags.Instance | BindingFlags.NonPublic)!
                 .Invoke(shell, ["受注更新", root]);
             shell.Show(); shell.UpdateLayout(); FlushBindings();
-            var status = (TextBlock)shell.FindName("status");
             var sessionPanel = (FrameworkElement)shell.FindName("orderEntrySession");
             var sessionText = Descendants<TextBlock>(sessionPanel).Where(text => text.IsVisible).Select(text => text.Text).ToArray();
             var employee = AppSession.Employee!;
             Check(((TextBlock)shell.FindName("mainHeaderTitle")).Text == "受注更新"
-                && ((LucideIcon)shell.FindName("orderHeaderIcon")).IsVisible
-                && sessionPanel.IsVisible && !status.IsVisible
+                && ((Image)shell.FindName("captionAppIcon")) is { IsVisible: true, Source: not null }
+                && sessionPanel.IsVisible
                 && sessionText is [var name, var role, var office] && name.EndsWith(employee.EmName, StringComparison.Ordinal)
-                && role == employee.Po.PoName && office == order.OfficeName && office != employee.So.SoName
+                && role == employee.Po.PoName && office == employee.So.SoName
                 && model.Entry.SelectedOffice?.SoId == order.OfficeId
                 && Equals(sidebar.Background, Application.Current.FindResource("ThemeOrderEntryNavy")),
-                "embedded update shows the signed-in employee and the order's own branch in the shared registration header");
-            Check(Descendants<TextBlock>(root).Any(text => text.Text == model.Detail.OrderNumber && text.IsVisible)
-                && !Descendants<TextBlock>(root).Any(text => text.IsVisible
-                    && (text.Text is "受注受付担当者" or "受付営業所" || text.Text == model.Detail.EmployeeName || text.Text == order.OfficeName)),
-                "the update form keeps the order number and uses the header for the branch");
+                "embedded update shows the signed-in employee, role and office in the shared title bar");
+            var formText = Descendants<TextBlock>(root).Where(text => text.IsVisible).Select(text => text.Text).ToArray();
+            Check(formText.Contains(model.Detail.OrderNumber) && formText.Contains("受付営業所")
+                && formText.Contains(order.OfficeName) && order.OfficeName != employee.So.SoName,
+                "the update form keeps the order number and recorded receiving office");
             model.Remarks = "入力中の変更内容";
             shell.UpdateLayout(); FlushBindings();
             Render((FrameworkElement)shell.Content, "update-shell-desktop");
@@ -899,13 +914,12 @@ internal static partial class Program
             WindowStartupLocation = WindowStartupLocation.Manual, ShowInTaskbar = false, ShowActivated = false
         };
         var showBusinessView = typeof(F_Main).GetMethod("ShowBusinessView", BindingFlags.Instance | BindingFlags.NonPublic)!;
-        var status = (TextBlock)shell.FindName("status");
-        var standardStatus = status.Text;
         var sidebar = (Border)shell.FindName("mainSidebar");
         var sidebarModel = (SidebarViewModel)sidebar.DataContext;
         var title = (TextBlock)shell.FindName("mainHeaderTitle");
-        var icon = (LucideIcon)shell.FindName("orderHeaderIcon");
-        var sessionPanel = (FrameworkElement)shell.FindName("orderEntrySession");
+        var icon = (Image)shell.FindName("captionAppIcon");
+        var sessionPanel = (ContentPresenter)shell.FindName("orderEntrySession");
+        var signedInSession = sessionPanel.Content;
         var employee = AppSession.Employee!;
         try
         {
@@ -914,8 +928,8 @@ internal static partial class Program
             showBusinessView.Invoke(shell, ["受注登録", root]);
             shell.Show(); shell.UpdateLayout(); FlushBindings();
             var sessionText = Descendants<TextBlock>(sessionPanel).Where(text => text.IsVisible).Select(text => text.Text).ToArray();
-            Check(title.Text == "受注登録" && icon.IsVisible
-                && sessionPanel.IsVisible && !status.IsVisible
+            Check(title.Text == "受注登録" && icon.IsVisible && icon.Source != null
+                && sessionPanel.IsVisible
                 && sessionText is [var name, var role, var office] && name.EndsWith(employee.EmName, StringComparison.Ordinal)
                 && role == employee.Po.PoName && office == employee.So.SoName
                 && Equals(sidebar.Background, Application.Current.FindResource("ThemeOrderEntryNavy")),
@@ -934,9 +948,9 @@ internal static partial class Program
             sidebarModel.ToggleSidebarCommand.Execute(null);
             shell.UpdateLayout(); FlushBindings();
             CheckRegistrationFooter(view, "minimum shell size with sidebar collapsed");
-            showBusinessView.Invoke(shell, ["受注管理", new Grid()]);
-            Check(status.Text == standardStatus && status.IsVisible && !sessionPanel.IsVisible,
-                "other pages restore the existing session header");
+            showBusinessView.Invoke(shell, ["ホーム", new Grid()]);
+            Check(title.Text == "ホーム" && sessionPanel.IsVisible && ReferenceEquals(sessionPanel.Content, signedInSession),
+                "returning home updates the page title and reuses the signed-in session");
         }
         finally { shell.Close(); }
     }

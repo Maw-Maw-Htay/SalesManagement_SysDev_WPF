@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Security;
 using System.Windows;
+using System.Windows.Controls;
 using Microsoft.Data.SqlClient;
 using Microsoft.Win32;
 
@@ -11,27 +12,113 @@ public sealed partial class F_OrderManagement
 {
     private const string ExportSettingsKey = @"HKEY_CURRENT_USER\Software\SalesManagement_SysDev";
     private const string ExportDirectoryValue = "OrderExportDirectory";
+    private OrderExportDialog? orderExportDialog;
+    private Action? removeExportOverlay;
+    private CancellationTokenSource? exportCountsCancellation;
     private CancellationTokenSource? orderExportCancellation;
     private string? lastExportDirectory;
 
+    private void OpenOrderFileMenu(object sender, RoutedEventArgs e)
+    {
+        if (Window.GetWindow(orderFileButton)?.Content is not FrameworkElement client) return;
+        var menu = orderFileButton.ContextMenu;
+        CloseRowMenu();
+        menu.PlacementTarget = orderFileButton;
+        OrderRowMenuPlacement.Configure(menu, orderFileButton, client);
+        menu.IsOpen = true;
+        e.Handled = true;
+    }
+
     private async void SaveOrders()
     {
-        if (!viewModel.SaveCommand.CanExecute(null) || appliedOrderRequest is not { } currentList) return;
-        viewModel.IsExporting = true;
+        if (!viewModel.SaveCommand.CanExecute(null) || appliedOrderRequest is not { } currentList || orderExportDialog != null) return;
         viewModel.SetExportNotice();
+        OrderExportActor actor;
+        try { actor = OrderExportActor.Capture(); }
+        catch (OrderExportException exception)
+        {
+            viewModel.SetExportNotice(error: exception.Message);
+            return;
+        }
+
+        orderFileButton.ContextMenu.IsOpen = false;
+        CloseRowMenu();
+        customerSuggestionPopup.IsOpen = false;
+        employeeSuggestionPopup.IsOpen = false;
+        var owner = Window.GetWindow(orderRoot) ?? NavigationOwner ?? this;
+        var dialog = new OrderExportDialog(new OrderExportSettingsViewModel(currentList.Tab, CheckedExportCount));
+        orderExportDialog = dialog;
+        dialog.DismissRequested += () => CloseOrderExportSettings();
+        dialog.SaveRequested += () => SaveOrderFile(dialog, currentList, actor, owner);
+        if (owner is F_Main shell)
+        {
+            removeExportOverlay = () => shell.SetOrderExportOverlay(null);
+            shell.SetOrderExportOverlay(dialog);
+        }
+        else if (orderRoot.Parent is Grid surface)
+        {
+            removeExportOverlay = () => { surface.Children.Remove(dialog); orderRoot.IsEnabled = true; };
+            orderRoot.IsEnabled = false;
+            surface.Children.Add(dialog);
+        }
+        viewModel.SaveCommand.Refresh();
+
         using var cancellation = new CancellationTokenSource();
-        orderExportCancellation = cancellation;
+        exportCountsCancellation = cancellation;
         try
         {
-            var actor = OrderExportActor.Capture();
-            var request = new OrderExportRequest(currentList, viewModel.SelectedOrderIds, viewModel.SelectedDraftIds, actor);
+            var counts = await OrderExportService.ReadCountsAsync(currentList, actor, cancellation.Token);
+            if (orderExportDialog == dialog) dialog.Settings.SetCounts(counts);
+        }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
+        catch (Exception exception)
+        {
+            Trace.TraceError("保存対象の取得に失敗しました: {0}", exception);
+            if (orderExportDialog == dialog) dialog.Settings.SetCountError(ExportErrorMessage(exception));
+        }
+        finally
+        {
+            if (exportCountsCancellation == cancellation) exportCountsCancellation = null;
+        }
+    }
+
+    private int CheckedExportCount => viewModel.IsDraftTab ? viewModel.SelectedDraftIds.Count : viewModel.SelectedOrderIds.Count;
+
+    private void CloseOrderExportSettings(bool restoreFocus = true)
+    {
+        if (orderExportDialog == null) return;
+        orderExportDialog = null;
+        exportCountsCancellation?.Cancel();
+        exportCountsCancellation = null;
+        removeExportOverlay?.Invoke();
+        removeExportOverlay = null;
+        viewModel.SaveCommand.Refresh();
+        if (restoreFocus) orderFileButton.Focus();
+    }
+
+    private async void SaveOrderFile(OrderExportDialog dialog, OrderListRequest list, OrderExportActor actor, Window owner)
+    {
+        var settings = dialog.Settings;
+        if (orderExportDialog != dialog || !settings.CanSave || viewModel.IsExporting) return;
+        settings.IsChoosingFile = true;
+        settings.Error = null;
+        try
+        {
+            if (isHistoryView || appliedOrderRequest != list)
+                throw new OrderExportException("受注一覧が更新されました。表示中の一覧から保存し直してください。");
+            var format = settings.Format;
+            var content = settings.Content;
+            var request = new OrderExportRequest(list, settings.Scope, viewModel.SelectedOrderIds, viewModel.SelectedDraftIds, actor);
+            OrderExportService.ValidateSettings(request, format, content);
+            actor.EnsureCurrent();
             var exportDate = DateTime.Now;
+            var extension = OrderExportService.Extension(format);
             var picker = new SaveFileDialog
             {
-                Title = "受注一覧を保存",
-                FileName = $"受注一覧_{exportDate:yyyyMMdd}",
-                Filter = OrderExportService.FileFilter,
-                FilterIndex = 1,
+                Title = "受注データを保存",
+                FileName = $"受注データ_{exportDate:yyyyMMdd}{extension}",
+                Filter = $"{OrderExportService.FormatName(format)} ファイル (*{extension})|*{extension}",
+                DefaultExt = extension,
                 AddExtension = true,
                 CheckPathExists = true,
                 OverwritePrompt = true,
@@ -41,15 +128,31 @@ public sealed partial class F_OrderManagement
             if (directory != null && Path.IsPathFullyQualified(directory)) picker.InitialDirectory = directory;
             var allowOverwrite = false;
             picker.FileOk += (_, _) => allowOverwrite = File.Exists(picker.FileName);
-            if (picker.ShowDialog(NavigationOwner ?? this) != true || cancellation.IsCancellationRequested) return;
-            if (isHistoryView || appliedOrderRequest != currentList)
-                throw new OrderExportException("受注一覧が更新されました。表示中の一覧から保存し直してください。");
-
-            var format = (OrderExportFormat)picker.FilterIndex;
+            if (picker.ShowDialog(owner) != true || orderExportDialog != dialog) return;
             var destination = OrderExportService.ValidatePath(picker.FileName, format);
+
+            viewModel.IsExporting = true;
+            CloseOrderExportSettings();
+            await ExportFileAsync(request, destination, format, content, allowOverwrite, exportDate);
+        }
+        catch (Exception exception)
+        {
+            Trace.TraceError("受注データの保存を開始できませんでした: {0}", exception);
+            if (orderExportDialog == dialog) settings.Error = ExportErrorMessage(exception);
+        }
+        finally { settings.IsChoosingFile = false; }
+    }
+
+    private async Task ExportFileAsync(OrderExportRequest request, string destination, OrderExportFormat format,
+        OrderExportContent content, bool allowOverwrite, DateTime exportDate)
+    {
+        using var cancellation = new CancellationTokenSource();
+        orderExportCancellation = cancellation;
+        try
+        {
             var job = Task.Run(async () =>
             {
-                await OrderExportService.SaveAsync(request, destination, format, allowOverwrite, exportDate, cancellation.Token).ConfigureAwait(false);
+                await OrderExportService.SaveAsync(request, destination, format, allowOverwrite, exportDate, cancellation.Token, content).ConfigureAwait(false);
                 RememberExportDirectory(Path.GetDirectoryName(destination)!);
             }, cancellation.Token);
             if (await Task.WhenAny(job, Task.Delay(300, cancellation.Token)) != job && !cancellation.IsCancellationRequested)
@@ -62,7 +165,7 @@ public sealed partial class F_OrderManagement
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
         catch (Exception exception)
         {
-            Trace.TraceError("受注一覧の出力に失敗しました: {0}", exception);
+            Trace.TraceError("受注データの出力に失敗しました: {0}", exception);
             if (orderRoot.IsLoaded) viewModel.SetExportNotice(error: ExportErrorMessage(exception));
         }
         finally
@@ -83,7 +186,7 @@ public sealed partial class F_OrderManagement
         IOException io when (io.HResult & 0xffff) is 39 or 112 => "保存先の空き容量が不足しています。空き容量を確認してください。",
         IOException io when (io.HResult & 0xffff) is 80 or 183 => "同じ名前のファイルが作成されました。名前を変更するか、保存し直してください。",
         IOException => "ファイルを書き込めませんでした。保存先とファイルの状態を確認してください。",
-        SqlException => "受注一覧を取得できませんでした。データベースの接続を確認してください。",
+        SqlException => "受注データを取得できませんでした。データベースの接続を確認してください。",
         _ => "保存処理でエラーが発生しました。表示中の一覧から保存し直してください。"
     };
 

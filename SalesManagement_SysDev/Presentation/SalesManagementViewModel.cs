@@ -67,7 +67,7 @@ public sealed class SalesHideDialogViewModel : ViewModelBase
     }
 }
 
-public sealed class SalesManagementViewModel : ViewModelBase, IDisposable
+public sealed partial class SalesManagementViewModel : ViewModelBase, IDisposable
 {
     private readonly DispatcherTimer debounce = new() { Interval = TimeSpan.FromMilliseconds(280) };
     private List<SalesRow> sourceRows = [];
@@ -85,12 +85,12 @@ public sealed class SalesManagementViewModel : ViewModelBase, IDisposable
     public IReadOnlyList<SalesEmployeeOption> EmployeeOptions => [new SalesEmployeeOption(0, "すべて"), .. employeeOptions];
     public IReadOnlyList<SalesOfficeOption> OfficeOptions => [new SalesOfficeOption(0, "すべて"), .. officeOptions];
     public string Keyword { get => keyword; set { if (Set(ref keyword, value ?? "")) ScheduleSearch(); } }
-    public DateTime? StartDate { get => startDate; set { if (Set(ref startDate, value?.Date)) ScheduleSearch(); } }
-    public DateTime? EndDate { get => endDate; set { if (Set(ref endDate, value?.Date)) ScheduleSearch(); } }
+    public DateTime? StartDate { get => startDate; set { if (Set(ref startDate, value?.Date)) ScheduleSearch(immediate: true); } }
+    public DateTime? EndDate { get => endDate; set { if (Set(ref endDate, value?.Date)) ScheduleSearch(immediate: true); } }
     public string MinimumAmount { get => minimumAmount; set { if (Set(ref minimumAmount, value ?? "")) ScheduleSearch(); } }
     public string MaximumAmount { get => maximumAmount; set { if (Set(ref maximumAmount, value ?? "")) ScheduleSearch(); } }
-    public int EmployeeSelection { get => employeeSelection; set { if (Set(ref employeeSelection, value)) ScheduleSearch(); } }
-    public int OfficeSelection { get => officeSelection; set { if (Set(ref officeSelection, value)) ScheduleSearch(); } }
+    public int EmployeeSelection { get => employeeSelection; set { if (Set(ref employeeSelection, value)) ScheduleSearch(immediate: true); } }
+    public int OfficeSelection { get => officeSelection; set { if (Set(ref officeSelection, value)) ScheduleSearch(immediate: true); } }
     public string Feedback { get => feedback; private set => Set(ref feedback, value); }
     public string SearchError { get => searchError; private set { if (Set(ref searchError, value)) { Notify(nameof(EmptyTitle)); Notify(nameof(EmptyDescription)); } } }
     public SalesStatusTab ActiveTab { get => activeTab; private set { if (Set(ref activeTab, value)) NotifyTabs(); } }
@@ -100,14 +100,12 @@ public sealed class SalesManagementViewModel : ViewModelBase, IDisposable
     public bool IsLoading { get => isLoading; private set { if (Set(ref isLoading, value)) NotifyActions(); } }
     public bool IsBusy { get => isBusy; private set { if (Set(ref isBusy, value)) NotifyActions(); } }
     public bool CanReload => !IsLoading && !IsBusy;
-    public bool CanExport => !IsLoading && !IsBusy && SalesService.CanView;
-    public bool CanOpenAnalytics => !IsLoading && !IsBusy && SalesService.CanView;
     public bool CanHideSales => SalesService.CanHide;
     public bool CanHideSelected => CanHideSales && CanReload && SelectedRow is { IsSelectable: true }
         && ActiveTab != SalesStatusTab.Hidden;
     public bool CanClearSelection => SelectedRow != null;
+    public RelayCommand ClearSelectionCommand { get; }
     public int SelectedCount => SelectedRow == null ? 0 : 1;
-    public string SelectionText => $"選択 {SelectedCount:N0} 件";
     public bool HasConditions => !string.IsNullOrWhiteSpace(Keyword) || StartDate.HasValue || EndDate.HasValue
         || EmployeeSelection > 0 || OfficeSelection > 0 || !string.IsNullOrWhiteSpace(MinimumAmount)
         || !string.IsNullOrWhiteSpace(MaximumAmount);
@@ -136,6 +134,7 @@ public sealed class SalesManagementViewModel : ViewModelBase, IDisposable
 
     public SalesManagementViewModel()
     {
+        ClearSelectionCommand = new RelayCommand(ClearSelection, () => CanClearSelection);
         debounce.Tick += (_, _) => { debounce.Stop(); ApplyFilters(); };
         _ = LoadAsync();
     }
@@ -153,7 +152,7 @@ public sealed class SalesManagementViewModel : ViewModelBase, IDisposable
         try
         {
             var directory = await Task.Run(SalesService.Load);
-            sourceRows = directory.Sales.Select(x => new SalesRow(x)).ToList();
+            sourceRows = directory.Sales.Where(row => row.ManagementFlag == SalesService.ActiveFlag).Select(x => new SalesRow(x)).ToList();
             foreach (var row in sourceRows) row.SelectionChanged = OnSelectionChanged;
             employeeOptions = directory.Employees;
             officeOptions = directory.Offices;
@@ -228,46 +227,27 @@ public sealed class SalesManagementViewModel : ViewModelBase, IDisposable
         finally { IsBusy = false; }
     }
 
-    public IReadOnlyList<SalesRecord> GetAnalyticsSalesSnapshot() => sourceRows.Select(x => x.Data).ToArray();
-
-    public bool TryGetExportRows(out IReadOnlyList<SalesRecord> sales, out string error)
+    private void ScheduleSearch(bool immediate = false)
     {
-        sales = [];
-        if (!SalesService.CanView)
-        {
-            error = "売上情報を出力する権限がありません。";
-            return false;
-        }
-        var parseError = SalesFilter.ParseAmountRange(MinimumAmount, MaximumAmount, out var minimum, out var maximum);
-        var criteria = new SalesSearchCriteria(Keyword, StartDate, EndDate,
-            EmployeeSelection > 0 ? EmployeeSelection : null,
-            OfficeSelection > 0 ? OfficeSelection : null, minimum, maximum);
-        error = parseError ?? SalesFilter.Validate(criteria) ?? "";
-        if (error.Length > 0) return false;
-
-        // Use the complete authorized source collection, not the grid's visual rows or realized containers.
-        sales = SalesFilter.Filter(sourceRows.Select(x => x.Data), criteria, ActiveTab);
-        return true;
-    }
-
-    private void ScheduleSearch()
-    {
+        if (DeferSearch(() => ScheduleSearch(immediate: true))) return;
         Notify(nameof(HasConditions));
         debounce.Stop();
-        if (!isDisposed) debounce.Start();
+        if (!isDisposed) if (immediate) ApplyFilters(); else debounce.Start();
     }
 
     private void ApplyFilters()
     {
+        if (DeferSearch(() => ApplyFilters())) return;
+        debounce.Stop();
         var parseError = SalesFilter.ParseAmountRange(MinimumAmount, MaximumAmount, out var minimum, out var maximum);
         var criteria = new SalesSearchCriteria(Keyword, StartDate, EndDate,
             EmployeeSelection > 0 ? EmployeeSelection : null,
             OfficeSelection > 0 ? OfficeSelection : null, minimum, maximum);
         SearchError = parseError ?? SalesFilter.Validate(criteria) ?? "";
-        var matchedIds = string.IsNullOrWhiteSpace(SearchError)
-            ? SalesFilter.Filter(sourceRows.Select(row => row.Data), criteria, ActiveTab).Select(sale => sale.Id).ToHashSet()
-            : new HashSet<int>();
-        var matches = sourceRows.Where(row => matchedIds.Contains(row.Data.Id)).ToArray();
+        IEnumerable<SalesRow> filtered = string.IsNullOrWhiteSpace(SearchError)
+            ? sourceRows.Where(row => SalesFilter.Matches(row.Data, criteria, ActiveTab))
+            : [];
+        var matches = filtered.ToArray();
         var ids = matches.Select(x => x.Data.Id).ToHashSet();
         if (SelectedRow != null && !ids.Contains(SelectedRow.Data.Id)) ClearSelection();
         Rows.Clear(); foreach (var row in matches) Rows.Add(row);
@@ -290,7 +270,8 @@ public sealed class SalesManagementViewModel : ViewModelBase, IDisposable
 
     private void NotifySelection()
     {
-        Notify(nameof(SelectedCount)); Notify(nameof(SelectionText)); Notify(nameof(CanClearSelection)); Notify(nameof(CanHideSelected));
+        Notify(nameof(SelectedCount)); Notify(nameof(CanClearSelection)); Notify(nameof(CanHideSelected));
+        ClearSelectionCommand.Refresh();
     }
 
     private void NotifyTabs()
@@ -306,8 +287,7 @@ public sealed class SalesManagementViewModel : ViewModelBase, IDisposable
 
     private void NotifyActions()
     {
-        Notify(nameof(CanReload)); Notify(nameof(CanExport)); Notify(nameof(CanOpenAnalytics));
-        Notify(nameof(CanHideSelected)); Notify(nameof(ShowEmptyState));
+        Notify(nameof(CanReload)); Notify(nameof(CanHideSelected)); Notify(nameof(ShowEmptyState));
     }
 
     public static string FormatCurrency(decimal amount) => "¥" + amount.ToString("#,##0;-#,##0", CultureInfo.GetCultureInfo("ja-JP"));

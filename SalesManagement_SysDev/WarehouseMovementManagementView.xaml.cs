@@ -12,7 +12,6 @@ public partial class WarehouseMovementManagementView : UserControl
 {
     private readonly WarehouseMovementViewModel viewModel;
     private bool isOpeningDetail;
-    private WarehouseBusinessStatusFilter statusTab;
 
     public WarehouseMovementManagementView(WarehouseMovementKind kind) : this(new WarehouseMovementViewModel(kind)) { }
 
@@ -35,18 +34,10 @@ public partial class WarehouseMovementManagementView : UserControl
     private void AllTab_Click(object sender, RoutedEventArgs e) => SelectTab(WarehouseManagementTab.Visible);
     private void PendingTab_Click(object sender, RoutedEventArgs e) => SelectTab(WarehouseManagementTab.Visible, WarehouseBusinessStatusFilter.Unconfirmed);
     private void ConfirmedTab_Click(object sender, RoutedEventArgs e) => SelectTab(WarehouseManagementTab.Visible, WarehouseBusinessStatusFilter.Confirmed);
-    private void HiddenTab_Click(object sender, RoutedEventArgs e) => SelectTab(WarehouseManagementTab.Hidden);
 
     private void SelectTab(WarehouseManagementTab tab, WarehouseBusinessStatusFilter status = WarehouseBusinessStatusFilter.All)
     {
-        statusTab = status;
         viewModel.SelectTab(tab, status);
-        UpdateMode();
-    }
-
-    private void History_Click(object sender, RoutedEventArgs e)
-    {
-        viewModel.ToggleInboundHistory();
         UpdateMode();
     }
 
@@ -60,10 +51,9 @@ public partial class WarehouseMovementManagementView : UserControl
         MovementsGrid.CanUserSortColumns = !history;
         BusinessStatusPicker.IsEnabled = !history;
         if (history) foreach (var column in MovementsGrid.Columns) column.SortDirection = null;
-        AllTab.IsChecked = !hidden && statusTab == WarehouseBusinessStatusFilter.All;
-        PendingTab.IsChecked = !hidden && statusTab == WarehouseBusinessStatusFilter.Unconfirmed;
-        ConfirmedTab.IsChecked = !hidden && statusTab == WarehouseBusinessStatusFilter.Confirmed;
-        HiddenTab.IsChecked = hidden;
+        AllTab.IsChecked = !hidden && viewModel.TabStatus == WarehouseBusinessStatusFilter.All;
+        PendingTab.IsChecked = !hidden && viewModel.TabStatus == WarehouseBusinessStatusFilter.Unconfirmed;
+        ConfirmedTab.IsChecked = !hidden && viewModel.TabStatus == WarehouseBusinessStatusFilter.Confirmed;
     }
 
     private void ReceivingView_SizeChanged(object sender, SizeChangedEventArgs e)

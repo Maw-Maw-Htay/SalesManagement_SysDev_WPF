@@ -1,6 +1,7 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:local="clr-namespace:SalesManagement_SysDev">
+        <ResourceDictionary.MergedDictionaries><ResourceDictionary Source="Search.xaml" /></ResourceDictionary.MergedDictionaries>
         <SolidColorBrush x:Key="OrderCanvas" Color="{StaticResource ThemeCanvasColor}" />
         <SolidColorBrush x:Key="OrderHeader" Color="{StaticResource ThemePrimaryColor}" />
         <SolidColorBrush x:Key="OrderSurface" Color="{StaticResource ThemeSurfaceColor}" />
@@ -103,6 +104,9 @@
             <Setter Property="BorderThickness" Value="1" />
         </Style>
         <Style x:Key="OrderQuickSearchFrame" TargetType="Border">
+            <Setter Property="Background" Value="{StaticResource OrderInput}" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="MinHeight" Value="38" />
             <Setter Property="BorderBrush" Value="{StaticResource OrderInputBorder}" />
             <Setter Property="BorderThickness" Value="1" />
             <Style.Triggers>
@@ -110,6 +114,11 @@
                     <Setter Property="BorderBrush" Value="{StaticResource OrderFocus}" />
                 </Trigger>
             </Style.Triggers>
+        </Style>
+        <Style x:Key="OrderQuickSearchInput" TargetType="TextBox" BasedOn="{StaticResource FilterInput}">
+            <Setter Property="Height" Value="36" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Background" Value="Transparent" />
         </Style>
         <Style x:Key="FilterCombo" TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">
             <Setter Property="FontSize" Value="{StaticResource TypographyInputSize}" />
