@@ -604,4 +604,56 @@
         <Setter Property="ItemStringFormat" Value="{}{0}件" />
         <Setter Property="AutomationProperties.Name" Value="1ページの表示件数" />
     </Style>
+    <DataTemplate x:Key="ManagementOrderPagination">
+        <local:ManagementListFooterGrid>
+            <TextBlock Text="{Binding PageRange}" Style="{StaticResource ManagementPageLabel}" AutomationProperties.LiveSetting="Polite" />
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                <Button Content="‹" Command="{Binding PreviousPageCommand}" Style="{StaticResource ManagementPageArrow}"
+                        AutomationProperties.Name="前のページ" ToolTip="前のページ" />
+                <ItemsControl ItemsSource="{Binding PageLinks}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Grid>
+                                <TextBlock Text="…" HorizontalAlignment="Center" VerticalAlignment="Center" Width="20" TextAlignment="Center">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsPage}" Value="False"><Setter Property="Visibility" Value="Visible" /></DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                                <Button Content="{Binding Number}" Command="{Binding DataContext.GoToPageCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                        CommandParameter="{Binding}" AutomationProperties.Name="{Binding Number, StringFormat='{}{0}ページ'}">
+                                    <Button.Style>
+                                        <Style TargetType="Button" BasedOn="{StaticResource OrderPageButton}">
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsPage}" Value="False"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger>
+                                                <DataTrigger Binding="{Binding IsCurrent}" Value="True">
+                                                    <Setter Property="Background" Value="{StaticResource OrderListTabActive}" />
+                                                    <Setter Property="BorderBrush" Value="{StaticResource OrderListTabActive}" />
+                                                    <Setter Property="Foreground" Value="White" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Button.Style>
+                                </Button>
+                            </Grid>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <Button Content="›" Command="{Binding NextPageCommand}" Style="{StaticResource ManagementPageArrow}"
+                        AutomationProperties.Name="次のページ" ToolTip="次のページ" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                <TextBlock Text="表示件数" Style="{StaticResource ManagementPageLabel}" Margin="0,0,6,0" />
+                <ComboBox ItemsSource="{Binding PageSizes}" SelectedItem="{Binding PageSize, Mode=TwoWay}"
+                          IsEnabled="{Binding CanUseOrderList}" Style="{StaticResource ManagementPageSize}" />
+            </StackPanel>
+        </local:ManagementListFooterGrid>
+    </DataTemplate>
 </ResourceDictionary>

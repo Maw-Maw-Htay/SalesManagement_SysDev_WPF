@@ -2,7 +2,7 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:local="clr-namespace:SalesManagement_SysDev"
-             Background="{StaticResource ThemeCanvas}" SizeChanged="OrderView_SizeChanged">
+             Background="{DynamicResource OrderCanvas}" SizeChanged="OrderView_SizeChanged" Unloaded="OrderView_Unloaded">
     <UserControl.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
@@ -19,58 +19,9 @@
                 <MenuItem Header="非表示にする" Icon="{StaticResource IconEyeOff}" Style="{StaticResource OrderHideMenuItem}"
                           IsEnabled="{Binding CanHide}" Click="RowHideAction_Click" />
             </ContextMenu>
-
-            <Style x:Key="OrderCustomerCell" TargetType="TextBlock" BasedOn="{StaticResource TableText}">
-                <Setter Property="Margin" Value="8,0" />
-                <Setter Property="ToolTip" Value="{Binding Customer}" />
-            </Style>
-            <Style x:Key="OrderOfficeCell" TargetType="TextBlock" BasedOn="{StaticResource OrderCustomerCell}">
-                <Setter Property="ToolTip" Value="{Binding Office}" />
-            </Style>
-            <Style x:Key="ChumonCenterCell" TargetType="TextBlock" BasedOn="{StaticResource TableCenter}">
-                <Setter Property="Margin" Value="4,0" />
-            </Style>
-            <Style x:Key="ChumonNumberCell" TargetType="TextBlock" BasedOn="{StaticResource TableNumber}">
-                <Setter Property="Margin" Value="4,0,8,0" />
-            </Style>
-            <Style x:Key="ChumonHeader" TargetType="DataGridColumnHeader" BasedOn="{StaticResource ManagementColumnHeader}">
-                <Setter Property="BorderThickness" Value="0,0,0,1" />
-                <Setter Property="FontWeight" Value="{StaticResource TypographySemiBold}" />
-            </Style>
-            <Style x:Key="ChumonCenterHeader" TargetType="DataGridColumnHeader" BasedOn="{StaticResource ChumonHeader}">
-                <Setter Property="HorizontalContentAlignment" Value="Center" />
-            </Style>
-            <Style x:Key="ChumonRightHeader" TargetType="DataGridColumnHeader" BasedOn="{StaticResource ChumonHeader}">
-                <Setter Property="HorizontalContentAlignment" Value="Right" />
-            </Style>
-            <Style x:Key="OrderConfirmActionButton" TargetType="Button" BasedOn="{StaticResource OrderActionButton}">
-                <Setter Property="Background" Value="{StaticResource OrderHeader}" />
-                <Setter Property="Foreground" Value="White" />
-                <Setter Property="BorderBrush" Value="{StaticResource OrderHeader}" />
-                <Setter Property="FontWeight" Value="{StaticResource TypographySemiBold}" />
-                <Style.Triggers>
-                    <Trigger Property="IsEnabled" Value="False">
-                        <Setter Property="Background" Value="{StaticResource OrderDisabledSurface}" />
-                        <Setter Property="Foreground" Value="{StaticResource OrderDisabledText}" />
-                        <Setter Property="BorderBrush" Value="{StaticResource OrderDisabledSurface}" />
-                    </Trigger>
-                </Style.Triggers>
-            </Style>
-            <Style x:Key="OrderFilterSlot" TargetType="StackPanel">
-                <Setter Property="Margin" Value="4,0,4,6" />
-            </Style>
-            <Style x:Key="OrderRangeDate" TargetType="DatePicker" BasedOn="{StaticResource FilterDate}">
-                <Setter Property="Height" Value="36" />
-                <Setter Property="MinHeight" Value="36" />
-                <EventSetter Event="SelectedDateChanged" Handler="FilterDateChanged" />
-                <EventSetter Event="PreviewTextInput" Handler="FilterDateEditing" />
-            </Style>
-            <Style x:Key="ChumonTableRow" TargetType="DataGridRow" BasedOn="{StaticResource OrderTableRow}">
-                <Style.Triggers>
-                    <DataTrigger Binding="{Binding IsSelected}" Value="True">
-                        <Setter Property="Background" Value="{StaticResource OrderTableSelected}" />
-                    </DataTrigger>
-                </Style.Triggers>
+            <Style x:Key="ChumonAmountHeader" TargetType="DataGridColumnHeader" BasedOn="{StaticResource OrderTableRightHeader}">
+                <Setter Property="ToolTip" Value="合計金額は関連受注の明細金額です。" />
+                <Setter Property="AutomationProperties.HelpText" Value="{Binding ToolTip, RelativeSource={RelativeSource Self}}" />
             </Style>
         </ResourceDictionary>
     </UserControl.Resources>
@@ -84,127 +35,130 @@
         </Grid.RowDefinitions>
 
         <local:SearchToolbarGrid x:Name="QuickSearchRow" Grid.Row="0" Margin="0,0,0,8">
-<Border x:Name="QuickSearchField" Grid.Row="0" Grid.Column="0"><local:SearchBarControl x:Name="QuickSearch" Text="{Binding QuickSearchText, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="注文番号・顧客ID・顧客名で注文を検索" ToolTip="注文番号、顧客ID、顧客名で検索します。入力後に自動で更新します。" Placeholder="注文番号・顧客ID・顧客名で検索..." /></Border>
-<StackPanel x:Name="SearchActions" Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                <Button x:Name="ToggleFiltersButton" Click="ToggleFilters_Click" Margin="8,0,0,0" ToolTip="{Binding FiltersToggleLabel}" AutomationProperties.Name="詳細条件" Style="{StaticResource SearchFilterButton}" Content="{Binding SearchUi.Caption}"  />
-                <Button Click="Reload_Click" Style="{StaticResource OrderToolbarButton}" Margin="8,0,0,0"
-                        ToolTip="注文一覧を再読込" AutomationProperties.Name="再読込" Height="{StaticResource SearchToolbarControlHeight}">
+            <Border>
+                <local:SearchBarControl x:Name="QuickSearch" Text="{Binding QuickSearchText, UpdateSourceTrigger=PropertyChanged}"
+                                        Placeholder="注文番号・顧客ID・顧客名で検索..." AutomationProperties.Name="注文番号・顧客ID・顧客名で注文を検索"
+                                        ToolTip="注文番号、顧客ID、顧客名で検索します。入力後に自動で更新します。" />
+            </Border>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                <Button x:Name="ToggleFiltersButton" Click="ToggleFilters_Click" Style="{StaticResource SearchFilterButton}"
+                        Content="{Binding SearchUi.Caption}" ToolTip="{Binding FiltersToggleLabel}" AutomationProperties.Name="詳細条件" />
+                <Button Click="Reload_Click" Style="{StaticResource ThemePrimaryButton}" Margin="8,0,0,0" Padding="12,0"
+                        Height="{StaticResource SearchToolbarControlHeight}" IsEnabled="{Binding CanUseOrderList}"
+                        ToolTip="注文一覧を再読込" AutomationProperties.Name="再読込">
                     <StackPanel Orientation="Horizontal">
-                        <local:LucideIcon Data="{StaticResource IconRefresh}" Width="15" Height="15" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Margin="0,0,6,0" />
+                        <local:LucideIcon Data="{StaticResource IconRefresh}" Width="16" Height="16" Margin="0,0,6,0"
+                                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
                         <TextBlock Text="再読込" VerticalAlignment="Center" />
                     </StackPanel>
                 </Button>
             </StackPanel>
-<ItemsControl Grid.Row="2" Grid.ColumnSpan="2" ItemsSource="{Binding SearchUi.Chips}" Style="{StaticResource ManagementSearchFilterChips}" AutomationProperties.Name="設定中の検索条件" />
-</local:SearchToolbarGrid>
+            <ItemsControl ItemsSource="{Binding SearchUi.Chips}" Style="{StaticResource ManagementSearchFilterChips}"
+                          AutomationProperties.Name="設定中の検索条件" />
+        </local:SearchToolbarGrid>
 
-        <local:AdvancedFilterPanel Grid.Row="1" Visibility="{Binding IsFiltersExpanded, Converter={StaticResource OrderBooleanVisibility}}" State="{Binding SearchUi}">
-<local:AdvancedFilterPanel.ClearAction><Button x:Name="ClearFiltersButton" Command="{Binding SearchUi.ClearCommand}" Content="条件クリア" Style="{StaticResource ThemeButton}" Height="30" Padding="10,0" AutomationProperties.Name="条件クリア" Visibility="{Binding SearchUi.HasConditions, Converter={StaticResource SearchBooleanVisibility}}" /></local:AdvancedFilterPanel.ClearAction>
+        <local:AdvancedFilterPanel x:Name="AdvancedFilters" Grid.Row="1" State="{Binding SearchUi}"
+                                   Visibility="{Binding IsFiltersExpanded, Converter={StaticResource OrderBooleanVisibility}}">
+            <local:AdvancedFilterPanel.ClearAction>
+                <Button x:Name="ClearFiltersButton" Command="{Binding SearchUi.ClearCommand}" Content="条件クリア" Style="{StaticResource ThemeButton}"
+                        Height="30" Padding="10,0" AutomationProperties.Name="条件クリア"
+                        Visibility="{Binding SearchUi.HasConditions, Converter={StaticResource SearchBooleanVisibility}}" />
+            </local:AdvancedFilterPanel.ClearAction>
+            <ScrollViewer x:Name="AdvancedFieldsScroll" MaxHeight="230" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <local:ResponsiveFilterGrid x:Name="AdvancedFields" MinimumColumnWidth="190">
+                    <StackPanel Margin="0,0,10,8">
+                        <TextBlock Text="注文番号" Style="{StaticResource OrderFilterLabel}" />
+                        <TextBox Text="{Binding OrderFilter, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource SearchFilterInput}"
+                                 ToolTip="例: CH-000173" AutomationProperties.Name="注文番号" />
+                    </StackPanel>
+                    <StackPanel Margin="0,0,10,8">
+                        <TextBlock Text="顧客名" Style="{StaticResource OrderFilterLabel}" />
+                        <TextBox Text="{Binding CustomerFilter, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource SearchFilterInput}"
+                                 AutomationProperties.Name="顧客名" />
+                    </StackPanel>
+                    <StackPanel Margin="0,0,10,8">
+                        <TextBlock Text="受付営業所" Style="{StaticResource OrderFilterLabel}" />
+                        <ComboBox ItemsSource="{Binding OfficeOptions}" SelectedValue="{Binding OfficeFilter, Mode=TwoWay}"
+                                  DisplayMemberPath="Label" SelectedValuePath="Value" Style="{StaticResource SearchFilterCombo}"
+                                  AutomationProperties.Name="受付営業所" />
+                    </StackPanel>
+                    <StackPanel Margin="0,0,10,8">
+                        <TextBlock Text="注文状態" Style="{StaticResource OrderFilterLabel}" />
+                        <ComboBox ItemsSource="{Binding StateOptions}" SelectedValue="{Binding StateFilter, Mode=TwoWay}"
+                                  DisplayMemberPath="Label" SelectedValuePath="Value" Style="{StaticResource SearchFilterCombo}"
+                                  AutomationProperties.Name="注文状態" />
+                    </StackPanel>
+                    <local:DateRangeFilterControl Header="注文期間" State="{Binding SearchUi}" local:ResponsiveFilterGrid.FieldSpan="2" Margin="0,0,10,2">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition /><ColumnDefinition Width="Auto" /><ColumnDefinition />
+                            </Grid.ColumnDefinitions>
+                            <DatePicker Style="{StaticResource SearchFilterDate}" SelectedDate="{Binding FromDate, UpdateSourceTrigger=PropertyChanged}"
+                                        AutomationProperties.Name="注文日（開始）" />
+                            <TextBlock Grid.Column="1" Text="～" Margin="6,0" VerticalAlignment="Center" Foreground="{StaticResource OrderSecondaryText}" />
+                            <DatePicker Grid.Column="2" Style="{StaticResource SearchFilterDate}" SelectedDate="{Binding ToDate, UpdateSourceTrigger=PropertyChanged}"
+                                        AutomationProperties.Name="注文日（終了）" />
+                        </Grid>
+                    </local:DateRangeFilterControl>
+                    <local:DateRangeFilterControl Header="納期" State="{Binding SearchUi}" local:ResponsiveFilterGrid.FieldSpan="2" Margin="0,0,10,2">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition /><ColumnDefinition Width="Auto" /><ColumnDefinition />
+                            </Grid.ColumnDefinitions>
+                            <DatePicker Style="{StaticResource SearchFilterDate}" SelectedDate="{Binding DeliveryFrom, UpdateSourceTrigger=PropertyChanged}"
+                                        AutomationProperties.Name="納期（開始）" />
+                            <TextBlock Grid.Column="1" Text="～" Margin="6,0" VerticalAlignment="Center" Foreground="{StaticResource OrderSecondaryText}" />
+                            <DatePicker Grid.Column="2" Style="{StaticResource SearchFilterDate}" SelectedDate="{Binding DeliveryTo, UpdateSourceTrigger=PropertyChanged}"
+                                        AutomationProperties.Name="納期（終了）" />
+                        </Grid>
+                    </local:DateRangeFilterControl>
+                </local:ResponsiveFilterGrid>
+            </ScrollViewer>
+        </local:AdvancedFilterPanel>
 
-            <Grid>
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                </Grid.RowDefinitions>
-                <ScrollViewer x:Name="AdvancedFieldsScroll" MaxHeight="214" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                    <local:ResponsiveFilterGrid x:Name="AdvancedFields">
-<StackPanel Style="{StaticResource OrderFilterSlot}" Margin="0,0,10,8">
-                            <TextBlock Text="注文番号" Style="{StaticResource OrderFilterLabel}" />
-                            <TextBox Text="{Binding OrderFilter, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource SearchFilterInput}"
-                                     Height="36" ToolTip="例: CH-000173" AutomationProperties.Name="注文番号" />
-                        </StackPanel>
-<StackPanel Style="{StaticResource OrderFilterSlot}" Margin="0,0,10,8">
-                            <TextBlock Text="顧客名" Style="{StaticResource OrderFilterLabel}" />
-                            <TextBox Text="{Binding CustomerFilter, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource SearchFilterInput}"
-                                     Height="36" AutomationProperties.Name="顧客名" />
-                        </StackPanel>
-<local:DateRangeFilterControl Header="注文期間" State="{Binding SearchUi}" local:ResponsiveFilterGrid.FieldSpan="2" Margin="0,0,10,8">
-        <Grid><Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="24" /><ColumnDefinition /></Grid.ColumnDefinitions>
-            <DatePicker SelectedDate="{Binding FromDate, UpdateSourceTrigger=PropertyChanged}" DateValidationError="FilterDateValidationError" AutomationProperties.Name="注文日（開始）" Style="{StaticResource SearchFilterDate}" Grid.Column="0" Tag="開始日" SelectedDateChanged="FilterDateChanged" PreviewTextInput="FilterDateEditing" />
-            <TextBlock Grid.Column="1" Text="～" HorizontalAlignment="Center" VerticalAlignment="Center" />
-            <DatePicker SelectedDate="{Binding ToDate, UpdateSourceTrigger=PropertyChanged}" DateValidationError="FilterDateValidationError" AutomationProperties.Name="注文日（終了）" Style="{StaticResource SearchFilterDate}" Grid.Column="2" Tag="終了日" SelectedDateChanged="FilterDateChanged" PreviewTextInput="FilterDateEditing" />
-        </Grid>
-    </local:DateRangeFilterControl>
-<local:DateRangeFilterControl Header="納期" State="{Binding SearchUi}" local:ResponsiveFilterGrid.FieldSpan="2" Margin="0,0,10,8">
-        <Grid><Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="24" /><ColumnDefinition /></Grid.ColumnDefinitions>
-            <DatePicker SelectedDate="{Binding DeliveryFrom, UpdateSourceTrigger=PropertyChanged}" DateValidationError="FilterDateValidationError" AutomationProperties.Name="納期（開始）" Style="{StaticResource SearchFilterDate}" Grid.Column="0" Tag="開始日" SelectedDateChanged="FilterDateChanged" PreviewTextInput="FilterDateEditing" />
-            <TextBlock Grid.Column="1" Text="～" HorizontalAlignment="Center" VerticalAlignment="Center" />
-            <DatePicker SelectedDate="{Binding DeliveryTo, UpdateSourceTrigger=PropertyChanged}" DateValidationError="FilterDateValidationError" AutomationProperties.Name="納期（終了）" Style="{StaticResource SearchFilterDate}" Grid.Column="2" Tag="終了日" SelectedDateChanged="FilterDateChanged" PreviewTextInput="FilterDateEditing" />
-        </Grid>
-    </local:DateRangeFilterControl>
-<StackPanel Style="{StaticResource OrderFilterSlot}" Margin="0,0,10,8">
-                            <TextBlock Text="受付営業所" Style="{StaticResource OrderFilterLabel}" />
-                            <ComboBox ItemsSource="{Binding OfficeOptions}" SelectedValue="{Binding OfficeFilter, Mode=TwoWay}"
-                                      DisplayMemberPath="Label" SelectedValuePath="Value" Style="{StaticResource SearchFilterCombo}" Height="36"
-                                      AutomationProperties.Name="受付営業所" />
-                        </StackPanel>
-<StackPanel Style="{StaticResource OrderFilterSlot}" Margin="0,0,10,8">
-                            <TextBlock Text="注文状態" Style="{StaticResource OrderFilterLabel}" />
-                            <ComboBox ItemsSource="{Binding StateOptions}" SelectedValue="{Binding StateFilter, Mode=TwoWay}"
-                                      DisplayMemberPath="Label" SelectedValuePath="Value" Style="{StaticResource SearchFilterCombo}" Height="36"
-                                      AutomationProperties.Name="注文状態" />
-                        </StackPanel>
-</local:ResponsiveFilterGrid>
-                </ScrollViewer>
-                <DockPanel Grid.Row="1" Margin="4,2,4,0">
-                    <TextBlock x:Name="DateInputError" DockPanel.Dock="Top" Foreground="{StaticResource OrderDanger}" TextWrapping="Wrap"
-                               FontSize="12" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite" />
-                    <TextBlock Text="{Binding FilterValidationMessage}" Foreground="{StaticResource OrderDanger}" TextWrapping="Wrap"
-                               FontSize="12" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
-                </DockPanel>
-            </Grid>
-
-</local:AdvancedFilterPanel>
-
-        <Border Grid.Row="2" BorderBrush="{StaticResource OrderTableDivider}" BorderThickness="0,0,0,1" Margin="0,0,0,8">
-            <Grid Margin="0,0,0,6">
-                <Menu x:Name="StatusTabs" Background="Transparent" Padding="0" IsMainMenu="False"
-                      VerticalAlignment="Center" AutomationProperties.Name="注文状態メニュー">
-                    <Menu.ItemsPanel>
-                        <ItemsPanelTemplate><WrapPanel Orientation="Horizontal" /></ItemsPanelTemplate>
-                    </Menu.ItemsPanel>
-                    <MenuItem x:Name="PendingTab" Style="{StaticResource OrderListTab}" Click="Pending_Click"
-                              Tag="{x:Static local:OrderStatusTab.Pending}" ToolTip="未確定の注文だけを表示">
-                        <MenuItem.Header>
-                            <StackPanel Orientation="Horizontal">
-                                <local:LucideIcon Data="{StaticResource IconOrderClock3}" Width="15" Height="15" Margin="0,0,6,0"
-                                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=MenuItem}}" />
-                                <TextBlock Text="未確定" VerticalAlignment="Center" />
-                                <Border Style="{StaticResource OrderListTabCount}">
-                                    <TextBlock Text="{Binding PendingCount, StringFormat={}{0:N0}}" FontSize="11" FontWeight="{StaticResource TypographyMedium}" />
-                                </Border>
-                            </StackPanel>
-                        </MenuItem.Header>
-                    </MenuItem>
-<MenuItem x:Name="ConfirmedTab" Style="{StaticResource OrderListTab}" Click="Confirmed_Click"
-                              Tag="{x:Static local:OrderStatusTab.Confirmed}" ToolTip="確定済みの注文だけを表示">
-                        <MenuItem.Header>
-                            <StackPanel Orientation="Horizontal">
-                                <local:LucideIcon Data="{StaticResource IconCheckCircle}" Width="15" Height="15" Margin="0,0,6,0"
-                                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=MenuItem}}" />
-                                <TextBlock Text="確定済み" VerticalAlignment="Center" />
-                                <Border Style="{StaticResource OrderListTabCount}">
-                                    <TextBlock Text="{Binding ConfirmedCount, StringFormat={}{0:N0}}" FontSize="11" FontWeight="{StaticResource TypographyMedium}" />
-                                </Border>
-                            </StackPanel>
-                        </MenuItem.Header>
-                    </MenuItem>
-<MenuItem x:Name="AllTab" Style="{StaticResource OrderListTab}" Click="All_Click"
-                              Tag="{x:Static local:OrderStatusTab.All}" ToolTip="表示中のすべての注文">
-                        <MenuItem.Header>
-                            <StackPanel Orientation="Horizontal">
-                                <local:LucideIcon Data="{StaticResource IconOrder}" Width="15" Height="15" Margin="0,0,6,0"
-                                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=MenuItem}}" />
-                                <TextBlock Text="すべて" VerticalAlignment="Center" />
-                                <Border Style="{StaticResource OrderListTabCount}">
-                                    <TextBlock Text="{Binding AllCount, StringFormat={}{0:N0}}" FontSize="11" FontWeight="{StaticResource TypographyMedium}" />
-                                </Border>
-                            </StackPanel>
-                        </MenuItem.Header>
-                    </MenuItem>
-                </Menu>
-            </Grid>
-        </Border>
+        <Menu x:Name="StatusTabs" Grid.Row="2" Margin="0,0,0,6" Background="Transparent" Padding="0" IsMainMenu="False"
+              AutomationProperties.Name="注文状態メニュー">
+            <Menu.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></Menu.ItemsPanel>
+            <MenuItem x:Name="PendingTab" Style="{StaticResource OrderListTab}" Click="StatusTab_Click"
+                      Tag="{x:Static local:OrderStatusTab.Pending}" ToolTip="未確定の注文だけを表示" AutomationProperties.Name="未確定">
+                <MenuItem.Header>
+                    <StackPanel Orientation="Horizontal">
+                        <local:LucideIcon Data="{StaticResource IconOrderClock3}" Width="15" Height="15" Margin="0,0,6,0"
+                                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=MenuItem}}" />
+                        <TextBlock Text="未確定" VerticalAlignment="Center" />
+                        <Border Style="{StaticResource OrderListTabCount}">
+                            <TextBlock Text="{Binding PendingCount, StringFormat={}{0:N0}}" FontSize="11" FontWeight="{StaticResource TypographyMedium}" />
+                        </Border>
+                    </StackPanel>
+                </MenuItem.Header>
+            </MenuItem>
+            <MenuItem x:Name="ConfirmedTab" Style="{StaticResource OrderListTab}" Click="StatusTab_Click"
+                      Tag="{x:Static local:OrderStatusTab.Confirmed}" ToolTip="確定済みの注文だけを表示" AutomationProperties.Name="確定済み">
+                <MenuItem.Header>
+                    <StackPanel Orientation="Horizontal">
+                        <local:LucideIcon Data="{StaticResource IconCheckCircle}" Width="15" Height="15" Margin="0,0,6,0"
+                                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=MenuItem}}" />
+                        <TextBlock Text="確定済み" VerticalAlignment="Center" />
+                        <Border Style="{StaticResource OrderListTabCount}">
+                            <TextBlock Text="{Binding ConfirmedCount, StringFormat={}{0:N0}}" FontSize="11" FontWeight="{StaticResource TypographyMedium}" />
+                        </Border>
+                    </StackPanel>
+                </MenuItem.Header>
+            </MenuItem>
+            <MenuItem x:Name="AllTab" Style="{StaticResource OrderListTab}" Click="StatusTab_Click"
+                      Tag="{x:Static local:OrderStatusTab.All}" ToolTip="表示中のすべての注文" AutomationProperties.Name="すべて">
+                <MenuItem.Header>
+                    <StackPanel Orientation="Horizontal">
+                        <local:LucideIcon Data="{StaticResource IconOrder}" Width="15" Height="15" Margin="0,0,6,0"
+                                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=MenuItem}}" />
+                        <TextBlock Text="すべて" VerticalAlignment="Center" />
+                        <Border Style="{StaticResource OrderListTabCount}">
+                            <TextBlock Text="{Binding AllCount, StringFormat={}{0:N0}}" FontSize="11" FontWeight="{StaticResource TypographyMedium}" />
+                        </Border>
+                    </StackPanel>
+                </MenuItem.Header>
+            </MenuItem>
+        </Menu>
 
         <Border Grid.Row="3" Style="{StaticResource ManagementListCard}">
             <Grid>
@@ -214,165 +168,119 @@
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
 
-                <Grid Grid.Row="0" Margin="0,0,0,6">
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
-                    </Grid.RowDefinitions>
-                    <StackPanel Style="{StaticResource ManagementSelectionHeading}">
-                        <TextBlock Text="注文一覧" Style="{StaticResource ManagementListTitle}" ToolTip="{Binding Text, ElementName=ListHelp}" />
-                        <TextBlock Text="{Binding CountText}" Style="{StaticResource ManagementListCount}" />
-                        <TextBlock Style="{StaticResource ManagementSelectionCount}" />
-                        <Button Style="{StaticResource ManagementClearSelectionButton}" />
-                    </StackPanel>
-                    <Grid Grid.Row="1" Margin="0,6,0,0">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="10" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <Button Grid.Column="1" Content="選択を非表示" Click="Hide_Click" IsEnabled="{Binding CanHide}"
-                                ToolTip="非表示にする通常表示の注文を選択してください。" Style="{StaticResource OrderBulkHideButton}" />
-                        <Button Grid.Column="3" Content="選択を確定" Click="Confirm_Click" IsEnabled="{Binding CanConfirm}"
-                                ToolTip="確定する未確定・通常表示の注文を選択してください。" Style="{StaticResource OrderBulkConfirmButton}" />
-                    </Grid>
+                <StackPanel Margin="0,0,0,6">
+                    <local:ResponsiveToolbarGrid x:Name="ListActions">
+                        <StackPanel MinWidth="400" Style="{StaticResource ManagementSelectionHeading}">
+                            <TextBlock Text="注文一覧" Style="{StaticResource ManagementListTitle}" />
+                            <TextBlock Text="{Binding CountText}" Style="{StaticResource ManagementListCount}" />
+                            <TextBlock Style="{StaticResource ManagementSelectionCount}" ToolTip="検索結果の全ページで選択した注文数" />
+                            <Button Style="{StaticResource ManagementClearSelectionButton}" />
+                        </StackPanel>
+                        <Grid HorizontalAlignment="Right" VerticalAlignment="Center">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" /><ColumnDefinition Width="10" /><ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <Button Content="選択を非表示" Click="Hide_Click" IsEnabled="{Binding CanHide}"
+                                    ToolTip="検索結果の全ページで選択した注文を非表示にします。" Style="{StaticResource OrderBulkHideButton}" />
+                            <Button Grid.Column="2" Content="選択を確定" Click="Confirm_Click" IsEnabled="{Binding CanConfirm}"
+                                    ToolTip="検索結果の全ページで選択した未確定の注文を確定します。" Style="{StaticResource OrderBulkConfirmButton}" />
+                        </Grid>
+                    </local:ResponsiveToolbarGrid>
+                    <TextBlock Text="{Binding Feedback}" Style="{StaticResource ManagementListFeedback}" Foreground="{DynamicResource ThemeDangerText}"
+                               AutomationProperties.LiveSetting="Polite" />
+                </StackPanel>
+
+                <Grid Grid.Row="1">
+                    <DataGrid x:Name="OrdersGrid" Style="{StaticResource ManagementListGrid}" ItemsSource="{Binding Rows}" IsEnabled="{Binding CanUseOrderList}"
+                              AutomationProperties.Name="注文一覧" AutomationProperties.HelpText="行をダブルクリックすると注文詳細を表示します。"
+                              AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" CanUserDeleteRows="False"
+                              CanUserResizeColumns="True" CanUserReorderColumns="False" FrozenColumnCount="2" SelectionMode="Single" HeadersVisibility="Column"
+                              ColumnHeaderStyle="{StaticResource OrderTableHeader}" CellStyle="{StaticResource OrderTableCell}" RowStyle="{StaticResource OrderTableRow}"
+                              ScrollViewer.CanContentScroll="True" ScrollViewer.PanningMode="Both" ScrollViewer.ScrollChanged="OrdersGrid_ScrollChanged"
+                              Sorting="OrdersGrid_Sorting" MouseDoubleClick="OrdersGrid_DoubleClick" PreviewMouseLeftButtonDown="Grid_PreviewMouseLeftButtonDown">
+                        <DataGrid.Columns>
+                            <DataGridTemplateColumn Width="36" MinWidth="36" MaxWidth="36" CanUserResize="False" CanUserSort="False"
+                                                    HeaderStyle="{StaticResource OrderTableCenterHeader}">
+                                <DataGridTemplateColumn.HeaderTemplate>
+                                    <DataTemplate>
+                                        <CheckBox IsThreeState="True"
+                                                  IsChecked="{Binding DataContext.AllPageSelected, Mode=OneWay, RelativeSource={RelativeSource AncestorType=DataGrid}}"
+                                                  Command="{Binding DataContext.TogglePageSelectionCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}"
+                                                  ToolTip="このページの確定可能な注文をすべて選択／解除"
+                                                  AutomationProperties.Name="このページの確定可能な注文をすべて選択／解除" />
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.HeaderTemplate>
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding IsEligible}"
+                                                  HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                  AutomationProperties.Name="{Binding OrderNumber, StringFormat='{}{0} を選択'}" />
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTextColumn Header="注文番号" Binding="{Binding OrderNumber}" SortMemberPath="OrderId" Width="108" MinWidth="102"
+                                                HeaderStyle="{StaticResource OrderTableCenterHeader}"
+                                                HeaderTemplate="{StaticResource OrderSortableHeading}" ElementStyle="{StaticResource TableCenter}" />
+                            <DataGridTemplateColumn Header="注文日 / 納期" SortMemberPath="OrderDate" Width="124" MinWidth="120"
+                                                    HeaderStyle="{StaticResource OrderTableCenterHeader}" HeaderTemplate="{StaticResource OrderSortableHeading}">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" ToolTip="{Binding DateSummary}">
+                                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                                                <local:LucideIcon Data="{StaticResource IconCalendar}" Width="13" Height="13" Margin="0,0,5,0" />
+                                                <TextBlock Text="{Binding OrderDateLabel}" />
+                                            </StackPanel>
+                                            <TextBlock Text="{Binding DueDate, StringFormat='納期 {0}'}" FontSize="11"
+                                                       Foreground="{StaticResource OrderTableMuted}" TextAlignment="Center" />
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTextColumn Header="顧客名" Binding="{Binding Customer}" SortMemberPath="Customer" Width="2*" MinWidth="104"
+                                                HeaderTemplate="{StaticResource OrderSortableHeading}" ElementStyle="{StaticResource TableText}" />
+                            <DataGridTextColumn Header="受付営業所" Binding="{Binding Office}" SortMemberPath="Office" Width="1.3*" MinWidth="106"
+                                                HeaderTemplate="{StaticResource OrderSortableHeading}" ElementStyle="{StaticResource TableText}" />
+                            <DataGridTextColumn Header="明細数" Binding="{Binding LineCount, StringFormat={}{0:N0}件}" SortMemberPath="LineCount" Width="80" MinWidth="78"
+                                                HeaderStyle="{StaticResource OrderTableCenterHeader}"
+                                                HeaderTemplate="{StaticResource OrderSortableHeading}" ElementStyle="{StaticResource TableCenter}" />
+                            <DataGridTextColumn Header="合計金額" Binding="{Binding Total, StringFormat=¥{0:N0}, TargetNullValue=—}" SortMemberPath="Total"
+                                                Width="1.2*" MinWidth="94" HeaderStyle="{StaticResource ChumonAmountHeader}"
+                                                HeaderTemplate="{StaticResource OrderSortableHeading}" ElementStyle="{StaticResource TableNumber}" />
+                            <DataGridTemplateColumn Header="注文状態" SortMemberPath="State" Width="96" MinWidth="96"
+                                                    HeaderStyle="{StaticResource OrderTableCenterHeader}" HeaderTemplate="{StaticResource OrderSortableHeading}">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <Border Style="{StaticResource OrderStatePill}">
+                                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                                <local:LucideIcon Style="{StaticResource OrderStateIcon}" />
+                                                <TextBlock Text="{Binding State}" FontSize="12" FontWeight="{StaticResource TypographySemiBold}" VerticalAlignment="Center" />
+                                            </StackPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTemplateColumn Header="操作" Width="52" MinWidth="52" CanUserSort="False" CanUserResize="False"
+                                                    HeaderStyle="{StaticResource OrderTableCenterHeader}">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <Button Content="⋯" Click="RowActionsClick" Style="{StaticResource ManagementRowMenuButton}"
+                                                ContextMenu="{StaticResource ChumonRowActions}" ContextMenuOpening="RowActionsOpening"
+                                                Unloaded="RowMenuAnchorUnloaded" DataContextChanged="RowMenuAnchorChanged"
+                                                AutomationProperties.Name="{Binding OrderNumber, StringFormat='{}{0} の操作'}" ToolTip="注文の操作" />
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                    <TextBlock Text="該当する注文はありません。条件を変更するか、条件クリアをお試しください。"
+                               HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{StaticResource OrderTableMuted}"
+                               TextWrapping="Wrap" TextAlignment="Center" Margin="20" IsHitTestVisible="False"
+                               Visibility="{Binding ShowEmptyState, Converter={StaticResource OrderBooleanVisibility}}" />
                 </Grid>
 
-                <DataGrid x:Name="OrdersGrid" Grid.Row="1" Style="{StaticResource ManagementListGrid}" ItemsSource="{Binding Rows}" AutoGenerateColumns="False"
-                          AutomationProperties.HelpText="行をダブルクリックすると注文詳細を表示します。"
-                          IsReadOnly="True" CanUserAddRows="False" CanUserDeleteRows="False" CanUserResizeColumns="True"
-                          SelectionMode="Single" SelectionUnit="FullRow" FrozenColumnCount="2"
-                          HeadersVisibility="Column" GridLinesVisibility="Horizontal" RowHeight="44" ColumnHeaderHeight="42"
-                          AlternationCount="2" ColumnHeaderStyle="{StaticResource ChumonHeader}"
-                          CellStyle="{StaticResource OrderTableCell}" RowStyle="{StaticResource ChumonTableRow}"
-                          Background="White" Foreground="{StaticResource OrderTableText}"
-                          BorderBrush="Transparent" BorderThickness="0" HorizontalGridLinesBrush="{StaticResource OrderTableDivider}"
-                          VerticalGridLinesBrush="Transparent" RowBackground="White"
-                          AlternatingRowBackground="{StaticResource OrderTableAlternate}"
-                          EnableRowVirtualization="True" EnableColumnVirtualization="True"
-                          VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
-                          ScrollViewer.CanContentScroll="True" ScrollViewer.VerticalScrollBarVisibility="Auto"
-                          ScrollViewer.HorizontalScrollBarVisibility="Auto" MouseDoubleClick="OrdersGrid_DoubleClick"
-                          PreviewMouseLeftButtonDown="Grid_PreviewMouseLeftButtonDown"
-                          FontSize="13" FontWeight="{StaticResource TypographyRegular}">
-                    <DataGrid.Columns>
-                        <DataGridTemplateColumn Width="36" MinWidth="36" MaxWidth="36" CanUserResize="False"
-                                                CanUserSort="False" IsReadOnly="False" HeaderStyle="{StaticResource ChumonCenterHeader}">
-                            <DataGridTemplateColumn.HeaderTemplate>
-                                <DataTemplate>
-                                    <CheckBox HorizontalAlignment="Center" VerticalAlignment="Center" Click="SelectAll_Click"
-                                              IsEnabled="{Binding DataContext.CanSelectAll, RelativeSource={RelativeSource AncestorType=DataGrid}}"
-                                              IsChecked="{Binding DataContext.AllEligibleSelected, RelativeSource={RelativeSource AncestorType=DataGrid}, Mode=OneWay}"
-                                              ToolTip="表示中の確定可能な注文をすべて選択／解除"
-                                              AutomationProperties.Name="表示中の確定可能な注文をすべて選択／解除" />
-                                </DataTemplate>
-                            </DataGridTemplateColumn.HeaderTemplate>
-                            <DataGridTemplateColumn.CellTemplate>
-                                <DataTemplate>
-                                    <CheckBox IsChecked="{Binding IsSelected, UpdateSourceTrigger=PropertyChanged}"
-                                              IsEnabled="{Binding IsEligible}" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                </DataTemplate>
-                            </DataGridTemplateColumn.CellTemplate>
-                        </DataGridTemplateColumn>
-                        <DataGridTextColumn Header="注文番号" Binding="{Binding OrderNumber}" Width="112" MinWidth="108"
-                                            IsReadOnly="True" HeaderStyle="{StaticResource ChumonCenterHeader}"
-                                            ElementStyle="{StaticResource ChumonCenterCell}" />
-                        <DataGridTemplateColumn Header="注文日 / 納期" Width="136" MinWidth="126" IsReadOnly="True"
-                                                SortMemberPath="OrderDate" HeaderStyle="{StaticResource ChumonCenterHeader}">
-                            <DataGridTemplateColumn.CellTemplate>
-                                <DataTemplate>
-                                    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Margin="3,2"
-                                                ToolTip="{Binding OrderDate, StringFormat=yyyy/MM/dd}">
-                                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                                            <local:LucideIcon Data="{StaticResource IconCalendar}" Width="13" Height="13" Margin="0,0,5,0" />
-                                            <TextBlock Text="{Binding OrderDate, StringFormat=yyyy/MM/dd, TargetNullValue=—}" LineHeight="18" />
-                                        </StackPanel>
-                                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,2,0,0">
-                                            <TextBlock Text="納期" FontSize="12" LineHeight="16"
-                                                       Foreground="{StaticResource OrderSecondaryText}" Margin="0,0,5,0" />
-                                            <TextBlock Text="{Binding DeliveryDate, StringFormat=yyyy/MM/dd, TargetNullValue=—}" FontSize="12" LineHeight="16"
-                                                       Foreground="{StaticResource OrderSecondaryText}" />
-                                        </StackPanel>
-                                    </StackPanel>
-                                </DataTemplate>
-                            </DataGridTemplateColumn.CellTemplate>
-                        </DataGridTemplateColumn>
-                        <DataGridTextColumn Header="顧客名" Binding="{Binding Customer}" Width="2*" MinWidth="124"
-                                            IsReadOnly="True" ElementStyle="{StaticResource OrderCustomerCell}" />
-                        <DataGridTextColumn Header="受付営業所" Binding="{Binding Office}" Width="1.2*" MinWidth="125"
-                                            IsReadOnly="True" ElementStyle="{StaticResource OrderOfficeCell}" />
-                        <DataGridTextColumn Header="明細数" Binding="{Binding LineCount, StringFormat={}{0:N0}件}" Width="78" MinWidth="74"
-                                            IsReadOnly="True" HeaderStyle="{StaticResource ChumonCenterHeader}"
-                                            ElementStyle="{StaticResource ChumonCenterCell}" />
-                        <DataGridTextColumn Header="合計金額" Binding="{Binding Total, StringFormat=¥{0:N0}, TargetNullValue=—}" Width="1.2*" MinWidth="110"
-                                            IsReadOnly="True" HeaderStyle="{StaticResource ChumonRightHeader}"
-                                            ElementStyle="{StaticResource ChumonNumberCell}" />
-                        <DataGridTemplateColumn Header="注文状態" Width="100" MinWidth="96" IsReadOnly="True"
-                                                SortMemberPath="State" HeaderStyle="{StaticResource ChumonCenterHeader}">
-                            <DataGridTemplateColumn.CellTemplate>
-                                <DataTemplate>
-                                    <Border>
-                                        <Border.Style>
-                                            <Style TargetType="Border" BasedOn="{StaticResource OrderStatePill}">
-                                                <Setter Property="Width" Value="88" />
-                                                <Setter Property="Background" Value="{StaticResource OrderOrangeSurface}" />
-                                                <Setter Property="TextElement.Foreground" Value="{StaticResource OrderOrange}" />
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding State}" Value="確定済み">
-                                                        <Setter Property="Background" Value="{StaticResource OrderGreenSurface}" />
-                                                        <Setter Property="TextElement.Foreground" Value="{StaticResource OrderGreen}" />
-                                                    </DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </Border.Style>
-                                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
-                                            <local:LucideIcon Width="13" Height="13" Margin="0,0,4,0" Stroke="{StaticResource OrderOrange}">
-                                                <local:LucideIcon.Style>
-                                                    <Style TargetType="local:LucideIcon" BasedOn="{StaticResource {x:Type local:LucideIcon}}">
-                                                        <Setter Property="Data" Value="{StaticResource IconOrderClock3}" />
-                                                        <Style.Triggers>
-                                                            <DataTrigger Binding="{Binding State}" Value="確定済み">
-                                                                <Setter Property="Data" Value="{StaticResource IconCheckCircle}" />
-                                                                <Setter Property="Stroke" Value="{StaticResource OrderGreen}" />
-                                                            </DataTrigger>
-                                                        </Style.Triggers>
-                                                    </Style>
-                                                </local:LucideIcon.Style>
-                                            </local:LucideIcon>
-                                            <TextBlock Text="{Binding State}" FontSize="12" FontWeight="{StaticResource TypographySemiBold}" VerticalAlignment="Center" />
-                                        </StackPanel>
-                                    </Border>
-                                </DataTemplate>
-                            </DataGridTemplateColumn.CellTemplate>
-                        </DataGridTemplateColumn>
-                        <DataGridTemplateColumn Header="操作" Width="64" MinWidth="60" CanUserSort="False"
-                                                HeaderStyle="{StaticResource ChumonCenterHeader}">
-                            <DataGridTemplateColumn.CellTemplate>
-                                <DataTemplate>
-                                    <Button Content="⋯" Click="RowActionsClick" ContextMenu="{StaticResource ChumonRowActions}"
-                                            ContextMenuOpening="RowActionsOpening" Style="{StaticResource ManagementRowMenuButton}"
-                                            HorizontalAlignment="Center" VerticalAlignment="Center"
-                                            AutomationProperties.Name="{Binding OrderNumber, StringFormat='注文 {0} の操作'}" ToolTip="注文の操作" />
-                                </DataTemplate>
-                            </DataGridTemplateColumn.CellTemplate>
-                        </DataGridTemplateColumn>
-                    </DataGrid.Columns>
-                </DataGrid>
-
-                <StackPanel Grid.Row="2" Margin="2,0,2,0">
-                    <TextBlock Text="{Binding Feedback}" Foreground="{StaticResource ThemeDangerText}" TextWrapping="Wrap" Margin="0,5,0,0">
-                        <TextBlock.Style>
-                            <Style TargetType="TextBlock">
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding Feedback}" Value=""><Setter Property="Visibility" Value="Collapsed" /></DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </TextBlock.Style>
-                    </TextBlock>
-                    <TextBlock x:Name="ListHelp" Text="合計金額は関連受注の明細金額です。注文操作履歴は既存データに記録されていません。"
-                               Foreground="{StaticResource OrderSecondaryText}" FontSize="11" Margin="0,7,0,0" TextWrapping="Wrap" />
-                </StackPanel>
+                <Border x:Name="Pagination" Grid.Row="2" Style="{StaticResource ManagementListFooter}">
+                    <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource ManagementOrderPagination}" />
+                </Border>
             </Grid>
         </Border>
     </Grid>

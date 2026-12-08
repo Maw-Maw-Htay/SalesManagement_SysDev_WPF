@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Reflection;
 using System.Windows;
@@ -155,7 +156,7 @@ internal static partial class Program
                         && g.ActualWidth <= item.View.ActualWidth), item.Name + $" fields fit at width {width}");
                     Check(Descendants(item.View).OfType<SearchToolbarGrid>().All(g => g.Children[0].RenderSize.Width > 180),
                         item.Name + $" search keeps usable width at {width}");
-                    var hasPageControls = item.Name is "顧客管理" or "社員管理" or "商品管理" or "在庫管理" or "発注管理" or "入庫管理" or "出庫管理";
+                    var hasPageControls = item.Name is "顧客管理" or "社員管理" or "商品管理" or "在庫管理" or "注文管理" or "発注管理" or "入庫管理" or "出庫管理";
                     CheckManagementListLayout(item.View, hasPageControls, item.Name + $" at width {width}");
                 }
                 if (item.Name is "商品管理" or "入庫管理" or "注文管理")
@@ -166,6 +167,7 @@ internal static partial class Program
                 }
                 host.Content = null;
             }
+            var comparisonRows = CheckChumonPagination(host, chumonView, chumon);
             // Check the actual order window's detached content, as used by the shell.
             var orders = new F_OrderManagement();
             host.Content = orders.DetachView();
@@ -187,6 +189,7 @@ internal static partial class Program
             orderModel.IsFiltersExpanded = false;
             host.UpdateLayout();
             CheckManagementListLayout((FrameworkElement)host.Content, true, "受注管理");
+            RenderOrderDesignReference(host, orders, orderModel, comparisonRows);
             host.Content = null;
             orders.Close();
             var history = new HistoryManagementView(_ => { });
@@ -224,6 +227,182 @@ internal static partial class Program
             PresentationTraceSources.DataBindingSource.Listeners.Remove(listener);
             app.Shutdown();
         }
+    }
+
+    private static OrderManagementRow[] CheckChumonPagination(Window host, OrderManagementView view, ChumonManagementViewModel model)
+    {
+        var today = DateTime.Today;
+        var fixtures = Enumerable.Range(1, 49).Select(i => new OrderManagementRow
+        {
+            OrderId = i, CustomerId = 3000 + i, RelatedOrderId = 5000 + i,
+            Customer = i == 46 ? "大阪中央システムソリューションズ株式会社" : i % 2 == 0 ? "北大阪電機" : "兵庫商事",
+            OfficeId = i % 2 + 1, Office = i % 2 == 0 ? "北大阪営業所" : "兵庫営業所",
+            OrderDate = today.AddDays(i - 46), DeliveryDate = i == 45 ? null : today.AddDays(i - 42),
+            LineCount = i % 4 + 1, TotalQuantity = i % 10 + 1, Total = i == 45 ? null : i * 24500m,
+            State = i is 47 or 48 ? "確定済み" : "未確定", ManagementFlag = i == 49 ? 2 : 0
+        }).ToArray();
+        typeof(ChumonManagementViewModel).GetMethod("ApplyLoadedRows", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .Invoke(model, [fixtures]);
+        model.IsFiltersExpanded = false;
+        host.Width = 876;
+        host.Height = 748;
+        host.Content = view;
+        var grid = (DataGrid)view.FindName("OrdersGrid");
+        var filters = (AdvancedFilterPanel)view.FindName("AdvancedFilters");
+        var fields = (ResponsiveFilterGrid)view.FindName("AdvancedFields");
+        var actions = (ResponsiveToolbarGrid)view.FindName("ListActions");
+        var count = (TextBlock)((StackPanel)actions.Children[0]).Children[2];
+        var clear = (Button)((StackPanel)actions.Children[0]).Children[3];
+        var bulk = ((Grid)actions.Children[1]).Children.OfType<Button>().ToArray();
+        var footer = (Border)view.FindName("Pagination");
+        void Layout() { PumpSearchUi(); host.UpdateLayout(); }
+        void Invoke(ButtonBase button) => button.Command.Execute(button.CommandParameter);
+        Layout();
+        var pageSize = Descendants(footer).OfType<ComboBox>().Single();
+        var initialGridTop = grid.TranslatePoint(new Point(), view).Y;
+        var initialFooterTop = footer.TranslatePoint(new Point(), view).Y;
+        var initialHeaderHeight = actions.ActualHeight;
+        var scroller = (ScrollViewer)grid.Template.FindName("DG_ScrollViewer", grid);
+        Check(model.PageSize == 20 && grid.Items.Count == 20 && model.Rows[0].OrderNumber == "CH-000046"
+            && model.PageRange == "46件中 1～20件を表示" && model.PendingCount == 46 && model.ConfirmedCount == 2 && model.AllCount == 48,
+            "注文管理 opens the real pending tab count and the latest 20 orders, with hidden orders excluded");
+        Check(Grid.GetRow(actions.Children[1]) == 0 && scroller.ComputedHorizontalScrollBarVisibility != Visibility.Visible
+            && scroller.ComputedVerticalScrollBarVisibility == Visibility.Visible && filters.Visibility == Visibility.Collapsed,
+            "注文管理 fits the standard shell content width with one action row and an internal vertical scrollbar");
+        Check(Descendants(grid).OfType<TextBlock>().Single(text => text.Text == "明細数").ActualHeight
+            < grid.ColumnHeaderHeight / 2 + 2, "the detail-count heading fits on one line at the standard width");
+        Check(count.Visibility == Visibility.Collapsed && clear.Visibility == Visibility.Collapsed && bulk.All(button => !button.IsEnabled),
+            "注文管理 collapses the selection controls and disables both bulk actions at zero selection");
+
+        var row = model.Rows[0];
+        var rowCheck = Descendants(grid).OfType<CheckBox>().First(check => ReferenceEquals(check.DataContext, row));
+        rowCheck.SetCurrentValue(ToggleButton.IsCheckedProperty, true);
+        Layout();
+        Check(model.AllPageSelected is null && count.Text == "1件選択中" && clear.IsVisible && actions.ActualHeight == initialHeaderHeight,
+            "the row checkbox shows a partial page selection without moving the list header");
+        var rowMenu = Descendants(grid).OfType<Button>().First(button => Equals(button.Content, "⋯") && ReferenceEquals(button.DataContext, row));
+        rowMenu.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        Check(rowMenu.ContextMenu.IsOpen && rowMenu.ContextMenu.Items.OfType<MenuItem>()
+            .Select(item => item.Header).SequenceEqual(new object[] { "詳細を見る", "注文を確定する", "非表示にする" }),
+            "注文管理 retains the shared row menu and its three order actions");
+        Invoke(Descendants(footer).OfType<Button>().Single(button => Equals(button.Content, "›")));
+        Layout();
+        var pageCheck = Descendants(grid).OfType<CheckBox>().Single(check => ReferenceEquals(check.Command, model.TogglePageSelectionCommand));
+        Invoke(pageCheck);
+        Layout();
+        Check(!rowMenu.ContextMenu.IsOpen && model.PageRange == "46件中 21～40件を表示" && pageCheck.IsChecked == true
+            && model.SelectedCount == 21 && model.SelectedForConfirmation.Count() == 21 && model.SelectedForHiding.Count() == 21,
+            "the header checkbox selects the current page and preserves bulk targets across pages");
+        Check(CancelDialog<F_OrderNotice>(bulk[1], "21 件の注文を確定")
+            && CancelDialog<OrderHideConfirmationDialog>(bulk[0], "21 件の注文を非表示") && model.SelectedCount == 21,
+            "both existing bulk dialogs show the cross-page selection and can be cancelled with the rows intact");
+        Invoke(clear);
+        Layout();
+        Check(fixtures.All(item => !item.IsSelected) && count.Visibility == Visibility.Collapsed && bulk.All(button => !button.IsEnabled),
+            "clear selection removes checked rows from every page");
+
+        pageSize.SelectedItem = 50;
+        Layout();
+        Check(grid.Items.Count == 46 && model.PageNumber == 1 && footer.IsVisible && grid.TranslatePoint(new Point(), view).Y == initialGridTop
+            && footer.TranslatePoint(new Point(), view).Y == initialFooterTop,
+            "page-size changes keep the grid and footer in place");
+        pageSize.SelectedItem = 10;
+        var sort = Descendants(grid).OfType<Button>().Single(button => ReferenceEquals(button.Command, model.SortAscendingCommand)
+            && Equals(button.CommandParameter, nameof(OrderManagementRow.OrderId)));
+        Invoke(sort);
+        Layout();
+        var pageFive = Descendants(footer).OfType<Button>().Single(button => Equals(button.Content, 5));
+        Invoke(pageFive);
+        Layout();
+        Check(model.Rows.Select(item => item.OrderId).SequenceEqual(Enumerable.Range(41, 6)) && !model.NextPageCommand.CanExecute(null)
+            && grid.Columns[1].SortDirection == ListSortDirection.Ascending,
+            "ascending order-number sort is numeric across all pages and the final page has six orders");
+
+        var quickSearch = (SearchBarControl)view.FindName("QuickSearch");
+        quickSearch.SetCurrentValue(TextBox.TextProperty, "3046");
+        WaitFor(() => model.ResultCount == 1 && model.Rows[0] == fixtures[45], "automatic orders search resets to the first page and matches the customer ID");
+        model.SearchUi.ClearCommand.Execute(null);
+        model.OfficeFilter = 1;
+        Check(model.ResultCount == 23 && model.Rows.All(item => item.OfficeId == 1), "reception office filters the result set before paging");
+        model.SearchUi.ClearCommand.Execute(null);
+        ((MenuItem)view.FindName("ConfirmedTab")).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        Layout();
+        Check(model.Rows.Select(item => item.OrderId).SequenceEqual(new[] { 47, 48 }) && !pageCheck.IsEnabled && !model.CanConfirm,
+            "confirmed tab filters the result without enabling confirmation");
+        ((MenuItem)view.FindName("PendingTab")).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        model.SortDescendingCommand.Execute(nameof(OrderManagementRow.OrderDate));
+        pageSize.SelectedItem = 20;
+        ((Button)view.FindName("ToggleFiltersButton")).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        Layout();
+        Check(fields.ColumnDefinitions.Count == 4 && fields.RowDefinitions.Count == 2
+            && fields.Children.Cast<UIElement>().Take(4).Select(Grid.GetColumn).SequenceEqual(Enumerable.Range(0, 4))
+            && fields.Children.Cast<UIElement>().Skip(4).All(field => Grid.GetRow(field) == 1 && Grid.GetColumnSpan(field) == 2),
+            "注文管理 uses four compact fields followed by two half-width date ranges");
+        host.Width = 1060;
+        fixtures[45].IsSelected = true;
+        Layout();
+        SavePreview(view, "chumon-filters");
+        model.IsFiltersExpanded = false;
+        Layout();
+        SavePreview(view, "chumon-list");
+        model.ClearSelectionCommand.Execute(null);
+        model.IsFiltersExpanded = true;
+        host.Width = 540;
+        host.Height = 525;
+        Layout();
+        var footerBottom = footer.TranslatePoint(new Point(), view).Y + footer.ActualHeight;
+        Check(Grid.GetRow(actions.Children[1]) == 1 && grid.ActualHeight > grid.ColumnHeaderHeight && footerBottom <= view.ActualHeight,
+            $"a short narrow shell wraps bulk actions and keeps the list and pager visible with filters open (list {grid.ActualHeight}, footer ends at {footerBottom}/{view.ActualHeight})");
+
+        host.Width = 1060;
+        host.Height = 748;
+        host.Content = null;
+        return fixtures;
+
+        static bool CancelDialog<T>(Button button, string expected) where T : Window
+        {
+            var matched = false;
+            var close = button.Dispatcher.BeginInvoke(DispatcherPriority.ContextIdle, new Action(() =>
+            {
+                if (Application.Current.Windows.OfType<T>().SingleOrDefault(window => window.IsVisible) is not { } dialog) return;
+                matched = Descendants(dialog).OfType<TextBlock>().Any(text => text.Text.Contains(expected));
+                dialog.DialogResult = false;
+            }));
+            button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            if (close.Status == DispatcherOperationStatus.Pending) close.Abort();
+            return matched;
+        }
+    }
+
+    private static void RenderOrderDesignReference(Window host, F_OrderManagement orders, OrderManagementViewModel model, OrderManagementRow[] comparisonRows)
+    {
+        // The detached reference view was constructed without a session. Populate its normal page bindings with the same sample rows.
+        var grid = (DataGrid)orders.FindName("grid");
+        typeof(F_OrderManagement).GetMethod("ConfigureOrderGrid", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(orders, [grid]);
+        var rows = comparisonRows.Take(46).Reverse().Take(20).Select(row => new OrderListRow
+        {
+            OrderId = row.RelatedOrderId, CustomerName = row.Customer, EmployeeName = "営業担当", OfficeName = row.Office,
+            OfficeId = row.OfficeId, EmployeeInOffice = true, OrderDate = row.OrderDate,
+            DeliveryDate = row.DeliveryDate, LineCount = row.LineCount, Subtotal = row.Total ?? 0
+        }).ToArray();
+        AppSession.Employee = Employee("管理者");
+        try
+        {
+            model.ShowPage(rows, [], 46, 1);
+            ((TextBlock)orders.FindName("resultCount")).Text = "（46件）";
+            ((TextBlock)orders.FindName("pendingCount")).Text = "46";
+            ((TextBlock)orders.FindName("confirmedCount")).Text = "2";
+            ((TextBlock)orders.FindName("allCount")).Text = "48";
+            ((TextBlock)orders.FindName("orderEmptyState")).Visibility = Visibility.Collapsed;
+            orders.SetRegistrationVisibility(true);
+            rows[0].IsChecked = true;
+            host.UpdateLayout();
+            SavePreview((FrameworkElement)host.Content, "order-reference-list");
+            model.IsFiltersExpanded = true;
+            host.UpdateLayout();
+            SavePreview((FrameworkElement)host.Content, "order-reference-filters");
+        }
+        finally { AppSession.Employee = null; }
     }
 
     private static void CheckManagementPageReflow()

@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -8,7 +9,6 @@ namespace SalesManagement_SysDev;
 
 public partial class OrderManagementView : UserControl
 {
-    private readonly HashSet<DatePicker> invalidDateInputs = [];
     private ContextMenu? openRowMenu;
     private ChumonManagementViewModel ViewModel => (ChumonManagementViewModel)DataContext;
 
@@ -16,81 +16,76 @@ public partial class OrderManagementView : UserControl
     {
         InitializeComponent();
         DataContext = new ChumonManagementViewModel();
-        ViewModel.SearchUi.Cleared += () => { invalidDateInputs.Clear(); UpdateDateInputError(); };
-        UpdateTabVisuals(ViewModel.ActiveTab);
+        ViewModel.PropertyChanged += ViewModel_PropertyChanged;
+        UpdateTabVisuals();
+        UpdateSortHeaders();
     }
 
-    private void All_Click(object sender, RoutedEventArgs e) => SelectTab(0);
-    private void Pending_Click(object sender, RoutedEventArgs e) => SelectTab(1);
-    private void Confirmed_Click(object sender, RoutedEventArgs e) => SelectTab(2);
-    private void SelectTab(int tab)
+    private void StatusTab_Click(object sender, RoutedEventArgs e)
     {
-        ViewModel.SelectTab(tab);
-        UpdateTabVisuals(tab);
-    }
-    private void UpdateTabVisuals(int active)
-    {
-        var tabs = new[] { AllTab, PendingTab, ConfirmedTab };
-        for (var i = 0; i < tabs.Length; i++)
-            tabs[i].IsChecked = i == active;
+        if (sender is MenuItem { Tag: OrderStatusTab tab }) ViewModel.SelectTab((int)tab);
     }
 
-    private void QuickSearchRow_SizeChanged(object sender, SizeChangedEventArgs e)
+    private void UpdateTabVisuals()
     {
-        var wrapActions = e.NewSize.Width < 465;
-        Grid.SetRow(SearchActions, wrapActions ? 1 : 0);
-        Grid.SetColumn(SearchActions, wrapActions ? 0 : 1);
-        Grid.SetColumnSpan(QuickSearchField, wrapActions ? 2 : 1);
-        SearchActions.Margin = new Thickness(0, wrapActions ? 6 : 0, 0, 0);
+        foreach (var tab in StatusTabs.Items.OfType<MenuItem>())
+            tab.IsChecked = tab.Tag is OrderStatusTab status && (int)status == ViewModel.ActiveTab;
+    }
+
+    private void ViewModel_PropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        switch (e.PropertyName)
+        {
+            case nameof(ChumonManagementViewModel.ActiveTab):
+                UpdateTabVisuals();
+                break;
+            case nameof(ChumonManagementViewModel.SortDirection):
+                UpdateSortHeaders();
+                break;
+            case nameof(ChumonManagementViewModel.PageRange):
+                CloseRowMenu();
+                if (OrdersGrid.IsLoaded && ViewModel.Rows.Count > 0) OrdersGrid.ScrollIntoView(ViewModel.Rows[0]);
+                break;
+            case nameof(ChumonManagementViewModel.CanUseOrderList) when !ViewModel.CanUseOrderList:
+                CloseRowMenu();
+                break;
+        }
+    }
+
+    private void UpdateSortHeaders()
+    {
+        foreach (var column in OrdersGrid.Columns)
+            column.SortDirection = column.SortMemberPath == ViewModel.SortColumn ? ViewModel.SortDirection : null;
+    }
+
+    private void OrdersGrid_Sorting(object sender, DataGridSortingEventArgs e)
+    {
+        e.Handled = true;
+        var direction = e.Column.SortDirection == ListSortDirection.Ascending ? ListSortDirection.Descending : ListSortDirection.Ascending;
+        ViewModel.SortBy(e.Column.SortMemberPath, direction);
     }
 
     private void OrderView_SizeChanged(object sender, SizeChangedEventArgs e)
     {
         CloseRowMenu();
-        // Reserve space for the list and its actions when the window is short.
-        AdvancedFieldsScroll.MaxHeight = Math.Clamp(e.NewSize.Height - 420, 54, 214);
-        ListHelp.Visibility = e.NewSize.Height < 470 ? Visibility.Collapsed : Visibility.Visible;
+        // The list actions and pager can each wrap on narrower windows.
+        var height = e.NewSize.Height;
+        var reservedHeight = e.NewSize.Width < 700 ? 440 : 350;
+        AdvancedFieldsScroll.MaxHeight = Math.Clamp(Math.Min(height * 0.42, height - reservedHeight), 54, 285);
     }
 
-    private void ClearQuickSearch_Click(object sender, RoutedEventArgs e)
+    private void OrderView_Unloaded(object sender, RoutedEventArgs e) => CloseRowMenu();
+
+    private void OrdersGrid_ScrollChanged(object sender, ScrollChangedEventArgs e)
     {
-        ViewModel.QuickSearchText = "";
-        QuickSearch.Focus();
+        if (e.VerticalChange != 0 || e.HorizontalChange != 0) CloseRowMenu();
     }
 
     private void ToggleFilters_Click(object sender, RoutedEventArgs e) => ViewModel.IsFiltersExpanded = !ViewModel.IsFiltersExpanded;
-    private void ClearFilters_Click(object sender, RoutedEventArgs e)
-    {
-        invalidDateInputs.Clear();
-        UpdateDateInputError();
-        ViewModel.ClearConditions();
-    }
-
-    private void FilterDateValidationError(object sender, DatePickerDateValidationErrorEventArgs e)
-    {
-        e.ThrowException = false;
-        if (sender is DatePicker picker) invalidDateInputs.Add(picker);
-        UpdateDateInputError();
-    }
-
-    private void FilterDateChanged(object sender, SelectionChangedEventArgs e) => ClearDateInputError(sender);
-    private void FilterDateEditing(object sender, TextCompositionEventArgs e) => ClearDateInputError(sender);
-
-    private void ClearDateInputError(object sender)
-    {
-        if (sender is DatePicker picker && invalidDateInputs.Remove(picker)) UpdateDateInputError();
-    }
-
-    private void UpdateDateInputError()
-    {
-        var labels = invalidDateInputs.Select(System.Windows.Automation.AutomationProperties.GetName);
-        DateInputError.Text = invalidDateInputs.Count == 0 ? "" : $"{string.Join("、", labels)}：日付を正しく入力してください。";
-        DateInputError.Visibility = invalidDateInputs.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
-    }
 
     private async void Reload_Click(object sender, RoutedEventArgs e)
     {
-        if (!ViewModel.IsBusy) await ViewModel.LoadAsync();
+        if (ViewModel.CanUseOrderList) await ViewModel.LoadAsync();
     }
 
     private void RowActionsClick(object sender, RoutedEventArgs e)
@@ -107,7 +102,7 @@ public partial class OrderManagementView : UserControl
 
     private void OpenRowMenu(Button button)
     {
-        if (!button.IsVisible || !button.IsLoaded || button.DataContext is not OrderManagementRow row
+        if (!ViewModel.CanUseOrderList || !button.IsVisible || !button.IsLoaded || button.DataContext is not OrderManagementRow row
             || !ViewModel.Rows.Contains(row) || button.ContextMenu is not { } menu) return;
 
         CloseRowMenu();
@@ -121,6 +116,16 @@ public partial class OrderManagementView : UserControl
     private void CloseRowMenu()
     {
         if (openRowMenu is { IsOpen: true } menu) menu.IsOpen = false;
+    }
+
+    private void RowMenuAnchorUnloaded(object sender, RoutedEventArgs e)
+    {
+        if (ReferenceEquals(openRowMenu?.PlacementTarget, sender)) CloseRowMenu();
+    }
+
+    private void RowMenuAnchorChanged(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (ReferenceEquals(openRowMenu?.PlacementTarget, sender)) CloseRowMenu();
     }
 
     private void RowMenuClosed(object sender, RoutedEventArgs e)
@@ -142,7 +147,7 @@ public partial class OrderManagementView : UserControl
 
     private OrderManagementRow? TakeRowAction(object? sender)
     {
-        if (sender is not MenuItem { Visibility: Visibility.Visible, IsEnabled: true, DataContext: OrderManagementRow row }
+        if (!ViewModel.CanUseOrderList || sender is not MenuItem { Visibility: Visibility.Visible, IsEnabled: true, DataContext: OrderManagementRow row }
             || !ViewModel.Rows.Contains(row)) return null;
         CloseRowMenu();
         return row;
@@ -155,7 +160,7 @@ public partial class OrderManagementView : UserControl
 
     private async void RowConfirmAction_Click(object sender, RoutedEventArgs e)
     {
-        if (TakeRowAction(sender) is not { IsEligible: true } row || ViewModel.IsBusy) return;
+        if (TakeRowAction(sender) is not { IsEligible: true } row) return;
         var owner = Window.GetWindow(this);
         if (!F_OrderNotice.Confirm(owner, "注文確定の確認",
                 $"注文 {row.OrderNumber} を確定しますか？\n確定後、在庫数が減少し、出庫情報が作成されます。", "注文を確定")) return;
@@ -166,7 +171,7 @@ public partial class OrderManagementView : UserControl
 
     private async void RowHideAction_Click(object sender, RoutedEventArgs e)
     {
-        if (TakeRowAction(sender) is not { CanHide: true } row || ViewModel.IsBusy) return;
+        if (TakeRowAction(sender) is not { CanHide: true } row) return;
         var owner = Window.GetWindow(this);
         var dialog = new OrderHideConfirmationDialog([row], owner);
         if (dialog.ShowDialog() != true) return;
@@ -175,15 +180,10 @@ public partial class OrderManagementView : UserControl
             result.Failure == 0 ? OrderNoticeKind.Success : result.Success > 0 ? OrderNoticeKind.Warning : OrderNoticeKind.Error);
     }
 
-    private void SelectAll_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is CheckBox checkBox) ViewModel.ToggleSelectVisible(checkBox.IsChecked == true);
-    }
-
     private async void Confirm_Click(object sender, RoutedEventArgs e)
     {
         if (!ViewModel.CanConfirm) return;
-        var selected = ViewModel.Rows.Where(x => x.IsSelected && x.IsEligible).ToList();
+        var selected = ViewModel.SelectedForConfirmation.ToList();
         if (selected.Count == 0) return;
         var summary = string.Join("\n", selected.Take(5).Select(x =>
             $"{x.OrderNumber}　{x.Customer}　{x.LineCount} 品目 / {x.TotalQuantity:N0} 個　{x.Total?.ToString("¥#,##0") ?? "金額記録なし"}"));
@@ -191,7 +191,7 @@ public partial class OrderManagementView : UserControl
         summary += "\n\n注文確定後、在庫数が減少し、出庫情報が作成されます。";
         if (!F_OrderNotice.Confirm(Window.GetWindow(this), "注文確定の確認",
                 $"選択した {selected.Count:N0} 件の注文を確定します。よろしいですか？\n\n{summary}", "注文を確定")) return;
-        var result = await ViewModel.ConfirmSelectedAsync();
+        var result = await ViewModel.ConfirmRowsAsync(selected);
         var kind = result.Failure == 0 ? OrderNoticeKind.Success : result.Success > 0 ? OrderNoticeKind.Warning : OrderNoticeKind.Error;
         F_OrderNotice.Show(Window.GetWindow(this), "注文確定の結果", result.Result, kind);
     }
@@ -199,12 +199,12 @@ public partial class OrderManagementView : UserControl
     private async void Hide_Click(object sender, RoutedEventArgs e)
     {
         if (!ViewModel.CanHide) return;
-        var selected = ViewModel.Rows.Where(x => x.IsSelected && x.ManagementFlag == 0).ToList();
+        var selected = ViewModel.SelectedForHiding.ToList();
         if (selected.Count == 0) return;
         var owner = Window.GetWindow(this);
         var dialog = new OrderHideConfirmationDialog(selected, owner);
         if (dialog.ShowDialog() != true) return;
-        var result = await ViewModel.HideSelectedAsync(dialog.Reason);
+        var result = await ViewModel.HideRowsAsync(selected, dialog.Reason);
         var kind = result.Failure == 0 ? OrderNoticeKind.Success : result.Success > 0 ? OrderNoticeKind.Warning : OrderNoticeKind.Error;
         F_OrderNotice.Show(owner, result.Failure == 0 ? "注文を非表示にしました" : "注文非表示の結果", result.Result, kind);
     }

@@ -5,6 +5,21 @@ namespace SalesManagement_SysDev;
 public sealed record OrderPageLink(int Number, bool IsCurrent)
 {
     public bool IsPage => Number > 0;
+
+    internal static IReadOnlyList<OrderPageLink> Build(int pageNumber, int pageCount)
+    {
+        var start = Math.Clamp(pageNumber - 2, 1, Math.Max(1, pageCount - 4));
+        var numbers = Enumerable.Range(start, Math.Min(5, pageCount)).Append(1).Append(pageCount).Distinct().Order();
+        var links = new List<OrderPageLink>();
+        var previous = 0;
+        foreach (var number in numbers)
+        {
+            if (number - previous > 1) links.Add(new OrderPageLink(0, false));
+            links.Add(new OrderPageLink(number, number == pageNumber));
+            previous = number;
+        }
+        return links;
+    }
 }
 
 /// <summary>Presentation state shared by the existing 受注管理 window and its code-behind workflow.</summary>
@@ -157,7 +172,7 @@ public sealed partial class OrderManagementViewModel : ViewModelBase
             if (PageSizes.Contains(value) && Set(ref pageSize, value)) requestPage(1);
         }
     }
-    public IReadOnlyList<OrderPageLink> PageLinks => BuildPageLinks().ToArray();
+    public IReadOnlyList<OrderPageLink> PageLinks => OrderPageLink.Build(PageNumber, PageCount);
     public string PageRange => Rows.Count == 0 ? "0件を表示"
         : $"{TotalCount:N0}件中 {(PageNumber - 1) * PageSize + 1:N0}～{(PageNumber - 1) * PageSize + Rows.Count:N0}件を表示";
     private bool UseDraftDefaultSort => IsDraftTab && sortColumn == OrderListSort.OrderId;
@@ -307,18 +322,5 @@ public sealed partial class OrderManagementViewModel : ViewModelBase
         ImportCsvCommand.Refresh(); PrintCommand.Refresh(); SaveCommand.Refresh();
         PreviousPageCommand.Refresh(); NextPageCommand.Refresh(); GoToPageCommand.Refresh();
         SortAscendingCommand.Refresh(); SortDescendingCommand.Refresh();
-    }
-
-    private IEnumerable<OrderPageLink> BuildPageLinks()
-    {
-        var start = Math.Clamp(PageNumber - 2, 1, Math.Max(1, PageCount - 4));
-        var numbers = Enumerable.Range(start, Math.Min(5, PageCount)).Append(1).Append(PageCount).Distinct().Order();
-        var previous = 0;
-        foreach (var number in numbers)
-        {
-            if (number - previous > 1) yield return new OrderPageLink(0, false);
-            yield return new OrderPageLink(number, number == PageNumber);
-            previous = number;
-        }
     }
 }

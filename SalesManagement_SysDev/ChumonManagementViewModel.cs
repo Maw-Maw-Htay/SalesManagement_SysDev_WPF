@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using Microsoft.EntityFrameworkCore;
 using System.Windows.Threading;
 
@@ -35,6 +36,9 @@ public sealed class OrderManagementRow : ViewModelBase
     public string Office { get; init; } = "";
     public DateTime? OrderDate { get; init; }
     public DateTime? DeliveryDate { get; init; }
+    public string OrderDateLabel => OrderDate?.ToString("yyyy-MM-dd") ?? "未入力";
+    public string DueDate => DeliveryDate?.ToString("yyyy-MM-dd") ?? "未設定";
+    public string DateSummary => $"注文日 {OrderDateLabel}\n納期 {DueDate}";
     public string State { get; init; } = "未確定";
     public int RelatedOrderId { get; init; }
     public int LineCount { get; init; }
@@ -42,11 +46,23 @@ public sealed class OrderManagementRow : ViewModelBase
     public decimal? Total { get; init; }
     public int ManagementFlag { get; init; }
     public string ManagementState => ManagementFlag == 2 ? "非表示" : "通常表示";
+    public bool IsConfirmed => State == "確定済み";
+    public bool IsDraft => false;
     public bool IsHidden => ManagementFlag == 2;
     public bool CanHide => ManagementFlag == 0;
     public bool CanRestore => false;
     public bool IsEligible => ManagementFlag == 0 && State == "未確定";
-    public bool IsSelected { get => isSelected; set { if (Set(ref isSelected, value)) SelectionChanged?.Invoke(); } }
+    public bool IsChecked => IsSelected;
+    public bool IsSelected
+    {
+        get => isSelected;
+        set
+        {
+            if (!Set(ref isSelected, value)) return;
+            Notify(nameof(IsChecked));
+            SelectionChanged?.Invoke();
+        }
+    }
     internal Action? SelectionChanged { get; set; }
 }
 
@@ -55,6 +71,7 @@ public sealed partial class ChumonManagementViewModel : ViewModelBase
     private const int NoFilter = -1;
     private static readonly ChumonFilterOption Any = new(NoFilter, "すべて");
     private readonly List<OrderManagementRow> allRows = [];
+    private IReadOnlyList<OrderManagementRow> filteredRows = [];
     private string quickSearchText = "";
     private string orderFilter = "";
     private string customerFilter = "";
@@ -66,9 +83,11 @@ public sealed partial class ChumonManagementViewModel : ViewModelBase
     private int stateFilter = NoFilter;
     private int managementFilter = NoFilter;
     private int activeTab = 1;
+    private int pageSize = 20;
     private string feedback = "";
     private bool isFiltersExpanded;
     private bool isBusy;
+    private bool isLoading;
     private bool updatingSelection;
     private readonly DispatcherTimer searchTimer = new() { Interval = TimeSpan.FromMilliseconds(280) };
 
@@ -93,7 +112,11 @@ public sealed partial class ChumonManagementViewModel : ViewModelBase
         (false, true) => "納期の開始日は、終了日以前の日付を指定してください。",
         _ => ""
     };
-    public string Feedback { get => feedback; private set => Set(ref feedback, value); }
+    public string Feedback
+    {
+        get => feedback;
+        private set { if (Set(ref feedback, value)) Notify(nameof(ShowEmptyState)); }
+    }
     public int ActiveTab { get => activeTab; private set => Set(ref activeTab, value); }
     public bool IsFiltersExpanded
     {
@@ -102,7 +125,23 @@ public sealed partial class ChumonManagementViewModel : ViewModelBase
     }
     public string FiltersToggleLabel => IsFiltersExpanded ? "詳細条件を折りたたむ" : "詳細条件を展開";
     public bool IsBusy { get => isBusy; private set { if (Set(ref isBusy, value)) NotifyCanOperate(); } }
-    public int ResultCount => Rows.Count;
+    public bool CanUseOrderList => !isLoading && !IsBusy;
+    public int ResultCount => filteredRows.Count;
+    public string CountText => $"（{ResultCount:N0}件）";
+    public bool ShowEmptyState => CanUseOrderList && ResultCount == 0 && Feedback.Length == 0;
+    public int PageNumber { get; private set; } = 1;
+    public int PageCount => OrderListQuery.PageCount(ResultCount, PageSize);
+    public IReadOnlyList<int> PageSizes { get; } = [10, 20, 50, 100];
+    public int PageSize
+    {
+        get => pageSize;
+        set { if (PageSizes.Contains(value) && Set(ref pageSize, value)) ShowPage(1); }
+    }
+    public IReadOnlyList<OrderPageLink> PageLinks => OrderPageLink.Build(PageNumber, PageCount);
+    public string PageRange => ResultCount == 0 ? "0件を表示"
+        : $"{ResultCount:N0}件中 {(PageNumber - 1) * PageSize + 1:N0}～{(PageNumber - 1) * PageSize + Rows.Count:N0}件を表示";
+    public string SortColumn { get; private set; } = nameof(OrderManagementRow.OrderDate);
+    public ListSortDirection SortDirection { get; private set; } = ListSortDirection.Descending;
     public int AllCount => allRows.Count(x => x.ManagementFlag == 0);
     public int PendingCount => allRows.Count(x => x.ManagementFlag == 0 && x.State == "未確定");
     public int ConfirmedCount => allRows.Count(x => x.ManagementFlag == 0 && x.State == "確定済み");
@@ -111,31 +150,56 @@ public sealed partial class ChumonManagementViewModel : ViewModelBase
     public string PendingTabText => $"未確定　{PendingCount:N0}";
     public string ConfirmedTabText => $"確定済み　{ConfirmedCount:N0}";
     public string HiddenTabText => $"非表示　{HiddenCount:N0}";
-    public int SelectedCount => Rows.Count(x => x.IsSelected);
+    private IEnumerable<OrderManagementRow> SelectedRows => filteredRows.Where(row => row.IsSelected);
+    internal IEnumerable<OrderManagementRow> SelectedForConfirmation => SelectedRows.Where(row => row.IsEligible);
+    internal IEnumerable<OrderManagementRow> SelectedForHiding => SelectedRows.Where(row => row.CanHide);
+    public int SelectedCount => SelectedRows.Count();
     public bool HasSelection => SelectedCount > 0;
     public RelayCommand ClearSelectionCommand { get; }
-    public bool CanConfirm => !IsBusy && Rows.Any(x => x.IsSelected && x.IsEligible);
-    public bool CanHide => !IsBusy && Rows.Any(x => x.IsSelected && x.ManagementFlag == 0);
+    public RelayCommand TogglePageSelectionCommand { get; }
+    public RelayCommand PreviousPageCommand { get; }
+    public RelayCommand NextPageCommand { get; }
+    public RelayCommand GoToPageCommand { get; }
+    public RelayCommand SortAscendingCommand { get; }
+    public RelayCommand SortDescendingCommand { get; }
+    public bool CanConfirm => CanUseOrderList && SelectedForConfirmation.Any();
+    public bool CanHide => CanUseOrderList && SelectedForHiding.Any();
     public bool HasConditions => !string.IsNullOrWhiteSpace(QuickSearchText) || !string.IsNullOrWhiteSpace(OrderFilter)
         || !string.IsNullOrWhiteSpace(CustomerFilter) || FromDate.HasValue || ToDate.HasValue
         || DeliveryFrom.HasValue || DeliveryTo.HasValue || OfficeFilter != NoFilter
         || StateFilter != NoFilter || ManagementFilter != NoFilter;
-    public bool CanSelectAll => !IsBusy && Rows.Any(x => x.IsEligible);
-    public bool AllEligibleSelected => Rows.Any(x => x.IsEligible) && Rows.All(x => !x.IsEligible || x.IsSelected);
-    public string CountText => $"{ResultCount:N0} 件表示 / 全 {TotalForTab:N0} 件";
-    private int TotalForTab => ActiveTab switch { 1 => PendingCount, 2 => ConfirmedCount, 3 => HiddenCount, _ => AllCount };
+    public bool CanSelectAll => CanUseOrderList && Rows.Any(x => x.IsEligible);
+    public bool? AllPageSelected
+    {
+        get
+        {
+            var eligible = Rows.Where(row => row.IsEligible);
+            if (eligible.All(row => !row.IsSelected)) return false;
+            return eligible.All(row => row.IsSelected) ? true : null;
+        }
+    }
 
     public ChumonManagementViewModel() : this(loadOnCreate: true) { }
 
     internal ChumonManagementViewModel(bool loadOnCreate)
     {
-        ClearSelectionCommand = new RelayCommand(ClearSelection, () => HasSelection);
+        ClearSelectionCommand = new RelayCommand(ClearSelection, () => CanUseOrderList && HasSelection);
+        TogglePageSelectionCommand = new RelayCommand(() => ToggleSelectVisible(AllPageSelected != true), () => CanSelectAll);
+        PreviousPageCommand = new RelayCommand(() => ShowPage(PageNumber - 1), () => CanUseOrderList && PageNumber > 1);
+        NextPageCommand = new RelayCommand(() => ShowPage(PageNumber + 1), () => CanUseOrderList && PageNumber < PageCount);
+        GoToPageCommand = new RelayCommand(value =>
+        {
+            if (value is OrderPageLink link && link.Number != PageNumber) ShowPage(link.Number);
+        }, value => CanUseOrderList && value is OrderPageLink { IsPage: true } link && link.Number <= PageCount);
+        SortAscendingCommand = new RelayCommand(value => SortBy(value as string, ListSortDirection.Ascending), value => CanSort(value as string));
+        SortDescendingCommand = new RelayCommand(value => SortBy(value as string, ListSortDirection.Descending), value => CanSort(value as string));
         searchTimer.Tick += (_, _) => { searchTimer.Stop(); Refresh(); };
         if (loadOnCreate) _ = LoadAsync();
     }
 
     public async Task LoadAsync()
     {
+        if (isLoading) return;
         Feedback = "";
         if (AppSession.Employee is not { } employee)
         {
@@ -144,6 +208,8 @@ public sealed partial class ChumonManagementViewModel : ViewModelBase
         }
         var isAdmin = AppSession.IsAdmin;
         var officeId = employee.SoId;
+        isLoading = true;
+        NotifyCanOperate();
         try
         {
             var loaded = await Task.Run(async () =>
@@ -186,12 +252,19 @@ public sealed partial class ChumonManagementViewModel : ViewModelBase
             ApplyLoadedRows([]);
             Feedback = "注文一覧を読み込めませんでした。データベースの接続状態を確認してください。";
         }
+        finally
+        {
+            isLoading = false;
+            NotifyCanOperate();
+        }
     }
 
     private void ApplyLoadedRows(IEnumerable<OrderManagementRow> loaded)
     {
+        foreach (var row in allRows) row.SelectionChanged = null;
         allRows.Clear();
         allRows.AddRange(loaded);
+        foreach (var row in allRows) row.SelectionChanged = NotifySelection;
         // Use the real branches attached to orders that are already in the user's scope.
         var options = allRows.DistinctBy(x => x.OfficeId).OrderBy(x => x.Office)
             .Select(x => new ChumonFilterOption(x.OfficeId, x.Office));
@@ -215,7 +288,9 @@ public sealed partial class ChumonManagementViewModel : ViewModelBase
 
     public void ToggleSelectVisible(bool selected)
     {
-        foreach (var row in Rows) row.IsSelected = selected && row.IsEligible;
+        updatingSelection = true;
+        try { foreach (var row in Rows) row.IsSelected = selected && row.IsEligible; }
+        finally { updatingSelection = false; }
         NotifySelection();
     }
 
@@ -292,17 +367,11 @@ public sealed partial class ChumonManagementViewModel : ViewModelBase
         catch { Feedback = "注文詳細を取得できませんでした。"; return null; }
     }
 
-    public async Task<(int Success, int Failure, string Result)> ConfirmSelectedAsync()
-    {
-        var selected = Rows.Where(x => x.IsSelected && x.IsEligible).ToList();
-        return await ConfirmRowsAsync(selected);
-    }
-
     public Task<(int Success, int Failure, string Result)> ConfirmSingleAsync(OrderManagementRow row) => ConfirmRowsAsync([row]);
 
-    private async Task<(int Success, int Failure, string Result)> ConfirmRowsAsync(IReadOnlyCollection<OrderManagementRow> selected)
+    internal async Task<(int Success, int Failure, string Result)> ConfirmRowsAsync(IReadOnlyCollection<OrderManagementRow> selected)
     {
-        if (IsBusy) return (0, 1, "別の注文操作を処理中です。");
+        if (!CanUseOrderList) return (0, 1, "別の注文操作を処理中です。");
         if (selected.Count == 0) return (0, 0, "確定可能な注文を選択してください。");
         IsBusy = true;
         var succeeded = 0; var failed = new List<string>(); var outboundIds = new List<string>();
@@ -326,17 +395,11 @@ public sealed partial class ChumonManagementViewModel : ViewModelBase
         return (succeeded, failed.Count, summary);
     }
 
-    public async Task<(int Success, int Failure, string Result)> HideSelectedAsync(string? reason)
-    {
-        var selected = Rows.Where(x => x.IsSelected && x.ManagementFlag == 0).ToList();
-        return await HideRowsAsync(selected, reason);
-    }
-
     public Task<(int Success, int Failure, string Result)> HideSingleAsync(OrderManagementRow row, string? reason) => HideRowsAsync([row], reason);
 
-    private async Task<(int Success, int Failure, string Result)> HideRowsAsync(IReadOnlyCollection<OrderManagementRow> selected, string? reason)
+    internal async Task<(int Success, int Failure, string Result)> HideRowsAsync(IReadOnlyCollection<OrderManagementRow> selected, string? reason)
     {
-        if (IsBusy) return (0, 1, "別の注文操作を処理中です。");
+        if (!CanUseOrderList) return (0, 1, "別の注文操作を処理中です。");
         if (selected.Count == 0) return (0, 0, "非表示にできる注文を選択してください。");
         IsBusy = true;
         try
@@ -382,11 +445,51 @@ public sealed partial class ChumonManagementViewModel : ViewModelBase
                 query = query.Where(x => x.State == (StateFilter == 1 ? "確定済み" : "未確定"));
             if (ManagementFilter != NoFilter) query = query.Where(x => x.ManagementFlag == ManagementFilter);
         }
-        var visibleRows = query.OrderByDescending(x => x.OrderDate).ThenByDescending(x => x.OrderId).ToList();
-        foreach (var row in allRows) row.SelectionChanged = NotifySelection;
-        Rows.Clear(); foreach (var row in visibleRows) Rows.Add(row);
-        Notify(nameof(ResultCount)); Notify(nameof(CountText)); Notify(nameof(HasConditions));
-        Notify(nameof(FilterValidationMessage)); NotifySelection();
+        filteredRows = SortRows(query).ThenByDescending(row => row.OrderId).ToList();
+        ShowPage(1);
+        Notify(nameof(ResultCount)); Notify(nameof(CountText)); Notify(nameof(ShowEmptyState));
+        Notify(nameof(HasConditions)); Notify(nameof(FilterValidationMessage));
+    }
+
+    private void ShowPage(int number)
+    {
+        PageNumber = Math.Clamp(number, 1, PageCount);
+        Rows.Clear();
+        foreach (var row in filteredRows.Skip((PageNumber - 1) * PageSize).Take(PageSize)) Rows.Add(row);
+        Notify(nameof(PageNumber)); Notify(nameof(PageCount)); Notify(nameof(PageRange)); Notify(nameof(PageLinks));
+        NotifySelection();
+        RefreshPageCommands();
+    }
+
+    internal void SortBy(string? column, ListSortDirection direction)
+    {
+        if (column == null || !CanSort(column) || (SortColumn == column && SortDirection == direction)) return;
+        SortColumn = column;
+        SortDirection = direction;
+        Refresh();
+        Notify(nameof(SortColumn)); Notify(nameof(SortDirection));
+    }
+
+    private bool CanSort(string? column) => CanUseOrderList && column is
+        nameof(OrderManagementRow.OrderId) or nameof(OrderManagementRow.OrderDate) or nameof(OrderManagementRow.Customer)
+        or nameof(OrderManagementRow.Office) or nameof(OrderManagementRow.LineCount) or nameof(OrderManagementRow.Total)
+        or nameof(OrderManagementRow.State);
+
+    private IOrderedEnumerable<OrderManagementRow> SortRows(IEnumerable<OrderManagementRow> rows)
+    {
+        IOrderedEnumerable<OrderManagementRow> By<TKey>(Func<OrderManagementRow, TKey> key) =>
+            SortDirection == ListSortDirection.Ascending ? rows.OrderBy(key) : rows.OrderByDescending(key);
+
+        return SortColumn switch
+        {
+            nameof(OrderManagementRow.OrderId) => By(row => row.OrderId),
+            nameof(OrderManagementRow.Customer) => By(row => row.Customer),
+            nameof(OrderManagementRow.Office) => By(row => row.Office),
+            nameof(OrderManagementRow.LineCount) => By(row => row.LineCount),
+            nameof(OrderManagementRow.Total) => By(row => row.Total),
+            nameof(OrderManagementRow.State) => By(row => row.State),
+            _ => By(row => row.OrderDate)
+        };
     }
 
     private static bool IsReversed(DateTime? start, DateTime? end) => start?.Date > end?.Date;
@@ -402,8 +505,9 @@ public sealed partial class ChumonManagementViewModel : ViewModelBase
     {
         if (updatingSelection) return;
         Notify(nameof(SelectedCount)); Notify(nameof(HasSelection)); Notify(nameof(CanConfirm)); Notify(nameof(CanHide)); Notify(nameof(CanSelectAll));
-        Notify(nameof(AllEligibleSelected));
+        Notify(nameof(AllPageSelected));
         ClearSelectionCommand.Refresh();
+        TogglePageSelectionCommand.Refresh();
     }
 
     private void ScheduleTextSearch()
@@ -415,7 +519,15 @@ public sealed partial class ChumonManagementViewModel : ViewModelBase
 
     private void NotifyCanOperate()
     {
-        Notify(nameof(CanConfirm)); Notify(nameof(CanHide)); Notify(nameof(CanSelectAll));
+        Notify(nameof(CanUseOrderList)); Notify(nameof(ShowEmptyState));
+        NotifySelection();
+        RefreshPageCommands();
+        SortAscendingCommand.Refresh(); SortDescendingCommand.Refresh();
+    }
+
+    private void RefreshPageCommands()
+    {
+        PreviousPageCommand.Refresh(); NextPageCommand.Refresh(); GoToPageCommand.Refresh();
     }
 
     private void NotifyTabCounts()

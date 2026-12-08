@@ -37,13 +37,22 @@ public sealed class AdvancedFilterPanel : HeaderedContentControl
 /// <summary>Uses the screen's fields in reading order, with at most four columns.</summary>
 public sealed class ResponsiveFilterGrid : Grid
 {
+    public static readonly DependencyProperty MinimumColumnWidthProperty = DependencyProperty.Register(nameof(MinimumColumnWidth), typeof(double),
+        typeof(ResponsiveFilterGrid), new FrameworkPropertyMetadata(215d, FrameworkPropertyMetadataOptions.AffectsMeasure),
+        value => value is double width && double.IsFinite(width) && width > 0);
+    public double MinimumColumnWidth
+    {
+        get => (double)GetValue(MinimumColumnWidthProperty);
+        set => SetValue(MinimumColumnWidthProperty, value);
+    }
+
     public static readonly DependencyProperty FieldSpanProperty = DependencyProperty.RegisterAttached("FieldSpan", typeof(int),
         typeof(ResponsiveFilterGrid), new FrameworkPropertyMetadata(1, FrameworkPropertyMetadataOptions.AffectsParentMeasure));
     public static int GetFieldSpan(DependencyObject element) => (int)element.GetValue(FieldSpanProperty);
     public static void SetFieldSpan(DependencyObject element, int value) => element.SetValue(FieldSpanProperty, value);
     protected override Size MeasureOverride(Size constraint)
     {
-        var columns = double.IsFinite(constraint.Width) ? Math.Clamp((int)(constraint.Width / 215), 1, 4) : 4;
+        var columns = double.IsFinite(constraint.Width) ? (int)Math.Clamp(constraint.Width / MinimumColumnWidth, 1, 4) : 4;
         if (ColumnDefinitions.Count != columns)
         {
             ColumnDefinitions.Clear();

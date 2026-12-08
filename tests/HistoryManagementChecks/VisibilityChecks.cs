@@ -197,6 +197,20 @@ internal static partial class Program
             Check(movementDetail.Comparisons[0] is { Field: "現在庫数", Before: "50", After: "48" }
                 && movementDetail.Comparisons[1] is { Field: "増減", After: "-2" }, "central stock detail uses the recorded before and after quantities");
 
+            Check(!BusinessService.ConfirmChumon(transactionOrder.ChId, administrator.EmId, out _, out _)
+                && await db.TSyukkos.CountAsync(row => row.OrId == order.OrId) == 1
+                && await db.TStocks.Where(row => row.PrId == product.PrId).Select(row => row.StQuantity).SingleAsync() == 48,
+                "repeating order confirmation does not create another outbound record or decrement stock again");
+            var archive = await BusinessService.HideChumonsAsync([transactionOrder.ChId], administrator.EmId, "検証");
+            var hiddenChumon = (await HiddenDataService.ReadAsync(new() { Module = "注文管理" })).Rows.Single();
+            Check(archive.Succeeded && hiddenChumon.Id == transactionOrder.ChId
+                && await db.TChumons.AsNoTracking().AnyAsync(row => row.ChId == transactionOrder.ChId && row.ChFlag == 2 && row.ChStateFlag == 1)
+                && await db.TSyukkos.CountAsync(row => row.OrId == order.OrId) == 1
+                && await db.TStocks.Where(row => row.PrId == product.PrId).Select(row => row.StQuantity).SingleAsync() == 48,
+                "bulk hiding preserves the confirmed order, outbound record, and stock and exposes the order in central hidden data");
+            Check((await HiddenDataService.RestoreAsync([hiddenChumon], "検証")).Succeeded,
+                "central hidden data can restore the archived order");
+
             AppSession.Employee = sales;
             var scoped = await HiddenDataService.ReadAsync(new() { Module = "顧客管理" });
             Check(scoped.Total == 1 && scoped.Rows[0].Id == customer.ClId && !(await HiddenDataService.RestoreAsync([orderRow], "")).Succeeded,
