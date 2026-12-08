@@ -100,6 +100,8 @@ public sealed class SalesManagementViewModel : ViewModelBase, IDisposable
     public bool IsLoading { get => isLoading; private set { if (Set(ref isLoading, value)) NotifyActions(); } }
     public bool IsBusy { get => isBusy; private set { if (Set(ref isBusy, value)) NotifyActions(); } }
     public bool CanReload => !IsLoading && !IsBusy;
+    public bool CanExport => !IsLoading && !IsBusy && SalesService.CanView;
+    public bool CanOpenAnalytics => !IsLoading && !IsBusy && SalesService.CanView;
     public bool CanHideSales => SalesService.CanHide;
     public bool CanHideSelected => CanHideSales && CanReload && SelectedRow is { IsSelectable: true }
         && ActiveTab != SalesStatusTab.Hidden;
@@ -131,6 +133,26 @@ public sealed class SalesManagementViewModel : ViewModelBase, IDisposable
     public string SummaryAmountText => FormatCurrency(summary.TotalAmount);
     public string SummaryCountText => $"{summary.Count:N0} 件";
     public string SummaryAverageText => FormatCurrency(summary.AverageAmount);
+
+    public IReadOnlyList<SalesRecord> GetAnalyticsSalesSnapshot() => sourceRows.Select(x => x.Data).ToArray();
+
+    public bool TryGetExportCriteria(out SalesSearchCriteria criteria, out SalesStatusTab tab, out string error)
+    {
+        criteria = new SalesSearchCriteria(Keyword, StartDate, EndDate,
+            EmployeeSelection > 0 ? EmployeeSelection : null,
+            OfficeSelection > 0 ? OfficeSelection : null, null, null);
+        tab = ActiveTab;
+        if (!SalesService.CanView)
+        {
+            error = "売上情報を出力する権限がありません。";
+            return false;
+        }
+
+        var parseError = SalesFilter.ParseAmountRange(MinimumAmount, MaximumAmount, out var minimum, out var maximum);
+        criteria = criteria with { MinimumAmount = minimum, MaximumAmount = maximum };
+        error = parseError ?? SalesFilter.Validate(criteria) ?? "";
+        return error.Length == 0;
+    }
 
     public SalesManagementViewModel()
     {
@@ -282,7 +304,8 @@ public sealed class SalesManagementViewModel : ViewModelBase, IDisposable
 
     private void NotifyActions()
     {
-        Notify(nameof(CanReload)); Notify(nameof(CanHideSelected)); Notify(nameof(ShowEmptyState));
+        Notify(nameof(CanReload)); Notify(nameof(CanExport)); Notify(nameof(CanOpenAnalytics));
+        Notify(nameof(CanHideSelected)); Notify(nameof(ShowEmptyState));
     }
 
     public static string FormatCurrency(decimal amount) => "¥" + amount.ToString("#,##0;-#,##0", CultureInfo.GetCultureInfo("ja-JP"));

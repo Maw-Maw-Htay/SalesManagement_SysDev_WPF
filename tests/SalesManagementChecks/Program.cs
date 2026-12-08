@@ -15,6 +15,7 @@ internal static partial class Program
             }
             CheckSearchAndFormatting();
             CheckMonthlyVisibleSummary();
+            CheckSalesAnalyticsAggregation();
             CheckPermissionsAndHideValidation();
             Console.WriteLine($"PASS: {checks} sales management checks.");
             return 0;
@@ -94,6 +95,34 @@ internal static partial class Program
         Check(!SalesService.CanView && !SalesService.CanHide, "inactive administrators lose sales permissions");
         AppSession.Employee = null;
         Check(!SalesService.CanView && !SalesService.CanHide, "missing session denies sales access");
+    }
+
+    private static void CheckSalesAnalyticsAggregation()
+    {
+        var start = new DateTime(2026, 10, 1);
+        var records = new[]
+        {
+            new SalesRecord(1, new DateTime(2026, 10, 2), 1, 10, "顧客A", 5, "営業所A", 21, "担当A", 0, null, 1, 100m),
+            new SalesRecord(2, new DateTime(2026, 10, 20), 2, 20, "顧客B", 6, "営業所B", 22, "担当B", 0, null, 1, 300m),
+            new SalesRecord(3, new DateTime(2026, 12, 1), 3, 10, "顧客A", 5, "営業所A", 21, "担当A", 0, null, 1, 200m),
+            new SalesRecord(4, new DateTime(2026, 11, 5), 4, 30, "非表示顧客", 7, "営業所C", 23, "担当C", 2, "理由", 1, 900m)
+        };
+
+        var months = SalesService.BuildMonthlySeries(records, start, new DateTime(2026, 12, 31));
+        Check(months.Count == 3 && months[0].Month == start && months[1].Count == 0
+            && months[2].Amount == 200m, "monthly series includes empty months and uses visible stored detail totals");
+
+        var customerRanking = SalesService.BuildRanking(records, start, new DateTime(2026, 12, 31), SalesRankingCategory.Customer);
+        Check(customerRanking.Count == 2 && customerRanking.Sum(x => x.Amount) == 600m
+            && customerRanking.All(x => x.Name != "非表示顧客")
+            && customerRanking.All(x => x.SharePercent == 50m),
+            "customer ranking excludes hidden sales and calculates share from stored totals");
+        var employeeRanking = SalesService.BuildRanking(records, start, new DateTime(2026, 12, 31), SalesRankingCategory.Employee);
+        Check(employeeRanking.Single(x => x.Name == "担当A").AverageAmount == 150m,
+            "employee ranking calculates average per visible sale");
+        var officeRanking = SalesService.BuildRanking(records, start, new DateTime(2026, 12, 31), SalesRankingCategory.Office);
+        Check(officeRanking.Single(x => x.Name == "営業所A").Amount == 300m,
+            "office ranking aggregates stored sale totals");
     }
 
     private static MEmployee Employee(string role) => new()
