@@ -56,6 +56,15 @@ internal static partial class Program
             SetRole("管理者");
             CheckSavedOrderPolicy();
             CheckChumonStockDisplay();
+            CheckChumonListSelection();
+            if (args.Contains("--chumon-database-only"))
+            {
+                CheckDatabase();
+                Check(bindingErrors.Count == 0, "XAML binding errors: " + string.Join(" | ", bindingErrors));
+                Console.WriteLine($"PASS: {checks} checks. Disposable LocalDB verification completed.");
+                app.Shutdown();
+                return 0;
+            }
             if (!args.Contains("--database-only")) CheckRegistrationInputs();
             if (!args.Contains("--skip-database"))
             {
