@@ -262,15 +262,16 @@ internal static partial class Program
             CheckBadge("確定", Color.FromRgb(0xBB, 0xF7, 0xD0));
             var confirmed = model.Rows[0];
             confirmed.IsChecked = true;
-            CheckBulkButtons(root, [false, true, true]);
+            CheckBulkButtons(root, [false, true]);
             confirmed.IsChecked = false;
             var confirmedMenu = OpenOrderMenu(grid, confirmed);
             var disabledActions = confirmedMenu.Items.OfType<MenuItem>().Where(item => !item.IsEnabled && item.Visibility == Visibility.Visible).ToArray();
             var muted = Color.FromRgb(0x94, 0xA3, 0xB8);
             Render(confirmedMenu, "order-row-menu-confirmed");
-            Check(disabledActions.Select(item => item.Header).SequenceEqual(new[] { "編集する", "受注を確定する" })
+            Check(disabledActions.Select(item => item.Header).SequenceEqual(new[] { "受注を確定する" })
+                && !confirmedMenu.Items.OfType<MenuItem>().Any(item => Equals(item.Header, "編集する"))
                 && disabledActions.All(item => HasColor(item.Foreground, muted) && HasColor(Descendants<LucideIcon>(item).Single().Stroke, muted) && item.Cursor == Cursors.No),
-                "confirmed orders show the disabled edit and confirm actions with gray text, muted icons and disabled cursor. "
+                "confirmed orders remain read-only and show the disabled confirm action with gray text, muted icon and disabled cursor. "
                 + string.Join(", ", disabledActions.Select(item => $"{item.Header} ({item.Foreground}, {Descendants<LucideIcon>(item).Single().Stroke}, {item.Cursor})")));
             foreach (var item in disabledActions) item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
             Check(confirmedMenu.IsOpen && shell.Title == "受注管理" && !model.IsBusy, "disabled row actions cannot run even when invoked programmatically");
@@ -321,14 +322,10 @@ internal static partial class Program
             });
             WaitUntil(() => !model.IsLoading);
             actions = OpenOrderMenu(grid, model.Rows.Single());
-            var edit = actions.Items.OfType<MenuItem>().Single(item => Equals(item.Header, "編集する"));
-            Check(edit.IsEnabled, "pending row action permits editing when eligible");
-            edit.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            Check(!actions.Items.OfType<MenuItem>().Any(item => Equals(item.Header, "編集する"))
+                && VisibleMenuItems(actions).Any(item => Equals(item.Header, "詳細を見る")),
+                "registered pending orders expose read-only details without an edit action");
             actions.IsOpen = false;
-            WaitUntil(() => shell.Title == "受注更新");
-            Check(shell.Title == "受注更新", "edit menu reuses the existing order editor");
-            navigate();
-            WaitUntil(() => !model.IsLoading);
             Search($"ORD-{linked.OrId:000000}");
             Check(!model.Rows.Single().CanConfirm, "pending rows already linked to an order cannot be confirmed");
 
@@ -357,7 +354,7 @@ internal static partial class Program
             Check(model.PageNumber == 1 && model.TotalCount == drafts.Length && model.Rows.All(row => row.IsDraft)
                 && model.QuickSearchText == OrderListFixture && Find<TextBlock>("allCount").Text == allCount.ToString(),
                 "switching from page two to drafts resets the page, preserves the filter, and keeps the official count separate");
-            CheckBulkButtons(root, [false, false], ["選択を削除", "選択を解除"]);
+            CheckBulkButtons(root, [false], ["選択を削除"]);
             CheckBadge("下書き", Color.FromRgb(0xDB, 0xEA, 0xFE));
             var draftRow = model.Rows[0];
             var draftCheckBox = Descendants<CheckBox>(RealizeOrderRow(grid, draftRow)).Single();
@@ -371,7 +368,7 @@ internal static partial class Program
                 && draftRow.LineCount == draftForm.Lines.Count && draftRow.Subtotal == draftSubtotal
                 && draftRow.OfficeName == offices[draftForm.Header.Office.Id!.Value] && draftRow.EmployeeName == admin.EmName,
                 "checking a draft updates the count without enabling registered-order actions");
-            CheckBulkButtons(root, [true, true], ["選択を削除", "選択を解除"]);
+            CheckBulkButtons(root, [true], ["選択を削除"]);
             Render((FrameworkElement)shell.Content, "order-list-drafts");
             model.PageSize = 10;
             WaitUntil(() => !model.IsLoading);
@@ -498,7 +495,7 @@ internal static partial class Program
                 "the hidden-order menu omits restore for a salesperson");
             hiddenMenu.IsOpen = false;
             hiddenRow.IsChecked = true;
-            CheckBulkButtons(root, [true], ["選択を解除"]);
+            CheckBulkButtons(root, [], []);
             Check(!model.RestoreSelectedCommand.CanExecute(null)
                 && !BusinessService.SetOrderVisibility(hiddenRow.OrderId, sales.EmId, false, "権限の確認", out _),
                 "sales cannot restore a hidden order through the toolbar or service");
@@ -605,7 +602,8 @@ internal static partial class Program
         var shellRoot = (FrameworkElement)shell.Content;
         var header = (FrameworkElement)shell.FindName("mainHeader");
         var tabs = Descendants<Menu>(root).Single(menu => menu.Name == "statusMenu").Items.OfType<MenuItem>().ToArray();
-        var statusActions = Descendants<StackPanel>(root).Single(panel => panel.Name == "statusActions");
+        var fileButton = Descendants<Button>(root).Single(button => button.Name == "orderFileButton");
+        var searchActions = Descendants<StackPanel>(root).Single(panel => panel.Name == "searchActions");
         try
         {
             foreach (var (width, height) in new[] { (1280, 720), (1366, 768), (1920, 1080) })
@@ -623,14 +621,14 @@ internal static partial class Program
                     && Bounds(pagination).Bottom <= shellRoot.ActualHeight + 1 && scroller.ScrollableHeight > 0
                     && scroller.ScrollableWidth < 1 && grid.Columns.Count == 9,
                     $"header and pager stay fixed while the full grid fits and scrolls at {width}×{height}");
-                Check(tabs.All(tab => Math.Abs(Bounds(tab).Top - Bounds(statusActions).Top) < 1)
-                    && Bounds(tabs[^1]).Right <= Bounds(statusActions).Left,
-                    $"the status tabs and file actions share one row without overlap at {width}×{height}");
-                var fileActions = statusActions.Children.OfType<Button>().ToArray();
-                Check(fileActions.Select(System.Windows.Automation.AutomationProperties.GetName).SequenceEqual(new[] { "CSV取込", "印刷", "保存" })
-                    && fileActions.All(button => button.IsVisible && Math.Abs(button.ActualHeight - 32) < 1)
-                    && Bounds(fileActions[^1]).Right <= Bounds(shellRoot).Right,
-                    $"file actions appear at equal height in the requested order at {width}×{height}");
+                Check(tabs.All(tab => Math.Abs(Bounds(tab).Top - Bounds(tabs[0]).Top) < 1),
+                    $"all status tabs stay aligned at {width}×{height}");
+                var menuItems = fileButton.ContextMenu!.Items.OfType<MenuItem>().ToArray();
+                Check(searchActions.Children.Contains(fileButton) && fileButton.IsVisible
+                    && Math.Abs(fileButton.ActualHeight - 38) < 1
+                    && menuItems.Select(item => item.Header).SequenceEqual(new[] { "CSV取込", "印刷", "保存" })
+                    && Bounds(fileButton).Right <= Bounds(shellRoot).Right,
+                    $"the file menu follows the search field and retains its commands at {width}×{height}");
                 Render(shellRoot, $"order-list-{width}x{height}");
             }
         }
@@ -678,7 +676,7 @@ internal static partial class Program
     {
         var adminId = AppSession.Employee!.EmId;
         var initialCount = model.TotalCount;
-        CheckBulkButtons(root, [false, false], ["復元", "選択を解除"]);
+        CheckBulkButtons(root, [false], ["復元"]);
         var first = model.Rows.First(row => fixtureStates.ContainsKey(row.OrderId));
         first.IsChecked = true;
         model.NextPageCommand.Execute(null);
@@ -688,7 +686,7 @@ internal static partial class Program
         var restoredIds = new[] { first.OrderId, secondPage[0].OrderId };
         var competingId = secondPage[1].OrderId;
         var checkedIds = restoredIds.Append(competingId).ToArray();
-        CheckBulkButtons(root, [true, true], ["復元", "選択を解除"]);
+        CheckBulkButtons(root, [true], ["復元"]);
         var restore = Descendants<WrapPanel>(root).Single(panel => panel.Name == "listActions").Children.OfType<Button>()
             .Single(button => Equals(button.Content, "復元"));
         void InvokeRestore() => restore.Command.Execute(null);

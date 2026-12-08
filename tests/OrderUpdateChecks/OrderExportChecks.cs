@@ -31,8 +31,14 @@ internal static partial class Program
         var visible = orders.Where(order => order.OrFlag == 0).OrderByDescending(order => order.OrDate).ThenByDescending(order => order.OrId).ToArray();
         var request = new OrderListRequest(new OrderSearchCriteria { QuickSearch = OrderListFixture }, OrderStatusTab.All,
             model.SortColumn, model.SortDirection);
-        var save = Descendants<Button>(root).Single(button => button.Name == "saveOrdersButton");
-        Check(save.IsEnabled && save.ContextMenu == null, "the loaded list exposes a single native-dialog toolbar command");
+        var fileButton = Descendants<Button>(root).Single(button => button.Name == "orderFileButton");
+        var menu = fileButton.ContextMenu!;
+        menu.PlacementTarget = fileButton;
+        menu.IsOpen = true;
+        FlushBindings();
+        var save = menu.Items.OfType<MenuItem>().Single(item => (string)item.Header == "保存");
+        Check(save.IsEnabled && save.Command == model.SaveCommand,
+            "the file menu retains the existing native-dialog save command");
         model.IsExporting = true;
         model.ShowExportProgress = true;
         FlushBindings();
@@ -40,6 +46,7 @@ internal static partial class Program
             "long saves show inline progress and disable another save");
         model.ShowExportProgress = false;
         model.IsExporting = false;
+        menu.IsOpen = false;
         model.SetExportNotice(Path.Combine(ExportDirectory(), "受注一覧_20261127.csv"));
         FlushBindings();
         var toast = Descendants<Border>(root).Single(border => border.Name == "orderExportNotice");

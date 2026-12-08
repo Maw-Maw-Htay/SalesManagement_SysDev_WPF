@@ -18,11 +18,11 @@ internal static partial class Program
     private static void CheckOrderRowMenus(FrameworkElement root, DataGrid grid, OrderManagementViewModel model)
     {
         CheckOrderMenuPlacement();
-        CheckBulkButtons(root, [false, false, false]);
+        CheckBulkButtons(root, [false, false]);
         model.Rows.First(row => row.CanConfirm).IsChecked = true;
-        CheckBulkButtons(root, [true, true, true]);
+        CheckBulkButtons(root, [true, true]);
         model.ClearSelectionCommand.Execute(null);
-        CheckBulkButtons(root, [false, false, false]);
+        CheckBulkButtons(root, [false, false]);
 
         var menu = OpenOrderMenu(grid, model.Rows.First(row => row.CanConfirm));
         var card = (Border)menu.Template.FindName("menuCard", menu);
@@ -80,7 +80,16 @@ internal static partial class Program
         FlushBindings();
         var buttons = Descendants<WrapPanel>(root).Single(panel => panel.Name == "listActions").Children.OfType<Button>()
             .Where(button => button.IsVisible).ToArray();
-        labels ??= ["選択を確定", "選択を非表示", "選択を解除"];
+        labels ??= ["選択を確定", "選択を非表示"];
+        var count = Descendants<TextBlock>(root).Single(block => block.Name == "selectionCount");
+        var clear = Descendants<Button>(root).Single(button => button.Name == "clearSelectionButton");
+        var model = (OrderManagementViewModel)clear.DataContext;
+        Check(count.IsVisible == model.HasSelection && clear.IsVisible == model.HasSelection
+            && clear.Visibility == (model.HasSelection ? Visibility.Visible : Visibility.Collapsed)
+            && clear.Command == model.ClearSelectionCommand && clear.Height == 28
+            && (!model.HasSelection || Math.Abs(clear.ActualHeight - 28) < 1)
+            && clear.ToolTip as string == "選択をすべて解除",
+            $"selection controls: model={model.HasSelection}, count={count.Visibility}/{count.IsVisible}, clear={clear.Visibility}/{clear.IsVisible}, command={ReferenceEquals(clear.Command, model.ClearSelectionCommand)}, height={clear.Height}, tip={clear.ToolTip}");
         Check(buttons.Select(button => (string)button.Content).SequenceEqual(labels)
             && buttons.Select(button => button.IsEnabled).SequenceEqual(enabled)
             && buttons.All(button => button.ActualHeight == 32 && Descendants<LucideIcon>(button).Count() == 1)

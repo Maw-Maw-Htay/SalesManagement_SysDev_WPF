@@ -460,6 +460,8 @@ internal static partial class Program
             db.SaveChanges();
 
             var customer = db.MClients.Single();
+            customer.SoId = owner.SoId;
+            db.SaveChanges();
             var partial = new OrderDraftForm(new OrderDraftHeader(new(owner.SoId, owner.So.SoName), new(null, "IN"),
                 new(null, "2026/11/"), new(null, ""), "日本語の備考", new(product.PrId, product.PrName), product.Price, "2"), []);
             var token = new OrderDraftToken(Guid.NewGuid());
