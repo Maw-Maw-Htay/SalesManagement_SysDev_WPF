@@ -417,13 +417,36 @@
                             <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
                         <Grid Grid.Row="0" Margin="0,0,0,16">
-                            <TextBlock Text="ログイン管理" Foreground="{StaticResource ThemeText}" VerticalAlignment="Center" FontSize="{StaticResource TypographyPageTitleSize}" FontWeight="{StaticResource TypographyBold}" />
+                            <TextBlock Text="アカウント設定" Foreground="{StaticResource ThemeText}" VerticalAlignment="Center" FontSize="{StaticResource TypographyPageTitleSize}" FontWeight="{StaticResource TypographyBold}" />
                         </Grid>
                         <StackPanel Grid.Row="1" MaxWidth="680" HorizontalAlignment="Stretch">
                             <Border Background="{StaticResource ThemeSurface}" BorderBrush="{StaticResource ThemeBorder}" BorderThickness="1" CornerRadius="8" Padding="24" Margin="0,0,0,16">
                                 <StackPanel>
-                                    <TextBlock Text="ログイン中の社員" Foreground="{StaticResource ThemeText}" FontSize="{StaticResource TypographySectionSize}" FontWeight="{StaticResource TypographySemiBold}" />
-                                    <Grid Margin="0,14,0,0">
+                                    <TextBlock Text="個人情報" Foreground="{StaticResource ThemeText}" FontSize="{StaticResource TypographySectionSize}" FontWeight="{StaticResource TypographySemiBold}" />
+                                    <Grid Margin="0,14,0,16">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="108" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <Grid Grid.Column="0" Width="88" Height="88" HorizontalAlignment="Left">
+                                            <Ellipse Fill="{StaticResource ThemePaleBlue}" />
+                                            <Image x:Name="profilePhoto" Width="88" Height="88" Stretch="UniformToFill" Visibility="Collapsed">
+                                                <Image.Clip>
+                                                    <EllipseGeometry Center="44,44" RadiusX="44" RadiusY="44" />
+                                                </Image.Clip>
+                                            </Image>
+                                            <TextBlock x:Name="profileInitials" Text="?" Foreground="{StaticResource ThemePrimary}" FontSize="32" FontWeight="{StaticResource TypographyBold}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                        </Grid>
+                                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                            <TextBlock Text="プロフィール写真" Foreground="{StaticResource ThemeSecondaryText}" FontSize="{StaticResource TypographyLabelSize}" FontWeight="{StaticResource TypographyMedium}" />
+                                            <StackPanel Orientation="Horizontal" Margin="0,9,0,0">
+                                                <Button Content="写真を変更" Click="ChangeProfilePhoto_Click" Style="{StaticResource ThemeButton}" Height="36" Padding="10,4" />
+                                                <Button Content="写真を削除" Click="DeleteProfilePhoto_Click" Style="{StaticResource ThemeButton}" Height="36" Padding="10,4" Margin="8,0,0,0" Foreground="{StaticResource ThemeDangerText}" />
+                                            </StackPanel>
+                                            <TextBlock x:Name="profilePhotoMessage" Foreground="{StaticResource ThemeSecondaryText}" Margin="0,5,0,0" FontSize="{StaticResource TypographyValidationSize}" TextWrapping="Wrap" />
+                                        </StackPanel>
+                                    </Grid>
+                                    <Grid>
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="110" />
                                             <ColumnDefinition Width="*" />
@@ -432,13 +455,22 @@
                                             <RowDefinition Height="Auto" />
                                             <RowDefinition Height="Auto" />
                                             <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="Auto" />
                                         </Grid.RowDefinitions>
                                         <TextBlock Grid.Row="0" Text="名前" Foreground="{StaticResource ThemeText}" Margin="0,0,0,10" FontSize="{StaticResource TypographyLabelSize}" FontWeight="{StaticResource TypographyMedium}" />
                                         <TextBlock x:Name="loginName" Grid.Row="0" Grid.Column="1" Foreground="{StaticResource ThemeText}" Margin="0,0,0,10" TextWrapping="Wrap" FontSize="{StaticResource TypographyBodySize}" FontWeight="{StaticResource TypographyRegular}" />
                                         <TextBlock Grid.Row="1" Text="社員ID" Foreground="{StaticResource ThemeText}" Margin="0,0,0,10" FontSize="{StaticResource TypographyLabelSize}" FontWeight="{StaticResource TypographyMedium}" />
                                         <TextBlock x:Name="loginId" Grid.Row="1" Grid.Column="1" Foreground="{StaticResource ThemeText}" Margin="0,0,0,10" FontSize="{StaticResource TypographyBodySize}" FontWeight="{StaticResource TypographyRegular}" />
-                                        <TextBlock Grid.Row="2" Text="携帯電話" Foreground="{StaticResource ThemeText}" FontSize="{StaticResource TypographyLabelSize}" FontWeight="{StaticResource TypographyMedium}" />
-                                        <TextBlock x:Name="loginPhone" Grid.Row="2" Grid.Column="1" Foreground="{StaticResource ThemeText}" TextWrapping="Wrap" FontSize="{StaticResource TypographyBodySize}" FontWeight="{StaticResource TypographyRegular}" />
+                                        <TextBlock Grid.Row="2" Text="役職" Foreground="{StaticResource ThemeText}" Margin="0,0,0,10" FontSize="{StaticResource TypographyLabelSize}" FontWeight="{StaticResource TypographyMedium}" />
+                                        <TextBlock x:Name="loginRole" Grid.Row="2" Grid.Column="1" Foreground="{StaticResource ThemeText}" Margin="0,0,0,10" FontSize="{StaticResource TypographyBodySize}" FontWeight="{StaticResource TypographyRegular}" />
+                                        <TextBlock Grid.Row="3" Text="営業所" Foreground="{StaticResource ThemeText}" Margin="0,0,0,10" FontSize="{StaticResource TypographyLabelSize}" FontWeight="{StaticResource TypographyMedium}" />
+                                        <TextBlock x:Name="loginOffice" Grid.Row="3" Grid.Column="1" Foreground="{StaticResource ThemeText}" Margin="0,0,0,10" TextWrapping="Wrap" FontSize="{StaticResource TypographyBodySize}" FontWeight="{StaticResource TypographyRegular}" />
+                                        <TextBlock Grid.Row="4" Text="携帯電話" Foreground="{StaticResource ThemeText}" Margin="0,0,0,10" FontSize="{StaticResource TypographyLabelSize}" FontWeight="{StaticResource TypographyMedium}" />
+                                        <TextBlock x:Name="loginPhone" Grid.Row="4" Grid.Column="1" Foreground="{StaticResource ThemeText}" Margin="0,0,0,10" TextWrapping="Wrap" FontSize="{StaticResource TypographyBodySize}" FontWeight="{StaticResource TypographyRegular}" />
+                                        <TextBlock Grid.Row="5" Text="入社日" Foreground="{StaticResource ThemeText}" FontSize="{StaticResource TypographyLabelSize}" FontWeight="{StaticResource TypographyMedium}" />
+                                        <TextBlock x:Name="loginHireDate" Grid.Row="5" Grid.Column="1" Foreground="{StaticResource ThemeText}" FontSize="{StaticResource TypographyBodySize}" FontWeight="{StaticResource TypographyRegular}" />
                                     </Grid>
                                 </StackPanel>
                             </Border>
