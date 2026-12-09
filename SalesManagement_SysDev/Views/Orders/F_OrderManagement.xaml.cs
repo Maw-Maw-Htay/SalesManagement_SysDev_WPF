@@ -201,6 +201,15 @@ public sealed partial class F_OrderManagement
         UpdateHistoryViewState();
     }
 
+    private void OpenOrderFileMenu(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { ContextMenu: { } menu } button)
+        {
+            menu.PlacementTarget = button;
+            menu.IsOpen = true;
+        }
+    }
+
     private void OrderRootSizeChanged(object sender, SizeChangedEventArgs e)
     {
         CloseRowMenu();
@@ -210,10 +219,6 @@ public sealed partial class F_OrderManagement
         Grid.SetColumnSpan(searchActions, wrapQuickSearch ? 2 : 1);
         Grid.SetColumnSpan(quickSearchField, wrapQuickSearch ? 2 : 1);
         searchActions.Margin = wrapQuickSearch ? new Thickness(0, 6, 0, 0) : new Thickness(8, 0, 0, 0);
-        var wrapStatusActions = e.NewSize.Width < 925;
-        Grid.SetColumnSpan(statusMenu, wrapStatusActions ? 2 : 1);
-        Grid.SetRow(statusActions, wrapStatusActions ? 1 : 0);
-        statusActions.Margin = new Thickness(wrapStatusActions ? 0 : 8, 0, 0, 4);
         var wrapActions = e.NewSize.Width < 760;
         Grid.SetRow(listActions, wrapActions ? 1 : 0);
         Grid.SetColumn(listActions, wrapActions ? 0 : 1);

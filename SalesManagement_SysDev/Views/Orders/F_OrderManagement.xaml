@@ -18,12 +18,39 @@
                 <ResourceDictionary Source="/SalesManagement_SysDev;component/Resources/OrderManagement.xaml" />
                 <ResourceDictionary Source="/SalesManagement_SysDev;component/Resources/OrderList.xaml" />
             </ResourceDictionary.MergedDictionaries>
+            <Style x:Key="OrderCompactClearSelection" TargetType="Button" BasedOn="{StaticResource ThemeIconButton}">
+                <Setter Property="Height" Value="28" />
+                <Setter Property="MinHeight" Value="0" />
+                <Setter Property="Width" Value="Auto" />
+                <Setter Property="MinWidth" Value="0" />
+                <Setter Property="Padding" Value="6,0" />
+                <Setter Property="Background" Value="Transparent" />
+                <Setter Property="BorderThickness" Value="0" />
+                <Setter Property="Foreground" Value="#64748B" />
+                <Setter Property="FontSize" Value="13" />
+                <Setter Property="VerticalAlignment" Value="Center" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Button">
+                            <Border x:Name="clearSurface" Background="{TemplateBinding Background}" CornerRadius="5" Padding="{TemplateBinding Padding}">
+                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="clearSurface" Property="Background" Value="#F1F5F9" /></Trigger>
+                                <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="clearSurface" Property="Background" Value="#F1F5F9" /></Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
         </ResourceDictionary>
     </Window.Resources>
 
     <Grid Background="{StaticResource OrderCanvas}">
         <Grid x:Name="orderRoot" Margin="12" SizeChanged="OrderRootSizeChanged" PreviewKeyDown="OrderRootPreviewKeyDown" Background="{StaticResource OrderCanvas}">
             <Grid.Resources>
+                <PathGeometry x:Key="OrderFileImportIcon" Figures="M14,2 L6,2 A2,2 0 0,0 4,4 L4,20 A2,2 0 0,0 6,22 L18,22 A2,2 0 0,0 20,20 L20,8 Z M14,2 L14,8 L20,8 M12,18 L12,12 M9,15 L12,18 L15,15" />
+                <PathGeometry x:Key="OrderFilePrintIcon" Figures="M6,9 L6,2 L18,2 L18,9 M6,17 L3,17 L3,9 L21,9 L21,17 L18,17 M6,14 L18,14 L18,22 L6,22 Z M17,11 L18,11" />
                 <ContextMenu x:Key="OrderRowActions" Style="{StaticResource OrderRowActionMenu}" Closed="RowMenuClosed" QueryCursor="RowMenuQueryCursor"
                              AutomationProperties.Name="受注の操作">
                     <MenuItem Header="詳細を見る" Icon="{StaticResource IconEye}" Style="{StaticResource OrderRowMenuItem}" Click="RowDetailsClick" />
@@ -82,13 +109,6 @@
                     </Grid>
                 </Border>
                 <StackPanel x:Name="searchActions" Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="8,0,0,0">
-                    <Button x:Name="clearFiltersButton" Command="{Binding ClearFiltersCommand}" Style="{StaticResource OrderToolbarButton}" Height="36" Visibility="Collapsed" Margin="0,0,8,0"
-                            ToolTip="選択中のタブと詳細条件の開閉状態を保って、検索条件をクリア" AutomationProperties.Name="条件クリア">
-                        <StackPanel Orientation="Horizontal">
-                            <local:LucideIcon Data="{StaticResource IconOrderReset}" Width="15" Height="15" Stroke="{StaticResource OrderText}" Margin="0,0,6,0" />
-                            <TextBlock Text="条件クリア" VerticalAlignment="Center" />
-                        </StackPanel>
-                    </Button>
                     <Button x:Name="collapseButton" Command="{Binding ToggleFiltersCommand}" Style="{StaticResource OrderToolbarButton}" Height="36"
                             ToolTip="{Binding FiltersToggleLabel}" AutomationProperties.Name="{Binding FiltersToggleLabel}">
                         <StackPanel Orientation="Horizontal">
@@ -108,6 +128,26 @@
                             </local:LucideIcon>
                         </StackPanel>
                     </Button>
+                    <Button x:Name="orderFileButton" Style="{StaticResource ThemePrimaryButton}" Height="38" Padding="12,3" Margin="8,0,0,0"
+                            Click="OpenOrderFileMenu" ToolTip="CSV取込、印刷、保存" AutomationProperties.Name="ファイル">
+                        <Button.ContextMenu>
+                            <ContextMenu Style="{StaticResource OrderRowActionMenu}" Placement="Bottom"
+                                         DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}"
+                                         AutomationProperties.Name="受注ファイル操作">
+                                <MenuItem Header="CSV取込" Icon="{StaticResource OrderFileImportIcon}" Command="{Binding ImportCsvCommand}" Style="{StaticResource OrderRowMenuItem}" />
+                                <Separator Height="1" Background="#E2E8F0" Margin="11,3" />
+                                <MenuItem Header="印刷" Icon="{StaticResource OrderFilePrintIcon}" Command="{Binding PrintCommand}" Style="{StaticResource OrderRowMenuItem}" />
+                                <MenuItem Header="保存" Icon="{StaticResource IconSave}" Command="{Binding SaveCommand}" Style="{StaticResource OrderRowMenuItem}" />
+                            </ContextMenu>
+                        </Button.ContextMenu>
+                        <StackPanel Orientation="Horizontal">
+                            <local:LucideIcon Data="{StaticResource IconSave}" Width="15" Height="15" Margin="0,0,6,0"
+                                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                            <TextBlock Text="ファイル" VerticalAlignment="Center" />
+                            <local:LucideIcon Data="{StaticResource IconChevronDown}" Width="13" Height="13" Margin="6,0,0,0"
+                                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                        </StackPanel>
+                    </Button>
                 </StackPanel>
             </Grid>
             <Border x:Name="filtersCard" Grid.Row="1" Background="{StaticResource OrderSurface}" BorderBrush="{StaticResource OrderDivider}" BorderThickness="1" CornerRadius="8" Padding="12" Margin="0,0,0,8"
@@ -118,9 +158,17 @@
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <TextBlock Text="検索条件" Foreground="{StaticResource OrderText}" VerticalAlignment="Center" FontSize="14" FontWeight="{StaticResource TypographySemiBold}" />
                         <TextBlock Grid.Column="1" Text="入力すると自動で一覧を更新します" Foreground="{StaticResource OrderSecondaryText}" Margin="12,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" FontSize="12" />
+                    <Button Grid.Column="2" x:Name="clearFiltersButton" Command="{Binding ClearFiltersCommand}" Style="{StaticResource OrderToolbarButton}" Height="36" Visibility="Collapsed" Margin="8,0,0,0"
+                            ToolTip="選択中のタブと詳細条件の開閉状態を保って、検索条件をクリア" AutomationProperties.Name="条件クリア">
+                        <StackPanel Orientation="Horizontal">
+                            <local:LucideIcon Data="{StaticResource IconOrderReset}" Width="15" Height="15" Stroke="{StaticResource OrderText}" Margin="0,0,6,0" />
+                            <TextBlock Text="条件クリア" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
                     </Grid>
                     <Grid x:Name="filterDetails" SizeChanged="FilterDetailsSizeChanged" Margin="0,0,-12,-12">
                         <Grid.ColumnDefinitions>
@@ -351,32 +399,7 @@
                         </MenuItem.Header>
                     </MenuItem>
                 </Menu>
-                    <StackPanel x:Name="statusActions" Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" Margin="8,0,0,4">
-                        <Button Command="{Binding ImportCsvCommand}" Style="{StaticResource OrderToolbarButton}" Height="32" Padding="10,3" FontSize="13" Margin="0,0,5,0"
-                                ToolTip="CSVを検証してプレビューし、確認後に受注を取り込みます" AutomationProperties.Name="CSV取込">
-                            <StackPanel Orientation="Horizontal">
-                                <local:LucideIcon Data="M14,2 L6,2 A2,2 0 0,0 4,4 L4,20 A2,2 0 0,0 6,22 L18,22 A2,2 0 0,0 20,20 L20,8 Z M14,2 L14,8 L20,8 M12,18 L12,12 M9,15 L12,18 L15,15"
-                                                  Width="15" Height="15" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Margin="0,0,6,0" />
-                                <TextBlock Text="CSV取込" VerticalAlignment="Center" />
-                            </StackPanel>
-                        </Button>
-                        <Button Command="{Binding PrintCommand}" Style="{StaticResource ThemePrimaryButton}" Height="32" Padding="10,3" FontSize="13" Margin="0,0,5,0"
-                                ToolTip="表示中の検索条件と並べ替えを適用した登録済み受注をA4横でプレビュー" AutomationProperties.Name="印刷">
-                            <StackPanel Orientation="Horizontal">
-                                <local:LucideIcon Data="M6,9 L6,2 L18,2 L18,9 M6,17 L3,17 L3,9 L21,9 L21,17 L18,17 M6,14 L18,14 L18,22 L6,22 Z M17,11 L18,11"
-                                                  Width="15" Height="15" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Margin="0,0,6,0" />
-                                <TextBlock Text="印刷" VerticalAlignment="Center" />
-                            </StackPanel>
-                        </Button>
-                        <Button x:Name="saveOrdersButton" Command="{Binding SaveCommand}" Style="{StaticResource ThemePrimaryButton}"
-                                Height="32" Padding="10,3" FontSize="13" ToolTip="選択した行、または検索結果をPDF・Excel・CSVで保存" AutomationProperties.Name="保存">
-                            <StackPanel Orientation="Horizontal">
-                                <local:LucideIcon Data="{StaticResource IconSave}" Width="15" Height="15" Margin="0,0,6,0"
-                                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
-                                <TextBlock Text="保存" VerticalAlignment="Center" />
-                            </StackPanel>
-                        </Button>
-                    </StackPanel>
+
                 </Grid>
             </Border>
 
@@ -398,7 +421,8 @@
                                    AutomationProperties.LiveSetting="Polite" FontSize="13" Margin="0,0,8,0" />
                         <TextBlock x:Name="selectionCount" Text="{Binding SelectionText}" ToolTip="{Binding SelectionHelp}"
                                    Padding="7,3" FontSize="12" FontWeight="{StaticResource TypographyMedium}" VerticalAlignment="Center"
-                                   AutomationProperties.LiveSetting="Polite">
+                                   AutomationProperties.LiveSetting="Polite" Margin="0,0,8,0"
+                                   Visibility="{Binding HasSelection, Converter={StaticResource OrderBooleanVisibility}}">
                             <TextBlock.Style><Style TargetType="TextBlock">
                                 <Setter Property="Foreground" Value="{StaticResource OrderTableMuted}" />
                                 <Setter Property="Background" Value="{StaticResource OrderTableAlternate}" />
@@ -410,6 +434,15 @@
                                 </Style.Triggers>
                             </Style></TextBlock.Style>
                         </TextBlock>
+                        <Button x:Name="clearSelectionButton" Command="{Binding ClearSelectionCommand}"
+                                Style="{StaticResource OrderCompactClearSelection}" ToolTip="選択をすべて解除"
+                                AutomationProperties.Name="選択をすべて解除"
+                                Visibility="{Binding HasSelection, Converter={StaticResource OrderBooleanVisibility}}">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <local:LucideIcon Data="{StaticResource IconX}" Width="14" Height="14" Stroke="#64748B" Margin="0,0,4,0" />
+                                <TextBlock Text="解除" FontSize="13" Foreground="#64748B" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
                     </WrapPanel>
                     <WrapPanel x:Name="listActions" Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center">
                         <Button Content="選択を確定" Tag="{StaticResource IconCheckCircle}" Command="{Binding ConfirmSelectedCommand}"
@@ -424,8 +457,6 @@
                         <Button Content="選択を削除" Tag="{StaticResource IconTrash}" Command="{Binding DeleteSelectedDraftsCommand}"
                                 Visibility="{Binding IsDraftTab, Converter={StaticResource OrderBooleanVisibility}}"
                                 ToolTip="全ページでチェックした下書きを削除" Style="{StaticResource OrderBulkDangerButton}" />
-                        <Button Content="選択を解除" Tag="{StaticResource IconX}" Command="{Binding ClearSelectionCommand}"
-                                ToolTip="全ページの選択を解除" Style="{StaticResource OrderBulkButton}" Margin="5,0,0,0" />
                     </WrapPanel>
                     <TextBlock x:Name="activeFilterSummary" Grid.Row="2" Grid.ColumnSpan="2" Foreground="{StaticResource OrderTableMuted}"
                                Margin="2,4,2,0" TextTrimming="CharacterEllipsis" Visibility="Collapsed"
