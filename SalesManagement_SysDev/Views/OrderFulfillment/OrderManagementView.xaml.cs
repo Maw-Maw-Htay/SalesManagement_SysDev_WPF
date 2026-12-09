@@ -13,10 +13,12 @@ public partial class OrderManagementView : UserControl
     private readonly HashSet<DatePicker> invalidDateInputs = [];
     private ChumonManagementViewModel ViewModel => (ChumonManagementViewModel)DataContext;
 
-    public OrderManagementView()
+    public OrderManagementView() : this(new ChumonManagementViewModel()) { }
+
+    internal OrderManagementView(ChumonManagementViewModel model)
     {
         InitializeComponent();
-        DataContext = new ChumonManagementViewModel();
+        DataContext = model;
         UpdateTabVisuals(0);
     }
 
@@ -55,7 +57,7 @@ public partial class OrderManagementView : UserControl
 
     private void ListHeader_SizeChanged(object sender, SizeChangedEventArgs e)
     {
-        var wrapActions = e.NewSize.Width < 520;
+        var wrapActions = e.NewSize.Width < 740;
         Grid.SetRow(BulkActions, wrapActions ? 1 : 0);
         Grid.SetColumn(BulkActions, wrapActions ? 0 : 1);
         Grid.SetColumnSpan(BulkActions, wrapActions ? 2 : 1);
@@ -110,7 +112,7 @@ public partial class OrderManagementView : UserControl
     private async void Confirm_Click(object sender, RoutedEventArgs e)
     {
         if (!ViewModel.CanConfirm) return;
-        var selected = ViewModel.Rows.Where(x => x.IsSelected && x.IsEligible).ToList();
+        var selected = ViewModel.SelectedForConfirmation.ToList();
         if (selected.Count == 0) return;
         var summary = string.Join("\n", selected.Take(5).Select(x =>
             $"{x.OrderNumber}　{x.Customer}　{x.LineCount} 品目 / {x.TotalQuantity:N0} 個　{x.Total?.ToString("¥#,##0") ?? "金額記録なし"}"));
@@ -126,7 +128,7 @@ public partial class OrderManagementView : UserControl
     private async void Hide_Click(object sender, RoutedEventArgs e)
     {
         if (!ViewModel.CanHide) return;
-        var selected = ViewModel.Rows.Where(x => x.IsSelected && x.ManagementFlag == 0).ToList();
+        var selected = ViewModel.SelectedForHiding.ToList();
         if (selected.Count == 0) return;
         var owner = Window.GetWindow(this);
         var dialog = new OrderHideConfirmationDialog(selected, owner);
@@ -142,9 +144,42 @@ public partial class OrderManagementView : UserControl
             await OpenDetailsAsync(row);
     }
 
-    private async void Details_Click(object sender, RoutedEventArgs e)
+    private void RowActions_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is Button { DataContext: OrderManagementRow row }) await OpenDetailsAsync(row);
+        if (sender is not Button { DataContext: OrderManagementRow row, ContextMenu: { } menu } button) return;
+        menu.DataContext = row;
+        menu.PlacementTarget = button;
+        menu.IsOpen = true;
+    }
+
+    private async void RowDetailsAction_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is MenuItem { DataContext: OrderManagementRow row }) await OpenDetailsAsync(row);
+    }
+
+    private async void RowConfirmAction_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not MenuItem { DataContext: OrderManagementRow row } || !row.IsEligible
+            || !AppSession.CanManageOrders || ViewModel.IsBusy) return;
+        var owner = Window.GetWindow(this);
+        if (!F_OrderNotice.Confirm(owner, "注文確定の確認",
+                $"{row.OrderNumber}　{row.Customer} を確定します。\n\n注文確定後、在庫数が減少し、出庫情報が作成されます。",
+                "注文を確定")) return;
+        var result = await ViewModel.ConfirmSingleAsync(row);
+        var kind = result.Failure == 0 ? OrderNoticeKind.Success : result.Success > 0 ? OrderNoticeKind.Warning : OrderNoticeKind.Error;
+        F_OrderNotice.Show(owner, "注文確定の結果", result.Result, kind);
+    }
+
+    private async void RowHideAction_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not MenuItem { DataContext: OrderManagementRow row } || !row.CanHide
+            || !AppSession.CanManageOrders || ViewModel.IsBusy) return;
+        var owner = Window.GetWindow(this);
+        var dialog = new OrderHideConfirmationDialog([row], owner);
+        if (dialog.ShowDialog() != true) return;
+        var result = await ViewModel.HideSingleAsync(row, dialog.Reason);
+        var kind = result.Failure == 0 ? OrderNoticeKind.Success : result.Success > 0 ? OrderNoticeKind.Warning : OrderNoticeKind.Error;
+        F_OrderNotice.Show(owner, result.Failure == 0 ? "注文を非表示にしました" : "注文非表示の結果", result.Result, kind);
     }
 
     private async Task OpenDetailsAsync(OrderManagementRow row)
