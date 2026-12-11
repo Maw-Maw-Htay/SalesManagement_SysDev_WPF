@@ -33,7 +33,7 @@ public sealed record HistoryEventRow(
     OrderOperationHistory? OrderEntry,
     EmployeeAssignmentHistory? EmployeeEntry)
 {
-    public string Timestamp => RecordedAt.ToOffset(OrderHistoryService.JapanOffset)
+    public string Timestamp => RecordedAt == DateTimeOffset.MinValue ? "未記録" : RecordedAt.ToOffset(OrderHistoryService.JapanOffset)
         .ToString("yyyy/MM/dd HH:mm:ss", CultureInfo.InvariantCulture);
     public System.Windows.Media.Brush OperationForeground => OrderEntry is { } entry
         ? new OrderHistoryDisplayRow(entry).OperationForeground : AppTheme.Accent;
@@ -52,16 +52,18 @@ public static class HistoryManagementService
     public const string OrdersModule = "受注管理";
     public const string EmployeesModule = "社員管理";
     public const string MasterModule = "マスタ";
+    public const string HiddenModule = "非表示データ";
     private static readonly HistoryModule[] modules = [new("", "すべて", true), new(OrdersModule, "受注", true),
         new("注文管理", "注文", false), new("発注管理", "発注", false), new("入庫管理", "入庫", false),
         new("出庫管理", "出庫", false), new("入荷管理", "入荷", false), new("出荷管理", "出荷", false),
-        new("売上管理", "売上", false), new("在庫管理", "在庫", false), new(MasterModule, "マスタ", true)];
+        new("売上管理", "売上", false), new("在庫管理", "在庫", false), new(MasterModule, "マスタ", true),
+        new(HiddenModule, "非表示データ", true)];
     public static readonly IReadOnlyList<string> EmployeeOperations = ["社員登録", "所属・権限変更"];
 
     public static IReadOnlyList<HistoryModule> GetModules(string role) => role switch
     {
         "管理者" => modules,
-        "営業" => modules.Where(x => x.Key is "" or OrdersModule or "注文管理" or "入荷管理" or "出荷管理" or "売上管理" or MasterModule)
+        "営業" => modules.Where(x => x.Key is "" or OrdersModule or "注文管理" or "入荷管理" or "出荷管理" or "売上管理" or MasterModule or HiddenModule)
             .Select(x => x.Key == MasterModule ? x with { HasAuditSource = false } : x).ToArray(),
         _ => []
     };
@@ -83,6 +85,8 @@ public static class HistoryManagementService
         if (filter.Module == OrdersModule && !canReadOrders)
             throw new UnauthorizedAccessException("受注履歴を参照する権限がありません。");
         if (filter.From?.Date > filter.To?.Date) throw new ArgumentException("開始日は終了日以前の日付を指定してください。");
+        if (filter.Module == HiddenModule)
+            return await ReadHiddenAsync(db, filter, employee, isAdmin, cancellationToken);
 
         var orders = canReadOrders && !filter.EmployeeId.HasValue
             ? ApplyOrderFilters(db.OrderOperationHistories.AsNoTracking(), filter, employee.SoId, isAdmin) : null;
@@ -125,6 +129,46 @@ public static class HistoryManagementService
         if (employeeIds.Length > 0)
             foreach (var entry in await assignments!.Where(x => employeeIds.Contains(x.Id)).ToListAsync(cancellationToken)) rows[(0, entry.Id)] = ToEventRow(entry);
         return new(keys.Where(x => rows.ContainsKey((x.Source, x.Id))).Select(x => rows[(x.Source, x.Id)]).ToArray(), total, index, pageSize, counts);
+    }
+
+    private static async Task<HistoryManagementPage> ReadHiddenAsync(SalesManagementContext db, HistoryManagementFilter filter,
+        MEmployee employee, bool isAdmin, CancellationToken token)
+    {
+        var orders = db.TOrders.AsNoTracking().Where(x => x.OrFlag == 2);
+        var chumons = db.TChumons.AsNoTracking().Where(x => x.ChFlag == 2);
+        if (!isAdmin) { orders = orders.Where(x => x.SoId == employee.SoId); chumons = chumons.Where(x => x.SoId == employee.SoId); }
+        var orderRows = await orders.Select(x => new { x.OrId, Customer = x.Cl.ClName, x.OrHidden }).ToListAsync(token);
+        var chumonRows = await chumons.Select(x => new { x.ChId, Customer = x.Cl.ClName, x.ChHidden }).ToListAsync(token);
+        var orderIds = orderRows.Select(x => x.OrId).ToArray();
+        var recorded = orderIds.Length == 0 ? new Dictionary<int, OrderOperationHistory>() :
+            await db.OrderOperationHistories.AsNoTracking().Where(x => orderIds.Contains(x.OrderId) && x.Operation == OrderHistoryOperations.Hidden)
+                .GroupBy(x => x.OrderId).Select(g => g.OrderByDescending(x => x.RecordedAt).ThenByDescending(x => x.Id).First())
+                .ToDictionaryAsync(x => x.OrderId, token);
+        var rows = new List<HistoryEventRow>();
+        foreach (var order in orderRows)
+        {
+            recorded.TryGetValue(order.OrId, out var audit);
+            rows.Add(new(audit?.Id ?? -order.OrId, audit?.RecordedAt ?? DateTimeOffset.MinValue, HiddenModule, "受注非表示",
+                $"ORD-{order.OrId:000000}", order.Customer, string.IsNullOrWhiteSpace(order.OrHidden) ? "非表示理由：未記録" : $"非表示理由：{order.OrHidden}",
+                string.IsNullOrWhiteSpace(audit?.ActorName) ? "未記録" : audit!.ActorName, audit?.Details ?? "非表示日時・実行者は未記録です。", order.OrId, null, null, null));
+        }
+        foreach (var order in chumonRows)
+            rows.Add(new(-1000000L - order.ChId, DateTimeOffset.MinValue, HiddenModule, "注文非表示", $"CH-{order.ChId:000000}", order.Customer,
+                string.IsNullOrWhiteSpace(order.ChHidden) ? "非表示理由：未記録" : $"非表示理由：{order.ChHidden}", "未記録",
+                "非表示日時・実行者は未記録です。注文は参照のみです。", null, null, null, null));
+
+        var keyword = filter.Keyword.Trim();
+        if (keyword.Length > 0) rows = rows.Where(x => x.TargetNumber.Contains(keyword, StringComparison.OrdinalIgnoreCase)
+            || x.TargetName.Contains(keyword, StringComparison.OrdinalIgnoreCase) || x.Summary.Contains(keyword, StringComparison.OrdinalIgnoreCase)).ToList();
+        if (!string.IsNullOrWhiteSpace(filter.TargetNumber)) rows = rows.Where(x => x.TargetNumber.Contains(filter.TargetNumber.Trim(), StringComparison.OrdinalIgnoreCase)).ToList();
+        if (!string.IsNullOrWhiteSpace(filter.TargetName)) rows = rows.Where(x => x.TargetName.Contains(filter.TargetName.Trim(), StringComparison.OrdinalIgnoreCase)).ToList();
+        if (!string.IsNullOrWhiteSpace(filter.Actor)) rows = rows.Where(x => x.ActorName.Contains(filter.Actor.Trim(), StringComparison.OrdinalIgnoreCase)).ToList();
+        if (filter.Operation.Length > 0) rows = rows.Where(x => x.Operation == filter.Operation).ToList();
+        if (filter.From.HasValue) rows = rows.Where(x => x.RecordedAt != DateTimeOffset.MinValue && x.RecordedAt >= new DateTimeOffset(DateTime.SpecifyKind(filter.From.Value.Date, DateTimeKind.Unspecified), OrderHistoryService.JapanOffset)).ToList();
+        if (filter.To.HasValue) rows = rows.Where(x => x.RecordedAt != DateTimeOffset.MinValue && x.RecordedAt < new DateTimeOffset(DateTime.SpecifyKind(filter.To.Value.Date.AddDays(1), DateTimeKind.Unspecified), OrderHistoryService.JapanOffset)).ToList();
+        rows = rows.OrderByDescending(x => x.RecordedAt).ThenBy(x => x.TargetNumber, StringComparer.Ordinal).ToList();
+        var total = rows.Count; var size = Math.Clamp(filter.PageSize, 1, 50); var page = Math.Clamp(filter.PageIndex, 0, total == 0 ? 0 : (total - 1) / size);
+        return new(rows.Skip(page * size).Take(size).ToArray(), total, page, size, new Dictionary<string, int> { [HiddenModule] = total });
     }
 
     public static async Task<IReadOnlyList<HistoryEventRow>> ReadTimelineAsync(SalesManagementContext db, HistoryEventRow target,

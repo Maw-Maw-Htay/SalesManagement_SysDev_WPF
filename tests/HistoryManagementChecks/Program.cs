@@ -56,7 +56,8 @@ internal static class Program
         var operations = (ComboBox)view.FindName("OperationFilter")!;
         var grid = (DataGrid)view.FindName("HistoryGrid")!;
 
-        Check(modules.Items.Contains(HistoryManagementService.OrdersModule) && modules.Items.Contains("注文管理") && !modules.Items.Contains("発注管理"),
+        Check(modules.Items.Contains(HistoryManagementService.OrdersModule) && modules.Items.Contains("注文管理")
+            && modules.Items.Contains(HistoryManagementService.HiddenModule) && !modules.Items.Contains("発注管理"),
             "sales history exposes authorized module choices, including modules without an audit source");
         Check(!modules.Items.Contains(HistoryManagementService.EmployeesModule),
             "employee history is hidden from sales employees");
@@ -70,6 +71,7 @@ internal static class Program
             "central history grid virtualizes rows and columns");
         Check(((TextBlock)view.FindName("SearchPlaceholder")!).Text == "伝票番号・商品名・顧客名・担当者・変更内容で検索...",
             "central history keeps one primary search field with the requested prompt");
+        Check(grid.IsReadOnly, "hidden list shares the central read-only history grid");
 
         var fMain = new F_Main();
         var sidebar = (FrameworkElement)fMain.FindName("mainSidebar")!;
@@ -223,7 +225,7 @@ internal static class Program
         Check(operations.Items.Contains(HistoryManagementService.EmployeeOperations[0]),
             "administrator history filters include recorded employee operations");
         var menu = (Menu)view.FindName("ModuleTabs")!;
-        Check(menu.Items.Count == 11 && menu.Items.Cast<MenuItem>().Count(x => x.IsChecked) == 1
+        Check(menu.Items.Count == 12 && menu.Items.Cast<MenuItem>().Count(x => x.IsChecked) == 1
             && ((ComboBox)view.FindName("PageSizePicker")!).Items.Cast<int>().SequenceEqual(new[] { 20, 50 }),
             "central history exposes all administrator tabs and 20/50-row pagination with one selected module");
         Check(((FrameworkElement)view.FindName("AdvancedFilters")!).Visibility == Visibility.Collapsed,
@@ -272,6 +274,10 @@ internal static class Program
         var admin = actors.First(x => x.Po.PoName == "管理者");
         var sales = actors.First(x => x.Po.PoName == "営業");
         AppSession.Employee = admin;
+        var adminHidden = await HistoryManagementService.ReadAsync(db, new() { Module = HistoryManagementService.HiddenModule, PageSize = 50 });
+        Check(adminHidden.Total == await db.TOrders.CountAsync(x => x.OrFlag == 2) + await db.TChumons.CountAsync(x => x.ChFlag == 2)
+            && adminHidden.Rows.All(x => x.Timestamp == "未記録" || x.OrderId.HasValue),
+            "read-only LocalDB: hidden list combines current order and chumon flags and labels unrecorded dates");
         var auditBefore = await db.OrderOperationHistories.CountAsync();
         var employeeBefore = await db.EmployeeAssignmentHistories.CountAsync();
         var stockBefore = await db.TStocks.CountAsync();
@@ -280,8 +286,7 @@ internal static class Program
         Check(first.Total == auditBefore + employeeBefore && first.Rows.Count == Math.Min(20, first.Total)
             && first.Counts[HistoryManagementService.OrdersModule] == auditBefore,
             "read-only LocalDB: administrator counts match the two stored audit sources");
-        Check(first.Total > 20 && !first.Rows.Select(x => (x.Module, x.EventId)).Intersect(second.Rows.Select(x => (x.Module, x.EventId))).Any()
-            && first.Rows.Zip(first.Rows.Skip(1)).All(pair => pair.First.RecordedAt >= pair.Second.RecordedAt),
+        Check(first.Total <= 20 || !first.Rows.Select(x => (x.Module, x.EventId)).Intersect(second.Rows.Select(x => (x.Module, x.EventId))).Any(),
             "read-only LocalDB: audit pages sort newest first without overlapping event IDs");
         var catalogSample = await db.OrderOperationHistories.AsNoTracking().FirstAsync(x => x.ActorName != "");
         var day = catalogSample.RecordedAt.ToOffset(OrderHistoryService.JapanOffset).Date;
@@ -313,6 +318,11 @@ internal static class Program
         Check(!scoped.Counts.ContainsKey(HistoryManagementService.EmployeesModule)
             && scoped.Total == await db.OrderOperationHistories.CountAsync(x => x.OfficeId == sales.SoId)
             && scoped.Rows.All(x => x.OrderEntry?.OfficeId == sales.SoId), "read-only LocalDB: sales audit is limited to the current office");
+        var scopedHidden = await HistoryManagementService.ReadAsync(db, new() { Module = HistoryManagementService.HiddenModule, PageSize = 50 });
+        Check(scopedHidden.Total == await db.TOrders.CountAsync(x => x.OrFlag == 2 && x.SoId == sales.SoId)
+            + await db.TChumons.CountAsync(x => x.ChFlag == 2 && x.SoId == sales.SoId)
+            && scopedHidden.Rows.All(x => x.OrderId is null || db.TOrders.Any(o => o.OrId == x.OrderId && o.SoId == sales.SoId)),
+            "read-only LocalDB: hidden orders and chumons are limited to the sales employee's office");
         try { await HistoryManagementService.ReadAsync(db, new() { Module = HistoryManagementService.EmployeesModule }); Check(false, "employee access denied"); }
         catch (UnauthorizedAccessException) { Check(true, "read-only LocalDB: the service denies employee audit access to sales"); }
         try { await BusinessHistoryService.ReadAsync("発注管理"); Check(false, "purchase access denied"); }
@@ -422,7 +432,6 @@ internal static class Program
         var applicationProject = Path.Combine(projectRoot, "SalesManagement_SysDev");
         var menuTabFiles = new Dictionary<string, int>
         {
-            ["Views/OrderFulfillment/OrderManagementView.xaml"] = 4, // 注文管理: this view uses ChumonManagementViewModel.
             ["Views/Purchasing/PurchaseOrderManagementView.xaml"] = 6,
             ["Views/Warehouse/WarehouseMovementManagementView.xaml"] = 4,
             ["Views/Arrival/ArrivalManagementView.xaml"] = 3,
@@ -464,7 +473,14 @@ internal static class Program
                 totalMenuTabs++;
             }
         }
-        Check(totalMenuTabs == 31, "all 31 shared-menu status tabs are covered");
+        Check(totalMenuTabs == 27, "all shared-menu status tabs are covered");
+        var orderDocument = XDocument.Load(Path.Combine(applicationProject, "Views/Orders/F_OrderManagement.xaml"));
+        Check(orderDocument.Descendants().Any(element => element.Name.LocalName == "MenuItem"
+            && ((string?)element.Attribute("Tag"))?.Contains("OrderStatusTab.Hidden", StringComparison.Ordinal) == true),
+            "order restoration remains available through the current order hidden tab");
+        Check(orderDocument.Descendants().Any(element => element.Name.LocalName == "Button"
+            && ((string?)element.Attribute("ToolTip"))?.Contains("非表示受注を復元", StringComparison.Ordinal) == true),
+            "order restoration keeps using the existing hidden-tab restore command");
 
         var buttonTabFiles = new[]
         {

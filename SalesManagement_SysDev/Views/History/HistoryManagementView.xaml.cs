@@ -120,6 +120,7 @@ public partial class HistoryManagementView : UserControl
         var operations = selectedModule switch
         {
             HistoryManagementService.OrdersModule => orderOperations,
+            HistoryManagementService.HiddenModule => ["受注非表示", "注文非表示"],
             HistoryManagementService.EmployeesModule or HistoryManagementService.MasterModule when AppSession.IsAdmin => HistoryManagementService.EmployeeOperations.ToArray(),
             "すべて" when AppSession.IsAdmin => orderOperations.Concat(HistoryManagementService.EmployeeOperations).Distinct().ToArray(),
             "すべて" => orderOperations,
@@ -322,7 +323,9 @@ public partial class HistoryManagementView : UserControl
 
     private void UpdateSearchPlaceholder()
     {
-        var prompt = Equals(ModuleFilter?.SelectedItem, HistoryManagementService.EmployeesModule)
+        var prompt = Equals(ModuleFilter?.SelectedItem, HistoryManagementService.HiddenModule)
+            ? "受注番号・注文番号・顧客名・非表示理由で検索..."
+            : Equals(ModuleFilter?.SelectedItem, HistoryManagementService.EmployeesModule)
             ? EmployeeHistoryPrompt
             : "伝票番号・商品名・顧客名・担当者・変更内容で検索...";
         if (SearchPlaceholder == null || SearchBox == null) return;
