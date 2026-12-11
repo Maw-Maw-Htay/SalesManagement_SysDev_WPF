@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -19,7 +20,29 @@ public partial class OrderManagementView : UserControl
     {
         InitializeComponent();
         DataContext = model;
+        model.PropertyChanged += ViewModel_PropertyChanged;
         UpdateTabVisuals(0);
+        UpdateSortHeaders();
+    }
+
+    private void ViewModel_PropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(ChumonManagementViewModel.SortDirection)) UpdateSortHeaders();
+    }
+
+    private void UpdateSortHeaders()
+    {
+        foreach (var column in OrdersGrid.Columns)
+            column.SortDirection = column.SortMemberPath == ViewModel.SortColumn ? ViewModel.SortDirection : null;
+    }
+
+    private void OrdersGrid_Sorting(object sender, DataGridSortingEventArgs e)
+    {
+        e.Handled = true;
+        var direction = e.Column.SortDirection == ListSortDirection.Ascending
+            ? ListSortDirection.Descending
+            : ListSortDirection.Ascending;
+        ViewModel.SortBy(e.Column.SortMemberPath, direction);
     }
 
     private void All_Click(object sender, RoutedEventArgs e) => SelectTab(0);

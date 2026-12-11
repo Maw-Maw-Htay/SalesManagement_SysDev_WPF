@@ -16,7 +16,7 @@ internal static partial class Program
         {
             OrderId = id, CustomerId = id, Customer = $"顧客{id}",
             OfficeId = 1, Office = "北大阪営業所", OrderDate = date.AddDays(-id),
-            State = "未確定", ManagementFlag = 0
+            State = "未確定", ManagementFlag = 0, Total = id == 25 ? 100_000m : id * 100m
         }).ToArray();
         load.Invoke(model, [rows]);
         Check(model.ResultCount == 25 && model.PageSize == 20 && model.Rows.Count == 20
@@ -63,6 +63,17 @@ internal static partial class Program
         Check(model.SelectedCount == 2 && model.SelectionText == "2件選択中"
             && model.SelectedForConfirmation.Count == 2 && model.CanConfirm && model.CanHide,
             "order selection and confirmation include both pages");
+        model.SortBy(nameof(OrderManagementRow.Total), System.ComponentModel.ListSortDirection.Descending);
+        Check(model.PageSize == 20 && model.PageNumber == 1 && model.Rows[0].OrderId == 25
+            && model.Rows[0].Total == 100_000m,
+            "descending amount sort moves the highest order from page two to page one");
+        Check(model.SelectedCount == 2 && model.Rows.Single(row => row.OrderId == 21).IsSelected
+            && model.SelectedForConfirmation.Select(row => row.OrderId).ToHashSet().SetEquals([1, 21]),
+            "sorting preserves checked orders across their new page positions");
+        model.GoToPageCommand.Execute(model.PageLinks[1]);
+        Check(model.Rows.Single(row => row.OrderId == 1).IsSelected,
+            "checked order from the original first page remains selected after moving to page two");
+        model.GoToPageCommand.Execute(model.PageLinks[0]);
         Check(ReferenceEquals(clear.Command, model.ClearSelectionCommand),
             "order clear button binds to the full selection command");
         clear.Command.Execute(null);

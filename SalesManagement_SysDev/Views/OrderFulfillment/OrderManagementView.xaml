@@ -388,6 +388,7 @@
                           VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
                           ScrollViewer.CanContentScroll="True" ScrollViewer.VerticalScrollBarVisibility="Auto"
                           ScrollViewer.HorizontalScrollBarVisibility="Auto" MouseDoubleClick="OrdersGrid_DoubleClick"
+                          Sorting="OrdersGrid_Sorting"
                           PreviewMouseLeftButtonDown="Grid_PreviewMouseLeftButtonDown"
                           FontSize="13" FontWeight="{StaticResource TypographyRegular}">
                     <DataGrid.Columns>
@@ -412,6 +413,7 @@
                         </DataGridTemplateColumn>
                         <DataGridTextColumn Header="注文番号" Binding="{Binding OrderNumber}" Width="88" MinWidth="88"
                                             IsReadOnly="True" HeaderStyle="{StaticResource ChumonCenterHeader}"
+                                            SortMemberPath="OrderId"
                                             ElementStyle="{StaticResource ChumonCenterCell}" />
                         <DataGridTemplateColumn Header="注文日 / 納期" Width="108" MinWidth="108" IsReadOnly="True"
                                                 SortMemberPath="OrderDate" HeaderStyle="{StaticResource ChumonCenterHeader}">
@@ -434,17 +436,19 @@
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
                         <DataGridTextColumn Header="顧客名" Binding="{Binding Customer}" Width="2*" MinWidth="78"
-                                            IsReadOnly="True" ElementStyle="{StaticResource OrderCustomerCell}" />
+                                            IsReadOnly="True" SortMemberPath="Customer" ElementStyle="{StaticResource OrderCustomerCell}" />
                         <DataGridTextColumn Header="受付営業所" Binding="{Binding Office}" Width="1.2*" MinWidth="80"
-                                            IsReadOnly="True" ElementStyle="{StaticResource OrderOfficeCell}" />
+                                            IsReadOnly="True" SortMemberPath="Office" ElementStyle="{StaticResource OrderOfficeCell}" />
                         <DataGridTextColumn Header="明細数" Binding="{Binding LineCount, StringFormat={}{0:N0}}" Width="54" MinWidth="54"
                                             IsReadOnly="True" HeaderStyle="{StaticResource ChumonCenterHeader}"
+                                            SortMemberPath="LineCount"
                                             ElementStyle="{StaticResource ChumonCenterCell}" />
                         <DataGridTextColumn Header="合計金額" Binding="{Binding Total, StringFormat=¥{0:N0}, TargetNullValue=—}" Width="1.2*" MinWidth="90"
                                             IsReadOnly="True" HeaderStyle="{StaticResource ChumonRightHeader}"
+                                            SortMemberPath="Total"
                                             ElementStyle="{StaticResource ChumonNumberCell}" />
                         <DataGridTemplateColumn Header="注文状態" Width="78" MinWidth="78" IsReadOnly="True"
-                                                SortMemberPath="State" HeaderStyle="{StaticResource ChumonCenterHeader}">
+                                                HeaderStyle="{StaticResource ChumonCenterHeader}">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
                                     <Border CornerRadius="12" Padding="10,4" HorizontalAlignment="Center" VerticalAlignment="Center">

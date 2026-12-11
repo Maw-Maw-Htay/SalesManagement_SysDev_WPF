@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using Microsoft.EntityFrameworkCore;
 using System.Windows.Threading;
 
@@ -84,6 +85,8 @@ public sealed class ChumonManagementViewModel : ViewModelBase
     private int stateFilter = NoFilter;
     private int managementFilter = NoFilter;
     private int activeTab;
+    private string sortColumn = nameof(OrderManagementRow.OrderDate);
+    private ListSortDirection sortDirection = ListSortDirection.Descending;
     private string feedback = "";
     private bool isFiltersExpanded;
     private bool isBusy;
@@ -126,6 +129,8 @@ public sealed class ChumonManagementViewModel : ViewModelBase
         set { if (PageSizes.Contains(value) && Set(ref pageSize, value)) ShowPage(1); }
     }
     public int PageNumber => pageNumber;
+    public string SortColumn => sortColumn;
+    public ListSortDirection SortDirection => sortDirection;
     public int PageCount => Math.Max(1, (filteredRows.Count + PageSize - 1) / PageSize);
     public bool CanPreviousPage => PageNumber > 1;
     public bool CanNextPage => PageNumber < PageCount;
@@ -287,6 +292,37 @@ public sealed class ChumonManagementViewModel : ViewModelBase
         NextPageCommand.Refresh();
     }
 
+    public void SortBy(string? column, ListSortDirection direction)
+    {
+        if (column is null || !CanSort(column) || (SortColumn == column && SortDirection == direction)) return;
+        sortColumn = column;
+        sortDirection = direction;
+        Refresh(preserveSelection: true);
+        Notify(nameof(SortColumn));
+        Notify(nameof(SortDirection));
+    }
+
+    private static bool CanSort(string column) => column is
+        nameof(OrderManagementRow.OrderId) or nameof(OrderManagementRow.OrderDate)
+        or nameof(OrderManagementRow.Customer) or nameof(OrderManagementRow.Office)
+        or nameof(OrderManagementRow.LineCount) or nameof(OrderManagementRow.Total);
+
+    private IOrderedEnumerable<OrderManagementRow> SortRows(IEnumerable<OrderManagementRow> rows)
+    {
+        IOrderedEnumerable<OrderManagementRow> By<TKey>(Func<OrderManagementRow, TKey> key) =>
+            SortDirection == ListSortDirection.Ascending ? rows.OrderBy(key) : rows.OrderByDescending(key);
+
+        return SortColumn switch
+        {
+            nameof(OrderManagementRow.OrderId) => By(row => row.OrderId).ThenByDescending(row => row.OrderId),
+            nameof(OrderManagementRow.Customer) => By(row => row.Customer).ThenByDescending(row => row.OrderId),
+            nameof(OrderManagementRow.Office) => By(row => row.Office).ThenByDescending(row => row.OrderId),
+            nameof(OrderManagementRow.LineCount) => By(row => row.LineCount).ThenByDescending(row => row.OrderId),
+            nameof(OrderManagementRow.Total) => By(row => row.Total ?? decimal.MinValue).ThenByDescending(row => row.OrderId),
+            _ => By(row => row.OrderDate).ThenByDescending(row => row.OrderId)
+        };
+    }
+
     public void ClearConditions()
     {
         searchTimer.Stop();
@@ -410,7 +446,7 @@ public sealed class ChumonManagementViewModel : ViewModelBase
         return (succeeded, failed.Count, summary);
     }
 
-    private void Refresh()
+    private void Refresh(bool preserveSelection = false)
     {
         searchTimer.Stop();
         IEnumerable<OrderManagementRow> query = allRows;
@@ -444,11 +480,11 @@ public sealed class ChumonManagementViewModel : ViewModelBase
             if (ManagementFilter != NoFilter) query = query.Where(x => x.ManagementFlag == ManagementFilter);
         }
         filteredRows.Clear();
-        filteredRows.AddRange(query.OrderByDescending(x => x.OrderDate).ThenByDescending(x => x.OrderId));
+        filteredRows.AddRange(SortRows(query));
         foreach (var row in allRows)
         {
             row.SelectionChanged = NotifySelection;
-            row.IsSelected = false;
+            if (!preserveSelection) row.IsSelected = false;
         }
         ShowPage(1);
         Notify(nameof(HasConditions)); Notify(nameof(FilterValidationMessage));
