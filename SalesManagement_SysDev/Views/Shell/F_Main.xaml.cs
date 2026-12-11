@@ -2,9 +2,11 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Windows.Shell;
 using System.IO;
 using Microsoft.Win32;
 using Microsoft.EntityFrameworkCore;
+using System.Windows.Threading;
 
 namespace SalesManagement_SysDev;
 
@@ -21,6 +23,7 @@ public partial class F_Main : Window
     private readonly Dictionary<string, SidebarEntry> navigationItems = [];
     private readonly string standardSessionText;
     private bool allowWindowClose;
+    private bool titleBarLayoutPending;
 
     public F_Main()
     {
@@ -56,6 +59,7 @@ public partial class F_Main : Window
         var officeName = employee.So?.SoName ?? "未設定";
         standardSessionText = $"{demoPrefix}社員: {employee.EmName}　役職: {employee.Po.PoName}　営業所: {officeName}";
         status.Text = standardSessionText;
+        captionSession.Content = OrderEntrySession.Create();
         if (isDemoMode) Title += "［デモ］";
         loginName.Text = employee.EmName;
         loginId.Text = employee.EmId.ToString();
@@ -65,6 +69,7 @@ public partial class F_Main : Window
         loginHireDate.Text = employee.EmHiredate.ToString("yyyy年M月d日");
         profileInitials.Text = string.IsNullOrWhiteSpace(employee.EmName) ? "?" : employee.EmName.Trim()[0].ToString();
         LoadProfilePhoto();
+        mainHeader.Visibility = Visibility.Collapsed;
         if (AppSession.IsAdmin || AppSession.IsSales)
         {
             AddCategory("販売管理");
@@ -72,6 +77,12 @@ public partial class F_Main : Window
             Add("注文管理", "Details", () => ShowListPage(() => new F_Chumon()), AppSession.IsAdmin || AppSession.IsSales);
             Add("売上管理", "Sales", () => ShowListPage(() => new F_Sale()), AppSession.IsAdmin || AppSession.IsSales);
         }
+
+        Loaded += (_, _) => QueueTitleBarLayout();
+        StateChanged += (_, _) => QueueTitleBarLayout();
+        LocationChanged += (_, _) => { if (WindowState == WindowState.Maximized) QueueTitleBarLayout(); };
+        SizeChanged += (_, _) => { if (WindowState == WindowState.Maximized) QueueTitleBarLayout(); };
+        DpiChanged += (_, _) => QueueTitleBarLayout();
 
         AddCategory("在庫・物流管理");
         Add("在庫管理", "Inventory", () => ShowListPage(() => new F_Stock()), AppSession.IsAdmin || AppSession.IsLogistics);
@@ -92,6 +103,46 @@ public partial class F_Main : Window
             historyNavigationItem.UnreadCount = HistoryNotificationService.UnreadCount;
             HistoryNotificationService.UnreadCountChanged += OnHistoryUnreadCountChanged;
         }
+    }
+
+    private void MinimizeWindow_Click(object sender, RoutedEventArgs e) => SystemCommands.MinimizeWindow(this);
+
+    private void MaximizeWindow_Click(object sender, RoutedEventArgs e)
+    {
+        if (WindowState == WindowState.Maximized) SystemCommands.RestoreWindow(this);
+        else SystemCommands.MaximizeWindow(this);
+    }
+
+    private void CloseWindow_Click(object sender, RoutedEventArgs e) => Close();
+
+    private void QueueTitleBarLayout()
+    {
+        if (titleBarLayoutPending) return;
+        titleBarLayoutPending = true;
+        Dispatcher.InvokeAsync(() =>
+        {
+            titleBarLayoutPending = false;
+            if (PresentationSource.FromVisual(shellFrame) == null) return;
+
+            var margin = new Thickness();
+            if (WindowState == WindowState.Maximized)
+            {
+                var topLeft = shellFrame.PointToScreen(new Point());
+                var bottomRight = shellFrame.PointToScreen(new Point(shellFrame.ActualWidth, shellFrame.ActualHeight));
+                var work = RegistrationWindowPlacement.ReadWorkAreaAt(topLeft + (bottomRight - topLeft) / 2);
+                if (!work.IsEmpty)
+                {
+                    var dpi = VisualTreeHelper.GetDpi(shellFrame);
+                    margin = new Thickness(Math.Max(0, work.Left - topLeft.X) / dpi.DpiScaleX,
+                        Math.Max(0, work.Top - topLeft.Y) / dpi.DpiScaleY,
+                        Math.Max(0, bottomRight.X - work.Right) / dpi.DpiScaleX,
+                        Math.Max(0, bottomRight.Y - work.Bottom) / dpi.DpiScaleY);
+                }
+            }
+            shellLayout.Margin = margin;
+            if (WindowChrome.GetWindowChrome(this) is { } chrome)
+                chrome.CaptionHeight = captionHeader.Height + margin.Top - chrome.ResizeBorderThickness.Top;
+        }, DispatcherPriority.Loaded);
     }
 
     private void Add(string text, string icon, Action navigate, bool allowed, bool supportsUnreadBadge = false)
@@ -323,7 +374,7 @@ public partial class F_Main : Window
         productHeaderRegisterButton.Visibility = Visibility.Collapsed;
         productHeaderRegisterButton.DataContext = null;
         status.Text = standardSessionText;
-        status.Visibility = Visibility.Visible;
+        status.Visibility = Visibility.Collapsed;
         orderEntrySession.Visibility = Visibility.Collapsed;
         orderEntrySession.Content = null;
     }
@@ -429,7 +480,7 @@ public partial class F_Main : Window
         pageHost.Content = homeView;
         activeListPage?.Dispose();
         activeListPage = null;
-        mainHeader.Visibility = Visibility.Visible;
+        mainHeader.Visibility = Visibility.Collapsed;
         mainSidebar.Visibility = Visibility.Visible;
         pageHost.Visibility = Visibility.Collapsed;
         loginManagementView.Visibility = Visibility.Visible;
@@ -632,7 +683,7 @@ public partial class F_Main : Window
         Title = "販売管理システム";
         mainHeaderTitle.Text = "販売管理システム";
         ApplyStandardHeaderStyle();
-        mainHeader.Visibility = Visibility.Visible;
+        mainHeader.Visibility = Visibility.Collapsed;
         mainSidebar.Visibility = Visibility.Visible;
         HideLoginManagement();
         pageHost.Content = homeView;

@@ -54,9 +54,19 @@ internal static partial class Program
                 return 0;
             }
             SetRole("管理者");
+            if (args.Contains("--shell-window"))
+            {
+                var shell = new F_Main();
+                shell.Closed += (_, _) => Dispatcher.CurrentDispatcher.BeginInvokeShutdown(DispatcherPriority.Background);
+                shell.Show();
+                Dispatcher.Run();
+                app.Shutdown();
+                return 0;
+            }
             CheckSavedOrderPolicy();
             CheckChumonStockDisplay();
             CheckChumonListSelection();
+            if (args.Contains("--skip-database")) CheckShellWindowChrome();
             if (args.Contains("--chumon-database-only"))
             {
                 CheckDatabase();
