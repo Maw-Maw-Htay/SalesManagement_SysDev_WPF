@@ -14,6 +14,13 @@ public partial class PurchaseOrderManagementView : UserControl
     private readonly PurchaseOrderManagementViewModel viewModel;
     private bool isOpeningDetail;
     private readonly HashSet<DatePicker> invalidDates = [];
+    internal event EventHandler? RegistrationRequested;
+
+    internal async Task RefreshAfterRegistrationAsync(int orderId, bool openDetail)
+    {
+        await viewModel.LoadAsync();
+        if (openDetail) await OpenDetailAsync(orderId);
+    }
 
     public PurchaseOrderManagementView() : this(new PurchaseOrderManagementViewModel()) { }
 
@@ -131,14 +138,7 @@ public partial class PurchaseOrderManagementView : UserControl
         StatusActions.Margin = new Thickness(0, wrapActions ? 6 : 0, 0, 0);
     }
 
-    internal async Task OpenRegistrationAsync()
-    {
-        if (!viewModel.CanRegister) return;
-        var dialog = new F_HattyuRegister { Owner = Window.GetWindow(this) };
-        if (dialog.ShowDialog() != true) return;
-        await viewModel.LoadAsync();
-        if (dialog.OpenSavedDetail && dialog.SavedOrderId is int id) await OpenDetailAsync(id);
-    }
+    internal void RequestRegistration() { if (viewModel.CanRegister) RegistrationRequested?.Invoke(this, EventArgs.Empty); }
 
     private async void Print_Click(object sender, RoutedEventArgs e)
     {

@@ -1,30 +1,35 @@
-using System.ComponentModel;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Input;
 
 namespace SalesManagement_SysDev;
 
-public partial class F_HattyuRegister : Window
+public partial class F_HattyuRegister : UserControl, IDisposable
 {
     private readonly PurchaseOrderRegisterViewModel viewModel;
-    private bool bypassDiscardPrompt;
-    public int? SavedOrderId { get; private set; }
-    public bool OpenSavedDetail { get; private set; }
+    private readonly Action returnToList;
+    private readonly Func<int, bool, Task> registered;
+    private bool isDisposed;
 
-    public F_HattyuRegister() : this(new PurchaseOrderRegisterViewModel()) { }
+    public F_HattyuRegister() : this(new PurchaseOrderRegisterViewModel(), () => { }, (_, _) => Task.CompletedTask) { }
 
-    internal F_HattyuRegister(PurchaseOrderRegisterViewModel viewModel)
+    internal F_HattyuRegister(PurchaseOrderRegisterViewModel viewModel, Action returnToList, Func<int, bool, Task> registered)
     {
         InitializeComponent();
         this.viewModel = viewModel;
+        this.returnToList = returnToList;
+        this.registered = registered;
         DataContext = viewModel;
-        _ = new RegistrationWindowPlacement(this, preferredWidth: 1000, preferredHeight: 680, minimumWidth: 700, minimumHeight: 460);
     }
+
+    public UIElement DetachView() => this;
+    public void Dispose() { if (isDisposed) return; isDisposed = true; }
 
     private void Cancel_Click(object sender, RoutedEventArgs e)
     {
         if (!viewModel.CanCancel) return;
-        DialogResult = false;
+        if (!TryApproveNavigation()) return;
+        returnToList();
     }
 
     private async void Register_Click(object sender, RoutedEventArgs e)
@@ -33,35 +38,28 @@ public partial class F_HattyuRegister : Window
         var result = await viewModel.RegisterAsync();
         if (!result.Succeeded)
         {
-            F_OrderNotice.Show(this, "発注を登録できませんでした", result.Message, OrderNoticeKind.Error);
+        F_OrderNotice.Show(Window.GetWindow(this), "発注を登録できませんでした", result.Message, OrderNoticeKind.Error);
             return;
         }
 
-        SavedOrderId = result.OrderId;
         var completion = new F_OrderNotice("発注登録完了", result.Message, OrderNoticeKind.Success,
-            "発注詳細を表示", "一覧に戻る", showCancel: true) { Owner = this };
-        OpenSavedDetail = completion.ShowDialog() == true;
-        DialogResult = true;
+            "発注詳細を表示", "一覧に戻る", showCancel: true) { Owner = Window.GetWindow(this) };
+        var openDetail = completion.ShowDialog() == true;
+        await registered(result.OrderId!.Value, openDetail);
     }
 
     private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
     {
         if (e.Key != Key.Escape) return;
         e.Handled = true;
-        if (viewModel.CanCancel) DialogResult = false;
+        if (viewModel.CanCancel) Cancel_Click(sender, new RoutedEventArgs());
     }
 
-    private void Window_Closing(object? sender, CancelEventArgs e)
+    public bool TryApproveNavigation()
     {
-        if (viewModel.IsSaving)
-        {
-            e.Cancel = true;
-            return;
-        }
-        if (SavedOrderId.HasValue || bypassDiscardPrompt || viewModel.Lines.Count == 0) return;
-        bypassDiscardPrompt = F_OrderNotice.Confirm(this, "未保存の発注", "登録前の発注明細を破棄しますか？",
-            "破棄する", "入力に戻る", destructive: true);
-        e.Cancel = !bypassDiscardPrompt;
+        if (viewModel.IsSaving) return false;
+        return viewModel.Lines.Count == 0 || F_OrderNotice.Confirm(Window.GetWindow(this), "未保存の発注",
+            "登録前の発注明細を破棄して画面を離れますか？", "破棄して離れる", "入力に戻る", destructive: true);
     }
 
     private void QuantityUp_Click(object sender, RoutedEventArgs e) => StepQuantity(1);
@@ -86,7 +84,7 @@ public partial class F_HattyuRegister : Window
     private void Product_Click(object sender, RoutedEventArgs e)
     {
         if (viewModel.SelectedProduct is not { } product) return;
-        F_OrderNotice.Show(this, "商品詳細",
+        F_OrderNotice.Show(Window.GetWindow(this), "商品詳細",
             $"{product.DisplayCode}　{product.Name}\n仕入先　{product.MakerName}\n{viewModel.InventoryReferenceText}");
     }
 }

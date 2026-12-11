@@ -485,12 +485,12 @@ public sealed class PurchaseOrderDraftLine : ViewModelBase
 
 public sealed class PurchaseOrderRegisterViewModel : ViewModelBase
 {
-    private string quantityText = "1", feedback = "";
+    private string quantityText = "1", feedback = "", productSearchText = "";
     private IReadOnlyList<PurchaseMakerOption> makers = [];
     private IReadOnlyList<PurchaseProductOption> products = [];
     private PurchaseMakerOption? selectedMaker;
     private PurchaseProductOption? selectedProduct;
-    private (PurchaseOrderDraftLine Line, int Index)? removedLine;
+    private IReadOnlyList<(PurchaseOrderDraftLine Line, int Index)> removedLines = [];
     private DateTime? orderDate = DateTime.Today;
     private bool isLoading = true, isSaving;
     private bool hasDateInputError;
@@ -498,7 +498,15 @@ public sealed class PurchaseOrderRegisterViewModel : ViewModelBase
     public ObservableCollection<PurchaseOrderDraftLine> Lines { get; } = [];
     public IReadOnlyList<PurchaseMakerOption> Makers => makers;
     public IReadOnlyList<PurchaseProductOption> AvailableProducts => selectedMaker == null
-        ? [] : products.Where(x => x.MakerId == selectedMaker.Id).ToArray();
+        ? [] : products.Where(x => x.MakerId == selectedMaker.Id
+            && (string.IsNullOrWhiteSpace(ProductSearchText)
+                || x.SearchLabel.Contains(ProductSearchText.Trim(), StringComparison.CurrentCultureIgnoreCase)))
+            .ToArray();
+    public string ProductSearchText
+    {
+        get => productSearchText;
+        set { if (Set(ref productSearchText, value ?? "")) Notify(nameof(AvailableProducts)); }
+    }
     public PurchaseMakerOption? SelectedMaker
     {
         get => selectedMaker;
@@ -517,6 +525,7 @@ public sealed class PurchaseOrderRegisterViewModel : ViewModelBase
             if (!Set(ref selectedProduct, value)) return;
             Notify(nameof(InventoryReferenceText)); Notify(nameof(InventoryWarning));
             Notify(nameof(HasInventoryReference)); NotifyRegistrationState();
+            if (value != null) ProductSearchText = value.SearchLabel;
         }
     }
     public DateTime? OrderDate { get => orderDate; set { if (Set(ref orderDate, value?.Date)) NotifyRegistrationState(); } }
@@ -571,10 +580,12 @@ public sealed class PurchaseOrderRegisterViewModel : ViewModelBase
         && Lines.All(x => x.Product.Id != SelectedProduct.Id);
     public bool CanRegister => !IsLoading && !IsSaving && PurchaseOrderService.CanRegister && SelectedMaker != null
         && !HasDateInputError && OrderDate != null && Lines.Count > 0 && Lines.All(x => x.Quantity > 0 && x.Product.MakerId == SelectedMaker.Id);
-    public bool CanUndoRemove => !IsSaving && removedLine is { } removed && removed.Line.Product.MakerId == SelectedMaker?.Id
-        && Lines.All(x => x.Product.Id != removed.Line.Product.Id);
+    public bool CanUndoRemove => !IsSaving && removedLines.Count > 0
+        && removedLines.All(removed => removed.Line.Product.MakerId == SelectedMaker?.Id)
+        && removedLines.All(removed => Lines.All(x => x.Product.Id != removed.Line.Product.Id));
     public RelayCommand AddLineCommand { get; }
     public RelayCommand RemoveLineCommand { get; }
+    public RelayCommand RemoveAllLinesCommand { get; }
     public RelayCommand UndoRemoveCommand { get; }
 
     public PurchaseOrderRegisterViewModel() : this(loadOnCreate: true) { }
@@ -583,6 +594,7 @@ public sealed class PurchaseOrderRegisterViewModel : ViewModelBase
     {
         AddLineCommand = new RelayCommand(AddSelectedLine, () => CanAddLine);
         RemoveLineCommand = new RelayCommand(RemoveLine, parameter => !IsSaving && parameter is PurchaseOrderDraftLine);
+        RemoveAllLinesCommand = new RelayCommand(RemoveAllLines, () => !IsSaving && Lines.Count > 0);
         UndoRemoveCommand = new RelayCommand(UndoRemove, () => CanUndoRemove);
         Lines.CollectionChanged += (_, _) => { Notify(nameof(TotalLineCount)); Notify(nameof(TotalQuantity)); NotifyRegistrationState(); };
         if (loadOnCreate) _ = LoadCatalogAsync();
@@ -620,6 +632,7 @@ public sealed class PurchaseOrderRegisterViewModel : ViewModelBase
         Lines.Add(line);
         Feedback = "";
         SelectedProduct = null;
+        ProductSearchText = "";
         QuantityText = "1";
         NotifyRegistrationState();
     }
@@ -629,17 +642,28 @@ public sealed class PurchaseOrderRegisterViewModel : ViewModelBase
         if (parameter is not PurchaseOrderDraftLine line) return;
         var index = Lines.IndexOf(line);
         if (index < 0) return;
-        removedLine = (line, index);
+        removedLines = [(line, index)];
         line.PropertyChanged -= LineChanged;
         Lines.RemoveAt(index);
     }
 
+    private void RemoveAllLines()
+    {
+        if (IsSaving || Lines.Count == 0) return;
+        removedLines = Lines.Select((line, index) => (Line: line, Index: index)).ToArray();
+        foreach (var removed in removedLines) removed.Line.PropertyChanged -= LineChanged;
+        Lines.Clear();
+    }
+
     private void UndoRemove()
     {
-        if (!CanUndoRemove || removedLine is not { } removed) return;
-        removedLine = null;
-        removed.Line.PropertyChanged += LineChanged;
-        Lines.Insert(Math.Min(removed.Index, Lines.Count), removed.Line);
+        if (!CanUndoRemove) return;
+        foreach (var removed in removedLines.OrderBy(x => x.Index))
+        {
+            removed.Line.PropertyChanged += LineChanged;
+            Lines.Insert(Math.Min(removed.Index, Lines.Count), removed.Line);
+        }
+        removedLines = [];
     }
 
     private void LineChanged(object? sender, PropertyChangedEventArgs e)
@@ -679,7 +703,7 @@ public sealed class PurchaseOrderRegisterViewModel : ViewModelBase
     private void NotifyRegistrationState()
     {
         Notify(nameof(ValidationMessage)); Notify(nameof(CanAddLine)); Notify(nameof(CanRegister)); Notify(nameof(CanCancel));
-        AddLineCommand?.Refresh(); RemoveLineCommand?.Refresh(); UndoRemoveCommand?.Refresh();
+        AddLineCommand?.Refresh(); RemoveLineCommand?.Refresh(); RemoveAllLinesCommand?.Refresh(); UndoRemoveCommand?.Refresh();
     }
 }
 

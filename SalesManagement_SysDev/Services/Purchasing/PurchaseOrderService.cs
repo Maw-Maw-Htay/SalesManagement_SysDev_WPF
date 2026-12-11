@@ -15,7 +15,7 @@ public sealed record PurchaseProductOption(
 {
     public long PendingShelvingQuantity { get; init; }
     public string DisplayCode => string.IsNullOrWhiteSpace(Code) ? $"P-{Id:0000}" : Code;
-    public string SearchLabel => $"{DisplayCode}　{Name}";
+    public string SearchLabel => $"{DisplayCode}　{Name}　JAN {Code}";
 }
 
 public sealed record PurchaseOrderRecord(
