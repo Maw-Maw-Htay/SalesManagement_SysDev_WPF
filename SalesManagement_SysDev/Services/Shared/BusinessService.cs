@@ -92,6 +92,10 @@ public sealed partial class BusinessService
         if (!AppSession.CanManageOrders || AppSession.Employee?.EmId != employeeId)
         { message = "注文を確定する権限がありません。"; return false; }
 
+        try { StockMovementHistorySchemaInitializer.EnsureLocalDbReady(db); }
+        catch (Exception)
+        { message = "在庫履歴を準備できません。DB管理者に在庫履歴テーブルと書き込み権限の確認を依頼してください。"; return false; }
+
         using var tx = db.Database.BeginTransaction(IsolationLevel.Serializable);
         try
         {
@@ -101,8 +105,9 @@ public sealed partial class BusinessService
                 return false;
             }
 
-            var order = db.TChumons.Include(x => x.TChumonDetails)
-                .FirstOrDefault(x => x.ChId == id && x.ChFlag == 0);
+            var order = db.TChumons.FromSqlInterpolated(
+                    $"SELECT * FROM dbo.T_Chumon WITH (UPDLOCK, HOLDLOCK) WHERE ChID = {id}")
+                .Include(x => x.TChumonDetails).FirstOrDefault(x => x.ChFlag == 0);
             if (order == null) { message = "対象の注文は通常表示ではないか、存在しません。"; return false; }
             if ((order.ChStateFlag ?? 0) != 0) { message = "すでに確定済みの注文です。"; return false; }
             if (actor.Role != "管理者" && order.SoId != actor.SoId)
@@ -115,7 +120,10 @@ public sealed partial class BusinessService
             // Aggregate repeated product rows so the stock check and decrement use the full order quantity.
             var quantities = order.TChumonDetails.GroupBy(x => x.PrId)
                 .ToDictionary(g => g.Key, g => g.Sum(x => x.ChQuantity));
-            var stocks = db.TStocks.Where(x => x.StFlag == 0 && quantities.Keys.Contains(x.PrId)).ToList();
+            var productIds = quantities.Keys.Order().ToArray();
+            var stocks = productIds.SelectMany(productId => db.TStocks.FromSqlInterpolated(
+                    $"SELECT * FROM dbo.T_Stock WITH (UPDLOCK, HOLDLOCK) WHERE PrID = {productId}")
+                .Where(x => x.StFlag == 0).ToList()).ToList();
             if (stocks.GroupBy(x => x.PrId).Any(g => g.Count() != 1))
             { message = "商品在庫の登録状態を確認してください。"; return false; }
             foreach (var (productId, quantity) in quantities)
@@ -125,6 +133,9 @@ public sealed partial class BusinessService
                 { message = "在庫が不足しているため確定できません。"; return false; }
                 stock.StQuantity -= quantity;
             }
+
+            InventoryService.RecordStockMovement(db, employeeId, productIds,
+                InventoryActivityKind.OrderConfirmation, $"注文確定 CH-{order.ChId:000000} / 注文ID {order.ChId}");
 
             var outbound = new TSyukko
             {

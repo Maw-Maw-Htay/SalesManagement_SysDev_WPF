@@ -56,6 +56,8 @@ public partial class SalesManagementContext : DbContext
 
     internal DbSet<OrderDraftRecord> OrderDrafts => Set<OrderDraftRecord>();
 
+    internal DbSet<InventoryActivity> InventoryActivities => Set<InventoryActivity>();
+
     public virtual DbSet<TSale> TSales { get; set; }
 
     public virtual DbSet<TSaleDetail> TSaleDetails { get; set; }
@@ -89,6 +91,19 @@ public partial class SalesManagementContext : DbContext
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        modelBuilder.Entity<InventoryActivity>(entity =>
+        {
+            entity.ToTable("T_InventoryActivity", "dbo", table => table.HasCheckConstraint(
+                "CK_InventoryActivityMovement", "Kind NOT IN (3, 4) OR ([Before] IS NOT NULL AND [After] IS NOT NULL AND [Before] >= 0 AND [After] >= 0 AND [Before] <> [After])"));
+            entity.HasKey(row => row.Id);
+            entity.Property(row => row.ProductName).HasMaxLength(100);
+            entity.Property(row => row.ActorName).HasMaxLength(100);
+            entity.Property(row => row.Reason).HasMaxLength(240);
+            entity.HasIndex(row => new { row.BatchId, row.ProductId }).IsUnique();
+            entity.HasIndex(row => new { row.ProductId, row.Kind, row.OccurredAt });
+            entity.HasOne<MProduct>().WithMany().HasForeignKey(row => row.ProductId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
         modelBuilder.Entity<MClient>(entity =>
         {
             entity.HasKey(e => e.ClId).HasName("PK__M_Client__B1FCF8D58C35E4D2");

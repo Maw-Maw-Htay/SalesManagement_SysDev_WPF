@@ -493,9 +493,40 @@ internal static partial class Program
             using (var db = TestContext())
             {
                 var order = db.TChumons.Single(x => x.OrId == orderId);
+                db.Database.ExecuteSqlRaw("""
+                    CREATE TRIGGER dbo.TR_OrderUpdateChecks_FailInventoryHistory ON dbo.T_InventoryActivity
+                    AFTER INSERT AS BEGIN THROW 51001, 'Injected history write failure', 1; END
+                    """);
+                Check(!BusinessService.ConfirmChumonCore(db, order.ChId, 1, out _, out _),
+                    "order confirmation fails when shared inventory history cannot be saved");
+            }
+            using (var db = TestContext())
+            {
+                var order = db.TChumons.Single(x => x.OrId == orderId);
+                Check(db.TStocks.Single().StQuantity == 50 && order.ChStateFlag == 0
+                    && db.TSyukkos.All(x => x.OrId != orderId)
+                    && !db.InventoryActivities.Any(x => x.Kind == InventoryActivityKind.OrderConfirmation),
+                    "failed order history write rolls back stock, order state, outbound and history");
+                db.Database.ExecuteSqlRaw("DROP TRIGGER dbo.TR_OrderUpdateChecks_FailInventoryHistory");
+            }
+            using (var db = TestContext())
+            {
+                var order = db.TChumons.Single(x => x.OrId == orderId);
                 Check(BusinessService.ConfirmChumonCore(db, order.ChId, 1, out var reason, out var generatedId),
                     "confirm a linked order after product visibility changes: " + reason);
                 outboundId = generatedId!.Value;
+            }
+            using (var db = TestContext())
+            {
+                var order = db.TChumons.Single(x => x.OrId == orderId);
+                var movement = db.InventoryActivities.Single(x => x.Kind == InventoryActivityKind.OrderConfirmation);
+                Check(movement.ActorId == 1 && movement.OccurredAt != default && movement.Before == 50 && movement.After == 47
+                    && movement.Reason.Contains($"CH-{order.ChId:000000}", StringComparison.Ordinal),
+                    "order confirmation records its source order, actor, time and before/after stock");
+                Check(!BusinessService.ConfirmChumonCore(db, order.ChId, 1, out _, out _)
+                    && db.InventoryActivities.Count(x => x.Kind == InventoryActivityKind.OrderConfirmation) == 1
+                    && db.TStocks.Single().StQuantity == 47,
+                    "repeating order confirmation does not duplicate stock movement history");
             }
             using (var db = TestContext())
             {
@@ -503,6 +534,23 @@ internal static partial class Program
                 Check(confirmed.Succeeded && db.TStocks.Single().StQuantity == 48
                     && db.TArrivals.Count(x => x.OrId == orderId && x.SoId == customerOffice) == 1,
                     "outbound retains the order office after the customer moves without deducting stock twice: " + confirmed.Message);
+            }
+            using (var db = TestContext())
+            {
+                db.Database.ExecuteSqlRaw("""
+                    CREATE TRIGGER dbo.TR_OrderUpdateChecks_FailInventoryHistory ON dbo.T_InventoryActivity
+                    AFTER INSERT AS BEGIN THROW 51001, 'Injected history write failure', 1; END
+                    """);
+                Check(!WarehousingService.ConfirmShelfInContext(db, 1, inboundId, expected: null).Succeeded,
+                    "shelf confirmation fails when shared inventory history cannot be saved");
+            }
+            using (var db = TestContext())
+            {
+                Check(db.TStocks.Single().StQuantity == 48
+                    && db.TWarehousings.Single(x => x.WaId == inboundId).WaShelfFlag == 0
+                    && !db.InventoryActivities.Any(x => x.Kind == InventoryActivityKind.Receipt),
+                    "failed shelf history write rolls back stock, receipt state and history");
+                db.Database.ExecuteSqlRaw("DROP TRIGGER dbo.TR_OrderUpdateChecks_FailInventoryHistory");
             }
             using (var db = TestContext())
             {
@@ -514,9 +562,14 @@ internal static partial class Program
             }
             using (var db = TestContext())
             {
+                var movement = db.InventoryActivities.Single(x => x.Kind == InventoryActivityKind.Receipt);
+                Check(movement.ActorId == 1 && movement.OccurredAt != default && movement.Before == 48 && movement.After == 53
+                    && movement.Reason.Contains($"入庫ID {inboundId}", StringComparison.Ordinal),
+                    "shelf confirmation records its source receipt, actor, time and before/after stock");
                 Check(!WarehousingService.ConfirmShelfInContext(db, 1, inboundId, expected: null).Succeeded
-                    && db.TStocks.Single().StQuantity == 53,
-                    "repeating shelf confirmation does not add stock again");
+                    && db.TStocks.Single().StQuantity == 53
+                    && db.InventoryActivities.Count(x => x.Kind == InventoryActivityKind.Receipt) == 1,
+                    "repeating shelf confirmation does not duplicate stock or history");
             }
         }
         finally

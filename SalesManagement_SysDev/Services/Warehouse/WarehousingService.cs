@@ -139,6 +139,7 @@ public static class WarehousingService
 
         try
         {
+            StockMovementHistorySchemaInitializer.EnsureLocalDbReady(db);
             using var transaction = db.Database.BeginTransaction(IsolationLevel.Serializable);
             var actor = WarehouseActorResolver.Resolve(db, actorId);
             WarehouseActorResolver.EnsureCanUse(actor);
@@ -195,6 +196,9 @@ public static class WarehousingService
                     return Denied("在庫数量が保存可能な範囲を超えるため棚入れできません。");
                 stock.StQuantity = (int)nextQuantity;
             }
+
+            InventoryService.RecordStockMovement(db, actor!.EmployeeId, productIds,
+                InventoryActivityKind.Receipt, $"棚入れ確定 入庫ID {receipt.WaId} / 発注ID {receipt.HaId}");
 
             receipt.WaShelfFlag = ConfirmedState;
             receipt.WaDate = receiptDate;

@@ -1,11 +1,54 @@
 using System.Data;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 
 namespace SalesManagement_SysDev;
 
 public static partial class InventoryService
 {
+    internal static void RecordStockMovement(SalesManagementContext db, int employeeId,
+        IReadOnlyCollection<int> productIds, InventoryActivityKind kind, string reference)
+    {
+        var transaction = db.Database.CurrentTransaction
+            ?? throw new InvalidOperationException("在庫履歴には在庫更新と同じトランザクションが必要です。");
+        using (var command = db.Database.GetDbConnection().CreateCommand())
+        {
+            command.Transaction = transaction.GetDbTransaction();
+            command.CommandText = "SELECT CASE WHEN OBJECT_ID(N'dbo.T_InventoryActivity', N'U') IS NOT NULL AND OBJECT_ID(N'dbo.CK_InventoryActivityMovement', N'C') IS NOT NULL THEN 1 ELSE 0 END";
+            if (command.ExecuteScalar() is not 1)
+                throw new InvalidOperationException("在庫移動履歴テーブルが未準備です。");
+        }
+
+        var changes = db.ChangeTracker.Entries<TStock>()
+            .Where(entry => productIds.Contains(entry.Entity.PrId) && entry.Entity.StFlag == 0
+                && (entry.State == EntityState.Added || entry.Property(row => row.StQuantity).IsModified))
+            .Select(entry => new
+            {
+                entry.Entity.PrId,
+                Before = entry.State == EntityState.Added ? 0 : entry.OriginalValues.GetValue<int>(nameof(TStock.StQuantity)),
+                After = entry.Entity.StQuantity
+            }).Where(row => row.Before != row.After).ToArray();
+        if (changes.Length == 0) return;
+
+        var actor = db.MEmployees.AsNoTracking().Where(row => row.EmId == employeeId && row.EmFlag == 0)
+            .Select(row => new { row.EmId, row.SoId, row.EmName }).SingleOrDefault()
+            ?? throw new InvalidOperationException("在庫履歴の操作担当者を確認できません。");
+        var ids = changes.Select(row => row.PrId).ToArray();
+        var names = db.MProducts.AsNoTracking().Where(row => ids.Contains(row.PrId))
+            .ToDictionary(row => row.PrId, row => row.PrName);
+        if (names.Count != ids.Length) throw new InvalidOperationException("在庫履歴の商品を確認できません。");
+        var batch = Guid.NewGuid();
+        var now = DateTimeOffset.UtcNow;
+        foreach (var change in changes)
+            db.InventoryActivities.Add(new InventoryActivity
+            {
+                BatchId = batch, ProductId = change.PrId, ProductName = names[change.PrId], OccurredAt = now,
+                Kind = kind, Before = change.Before, After = change.After, Reason = reference,
+                ActorId = actor.EmId, ActorOfficeId = actor.SoId, ActorName = actor.EmName
+            });
+    }
+
     private const int ActiveStockFlag = 0;
     private const int HiddenStockFlag = 2;
 
