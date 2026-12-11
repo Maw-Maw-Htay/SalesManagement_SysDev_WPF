@@ -1,3 +1,4 @@
+using System.Collections.Specialized;
 using System.Diagnostics;
 using System.Reflection;
 using System.Windows;
@@ -67,13 +68,13 @@ internal static partial class Program
     private static void CheckPermissions()
     {
         AppSession.Employee = Employee("物流");
-        Check(ProductService.CanView && !ProductService.CanEdit, "logistics can view but not edit products");
-        Check(!ProductService.CanViewHidden && !ProductService.CanViewOrders,
-            "logistics cannot see hidden products or customer order details");
+        Check(ProductService.CanView && ProductService.CanEdit, "logistics can maintain products");
+        Check(ProductService.CanViewHidden && !ProductService.CanViewOrders,
+            "logistics can view hidden products and cannot view order details");
+        AppSession.Employee = Employee("営業");
         var denied = ProductService.Create(1, new ProductInput(null, "", 0, 0, "", "", default, -1, -1));
         Check(!denied.Succeeded && denied.Message.Contains("権限"), "product write rejects unauthorized role before database access");
-        AppSession.Employee = Employee("営業");
-        Check(ProductService.CanView && ProductService.CanEdit && ProductService.CanViewHidden, "sales can maintain products and view hidden products");
+        Check(!ProductService.CanView && !ProductService.CanEdit && !ProductService.CanViewHidden, "sales cannot access product management");
         AppSession.Employee = Employee("管理者");
         Check(ProductService.CanEdit && ProductService.CanViewHidden, "administrator can maintain products and view hidden products");
         AppSession.Employee = null;
@@ -87,14 +88,15 @@ internal static partial class Program
         Check((row with { Quantity = 0 }).RecordedUnitPrice == null, "missing quantity never substitutes the master price");
         var unknown = new OrderDetailItemRow(new OrderDetailLine { Quantity = 0, Subtotal = 100, HasKnownUnitPrice = false }, 1);
         Check(unknown.DisplayUnitPrice == null && unknown.Subtotal == 100m, "shared detail preserves the amount and marks an unavailable unit price");
-        Check(ProductService.HiddenFlag == 1 && ProductService.IsRestorable(1, null)
-            && ProductService.IsRestorable(2, "旧WPFの記録") && !ProductService.IsRestorable(2, null) && !ProductService.IsRestorable(0, "理由"),
+        Check(ProductService.HiddenFlag == 2 && ProductService.IsRestorable(1)
+            && ProductService.IsRestorable(2) && !ProductService.IsRestorable(0) && !ProductService.IsRestorable(3),
             "only recognized product hide states can be restored");
     }
 
     private static void CheckWindows(bool renderPreview)
     {
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+        SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
         AppSession.Employee = Employee("管理者");
         try
         {
@@ -105,7 +107,7 @@ internal static partial class Program
             var rows = Enumerable.Range(1, 47).Select(id => new ProductRowData(id, $"{4900000000000L + id}", $"試験商品 {id}", 1, "試験メーカー",
                 id == 3 ? 2 : 1, id == 3 ? "パソコン / モバイル" : "周辺機器 / ケーブル", "MODEL", "黒", new DateTime(2025, 1, id % 10 + 1),
                 id * 1000, 10, id == 3 ? 2 : id == 4 ? null : 30, id >= 46 ? ProductService.HiddenFlag : ProductService.ActiveFlag,
-                id >= 46 ? "試験理由" : null)).ToArray();
+                id == 46 ? "試験理由" : null)).ToArray();
             var catalog = new ProductCatalog(rows, [new(1, "試験メーカー")], [new(1, "周辺機器 / ケーブル"), new(2, "パソコン / モバイル")]);
             var vm = (ProductManagementViewModel)Create(typeof(ProductManagementViewModel), (Func<ProductCatalog>)(() => catalog));
             var view = (ProductManagementView)Create(typeof(ProductManagementView), vm);
@@ -159,8 +161,19 @@ internal static partial class Program
             vm.ReleaseFrom = new DateTime(2025, 1, 7); vm.ReleaseTo = new DateTime(2025, 1, 2);
             WaitFor(() => vm.FilterError.Contains("発売日") && vm.Rows.Count == 0, "reversed release date range shows validation");
             vm.ClearConditions();
+            int selectionNotifications = 0;
+            vm.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(vm.SelectedCount)) selectionNotifications++; };
             vm.SelectAllVisible(true);
             Check(vm.Rows.Count == 10 && vm.PageNumber == 1 && vm.SelectedRows.Count == 45, "clear resets the page while select all covers filtered pages");
+            Check(selectionNotifications == 1 && vm.VisibleSelectionState == true,
+                "bulk selection publishes one final selection update across all pages");
+            int pageResets = 0;
+            vm.Rows.CollectionChanged += (_, e) => { if (e.Action == NotifyCollectionChangedAction.Reset) pageResets++; };
+            var reload = vm.LoadAsync();
+            WaitFor(() => reload.IsCompleted, "product catalog reload completes");
+            reload.GetAwaiter().GetResult();
+            Check(pageResets == 1 && vm.SelectedRows.Count == 45,
+                "a catalog reload publishes the page once and retains eligible selections");
             Check(rows[3].Inventory.QuantityText == "未登録" && rows[2].Inventory.Condition == InventoryCondition.Low,
                 "product stock display distinguishes missing balances and uses the inventory rules");
 
@@ -175,7 +188,7 @@ internal static partial class Program
             Check(relatedGrid.IsReadOnly && relatedGrid.Columns.Count == 8 && relatedGrid.Columns.Any(x => Equals(x.Header, "顧客名")),
                 "related orders reuse the read-only history grid with line-level columns");
             Check(Descendants(detail).OfType<Button>().Any(x => Equals(x.Content, "表示を復元"))
-                && !Descendants(detail).OfType<Button>().Any(x => Equals(x.Content, "非表示にする")), "hidden detail offers restore only");
+                && !Descendants(detail).OfType<Button>().Any(x => Equals(x.Content, "非表示にする")), "hidden detail without a reason offers restore");
             tabs.SelectedIndex = 1; detail.UpdateLayout();
             Check(Descendants(detail).OfType<TextBlock>().Any(x => x.Text == "安全在庫数"), "stock tab exposes the stored threshold");
             if (renderPreview) SavePreview(detail, "product-stock");
@@ -188,9 +201,50 @@ internal static partial class Program
                 "registration prevents incomplete save and has no current-stock input");
             if (renderPreview) SavePreview(editor, "product-registration");
             editor.Close();
+            CheckInventoryScreen(host);
             host.Close();
         }
         finally { AppSession.Employee = null; app.Shutdown(); }
+    }
+
+    private static void CheckInventoryScreen(Window host)
+    {
+        var date = new DateTime(2025, 1, 1);
+        var catalog = Enumerable.Range(1, 52).Select(id => new InventoryRowData(id, id, "",
+            $"試験商品 {id}", "試験メーカー", "試験分類", "型番", "白", date,
+            id == 6 ? 32 : id == 10 ? 40 : 60, 50, 0)).ToArray();
+        Task<InventoryPage> LoadPage(InventoryFilters filters, int page, int pageSize, bool includeSummary, CancellationToken cancellation)
+        {
+            var matches = catalog.Where(row => !filters.Condition.HasValue || row.Condition == filters.Condition).ToArray();
+            var counts = includeSummary ? new InventorySummary(52, 50, 2, 0, 3072) : null;
+            return Task.FromResult(new InventoryPage(matches.Skip((page - 1) * pageSize).Take(pageSize).ToArray(), matches.Length, page, counts));
+        }
+
+        var vm = (InventoryManagementViewModel)Create(typeof(InventoryManagementViewModel),
+            (Func<InventoryFilters, int, int, bool, CancellationToken, Task<InventoryPage>>)LoadPage);
+        var view = (InventoryManagementView)Create(typeof(InventoryManagementView), vm);
+        host.Width = 1040;
+        host.Height = 560;
+        host.Content = view;
+        var grid = (DataGrid)view.FindName("InventoryGrid");
+        WaitFor(() => grid.Items.Count == 20, "inventory starts with one page of active products");
+        grid.ScrollIntoView(grid.Items[19]);
+        host.UpdateLayout();
+        var originalRows = vm.Rows;
+        ((MenuItem)view.FindName("LowTab")).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        WaitFor(() => grid.Items.Count == 2, "inventory shortage tab binds exactly two records");
+        host.UpdateLayout();
+        WaitFor(() => Descendants(grid).OfType<DataGridRow>()
+            .Where(row => row.IsVisible && row.Item is InventoryRowData)
+            .Select(row => ((InventoryRowData)row.Item).ProductId).SequenceEqual(new[] { 6, 10 }),
+            "inventory displays each shortage row once after scrolling the previous page");
+        Check(!ReferenceEquals(originalRows, vm.Rows) && originalRows.Count == 20,
+            "inventory gives the grid a complete replacement page without mutating the previous page");
+        var export = Descendants(view).OfType<Button>()
+            .Single(button => System.Windows.Automation.AutomationProperties.GetName(button) == "CSV出力");
+        Check(export.IsEnabled, "inventory offers CSV export for the loaded page");
+        vm.QuickSearch = "新しい条件";
+        Check(!export.IsEnabled, "inventory cannot export stale results while the updated search is pending");
     }
 
     private static void CheckLiveData()
@@ -208,7 +262,7 @@ internal static partial class Program
             }
             ActAs("管理者");
             var catalog = ProductService.Load();
-            Check(catalog.Products.Count == db.MProducts.Count() && catalog.Products.Any(x => x.ManagementFlag == ProductService.HiddenFlag),
+            Check(catalog.Products.Count == db.MProducts.Count() && catalog.Products.Any(x => ProductService.IsRestorable(x.ManagementFlag)),
                 "live catalog uses the verified product status flags and real records");
             CheckSharedStock(db);
             var line = db.TOrderDetails.AsNoTracking().Where(x => x.OrQuantity > 0)
@@ -226,8 +280,7 @@ internal static partial class Program
             Check(ProductOrderHistory.ReadDetail(line.PrId, line.OrId)?.Lines.Any(x => x.ProductId == line.PrId) == true
                 && ProductOrderHistory.ReadDetail(int.MaxValue, line.OrId) == null, "live detail navigation rechecks the product-order relationship");
             ActAs("営業");
-            var salesOffice = AppSession.Employee!.SoId;
-            Check(ProductOrderHistory.ReadPage(line.PrId, 1).Total == query.Count(x => x.Or.SoId == salesOffice), "live sales order history is restricted by order office");
+            Check(!ProductService.CanViewOrders, "sales cannot access order history through product management");
         }
         finally { AppSession.Employee = null; }
     }

@@ -31,6 +31,8 @@ internal static partial class Program
     private static void CheckReceivingUi(bool render)
     {
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+        var previousContext = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
         AppSession.Employee = Employee("管理者");
         try
         {
@@ -130,7 +132,12 @@ internal static partial class Program
             confirm.Close();
             host.Close();
         }
-        finally { AppSession.Employee = null; app.Shutdown(); }
+        finally
+        {
+            AppSession.Employee = null;
+            app.Shutdown();
+            SynchronizationContext.SetSynchronizationContext(previousContext);
+        }
     }
 
     private static void CheckReceivingRead()

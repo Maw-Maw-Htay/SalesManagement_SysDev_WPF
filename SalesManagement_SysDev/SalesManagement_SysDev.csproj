@@ -9,6 +9,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="OrderUpdateChecks" />
     <PackageReference Include="Microsoft.EntityFrameworkCore" Version="7.0.20" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="7.0.20" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Tools" Version="7.0.20">
@@ -19,6 +20,11 @@
 
   <ItemGroup>
     <Content Include="Resources\Lucide\LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
+    <EmbeddedResource Include="Data\Database\PreparePurchaseSchema.sql" LogicalName="SalesManagement.PreparePurchaseSchema.sql" />
+    <EmbeddedResource Include="Data\Database\PrepareStockHideHistory.sql" LogicalName="SalesManagement.PrepareStockHideHistory.sql" />
+    <EmbeddedResource Include="Data\Database\PrepareStockMovementHistory.sql" LogicalName="SalesManagement.PrepareStockMovementHistory.sql" />
+    <None Update="ProductImages\*.png;ProductImages\*.jpg;ProductImages\*.jpeg"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
 <ItemGroup>
