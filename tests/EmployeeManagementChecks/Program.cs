@@ -74,7 +74,7 @@ internal static class Program
     {
         AppSession.Employee = Employee("営業");
         Check(!EmployeeService.CanManage, "sales role cannot administer employees");
-        Check(!EmployeeService.Create(1, "社員", "000", 1, 1, "a123").Succeeded, "employee creation rejects unauthorized callers before database access");
+        Check(!EmployeeService.Create(1, 2, "社員", "000", 1, 1, "a123").Succeeded, "employee creation rejects unauthorized callers before database access");
         AppSession.Employee = Employee("物流");
         Check(!EmployeeService.CanManage, "logistics role cannot administer employees");
         AppSession.Employee = Employee("管理者");
@@ -165,6 +165,14 @@ internal static class Program
             Check(vm.CanHide, "a single visible non-self employee can be selected for the existing hide flow");
             vm.PageNumber = 2;
             Check(vm.SelectedCount == 0 && !vm.CanHide, "moving pages cannot leave a hidden action target selected");
+            var eligibleRows = vm.Rows.Where(x => x.IsSelectable).Take(2).ToArray();
+            foreach (var row in eligibleRows) row.IsSelected = true;
+            Check(vm.SelectedCount == 2, "two eligible employees on the current page can be selected");
+            int selectionNotifications = 0;
+            vm.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(vm.SelectedCount)) selectionNotifications++; };
+            vm.ClearSelection();
+            Check(selectionNotifications == 1 && vm.SelectedCount == 0 && !vm.CanHide,
+                "clearing employee selection publishes one final selection update");
 
             var detail = new EmployeeDetail(rows[21], []);
             var detailDialog = (Window)Create(assembly.GetType("SalesManagement_SysDev.EmployeeDetailDialog")!, detail, true, host);
