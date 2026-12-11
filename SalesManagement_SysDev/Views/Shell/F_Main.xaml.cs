@@ -89,7 +89,7 @@ public partial class F_Main : Window
         Add("商品管理", "Product", () => ShowListPage(() => new F_Product()), ProductService.CanView);
         Add("社員管理", "Employee", () => ShowListPage(() => new F_Employee()), AppSession.IsAdmin);
         AddCategory("システム管理");
-        Add("履歴管理", "History", ShowHistoryManagement, AppSession.IsAdmin || AppSession.IsSales, supportsUnreadBadge: true);
+        Add("履歴管理", "History", ShowHistoryManagement, AppSession.IsAdmin || AppSession.IsSales || AppSession.IsLogistics, supportsUnreadBadge: true);
         if (navigationItems.TryGetValue("履歴管理", out historyNavigationItem))
         {
             historyNavigationItem.UnreadCount = HistoryNotificationService.UnreadCount;
@@ -171,7 +171,10 @@ public partial class F_Main : Window
     }
 
     private void ShowHistoryManagement()
-        => ShowHistoryManagement(new HistoryManagementView(OpenOrderFromHistory, HistoryNotificationService.MarkAllRead));
+    {
+        if (AppSession.IsLogistics) new HiddenHistoryWindow(this).ShowDialog();
+        else ShowHistoryManagement(new HistoryManagementView(OpenOrderFromHistory, HistoryNotificationService.MarkAllRead));
+    }
 
     internal void ShowEmployeeHistory(int? employeeId)
     {
