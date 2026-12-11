@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
@@ -199,6 +199,7 @@ internal static class Program
             Check(model.ShowSearchError && model.Rows.Count == 0 && !model.CanExport, "Invalid date ranges clear the results and disable export");
 
             var registerModel = (PurchaseOrderRegisterViewModel)New(typeof(PurchaseOrderRegisterViewModel), false);
+            Check(!registerModel.HasUnsavedChanges, "untouched form does not require discard confirmation");
             var item = new PurchaseProductOption(1, 1, "", "商品", "仕入先", 5, 3, 0);
             typeof(PurchaseOrderRegisterViewModel).GetField("products", BindingFlags.Instance | BindingFlags.NonPublic)!
                 .SetValue(registerModel, new[] { item, item with { Id = 2, Code = "1234567890123", Name = "JAN検索商品" } });
@@ -219,6 +220,12 @@ internal static class Program
             registerModel.ProductSearchText = "P-0001";
             Check(registerModel.AvailableProducts.Count == 1 && registerModel.AvailableProducts[0].Id == 1,
                 "registration product suggestions can be found by product code");
+            foreach (var keyword in new[] { "P-0002", "JAN検索商品", "1234567890123" })
+            {
+                registerModel.ProductSearchText = keyword;
+                Check(registerModel.AvailableProducts.Single().Id == 2,
+                    $"same JAN-bearing product is found by {keyword}");
+            }
             registerModel.ProductSearchText = "";
             registerModel.AddSelectedLine();
             registerModel.Lines[0].QuantityText = "0";
@@ -243,6 +250,30 @@ internal static class Program
             registerHost.Show();
             Pump();
             Check(Descendants<DataGrid>(register).Single().IsReadOnly, "Registration entry loads with a controlled line template");
+            registerModel.RemoveAllLinesCommand.Execute(null);
+            registerModel.QuantityText = "12";
+            registerModel.OrderDate = DateTime.Today.AddDays(-1);
+            Check(registerModel.HasUnsavedChanges && registerModel.Lines.Count == 0,
+                "changed form requires confirmation even with zero details");
+            bool ApproveNavigation(bool discard)
+            {
+                var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(50) };
+                timer.Tick += (_, _) =>
+                {
+                    var notice = app.Windows.OfType<F_OrderNotice>().FirstOrDefault();
+                    if (notice == null) return;
+                    timer.Stop();
+                    notice.DialogResult = discard;
+                };
+                timer.Start();
+                var approved = register.TryApproveNavigation();
+                timer.Stop();
+                return approved;
+            }
+            Check(!ApproveNavigation(false) && registerModel.QuantityText == "12"
+                && registerModel.OrderDate == DateTime.Today.AddDays(-1) && registerModel.SelectedMaker?.Id == 1,
+                "return to input prevents navigation and preserves zero-detail inputs");
+            Check(ApproveNavigation(true), "discard permits navigation with zero details");
             registerHost.Close();
 
             var purchase = new PurchaseOrderDetail(orders[0], Enumerable.Range(1, 44)

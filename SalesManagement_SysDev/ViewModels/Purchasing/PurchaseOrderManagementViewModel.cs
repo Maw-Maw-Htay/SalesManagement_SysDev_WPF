@@ -1,4 +1,4 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using System.Globalization;
 using System.ComponentModel;
 using System.Windows.Media;
@@ -470,7 +470,7 @@ public sealed class PurchaseOrderDraftLine : ViewModelBase
         set { if (Set(ref quantityText, value)) Notify(nameof(Quantity)); }
     }
     public int Quantity => int.TryParse(QuantityText, out var quantity) && quantity > 0 ? quantity : 0;
-    public string Code => Product.Code.Length == 0 ? $"P-{Product.Id:0000}" : Product.Code;
+    public string Code => Product.DisplayCode;
     public string Name => Product.Name;
     public string MakerName => Product.MakerName;
     public int StockQuantity => Product.StockQuantity;
@@ -491,6 +491,8 @@ public sealed class PurchaseOrderRegisterViewModel : ViewModelBase
     private PurchaseMakerOption? selectedMaker;
     private PurchaseProductOption? selectedProduct;
     private IReadOnlyList<(PurchaseOrderDraftLine Line, int Index)> removedLines = [];
+    private readonly DateTime initialDate = DateTime.Today;
+    private int? initialMakerId;
     private DateTime? orderDate = DateTime.Today;
     private bool isLoading = true, isSaving;
     private bool hasDateInputError;
@@ -505,7 +507,7 @@ public sealed class PurchaseOrderRegisterViewModel : ViewModelBase
     public string ProductSearchText
     {
         get => productSearchText;
-        set { if (Set(ref productSearchText, value ?? "")) Notify(nameof(AvailableProducts)); }
+        set { if (Set(ref productSearchText, value ?? "")) { Notify(nameof(AvailableProducts)); NotifyRegistrationState(); } }
     }
     public PurchaseMakerOption? SelectedMaker
     {
@@ -538,6 +540,9 @@ public sealed class PurchaseOrderRegisterViewModel : ViewModelBase
     public string Feedback { get => feedback; private set => Set(ref feedback, value); }
     public bool IsLoading { get => isLoading; private set { if (Set(ref isLoading, value)) NotifyRegistrationState(); } }
     public bool IsSaving { get => isSaving; private set { if (Set(ref isSaving, value)) NotifyRegistrationState(); } }
+    public bool HasUnsavedChanges => Lines.Count > 0 || SelectedMaker?.Id != initialMakerId
+        || OrderDate != initialDate || HasDateInputError || SelectedProduct != null
+        || !string.IsNullOrWhiteSpace(ProductSearchText) || QuantityText != "1";
     public bool CanCancel => !IsSaving;
     public bool HasInventoryReference => SelectedProduct != null;
     public string InventoryReferenceText => SelectedProduct is { } product
@@ -610,7 +615,11 @@ public sealed class PurchaseOrderRegisterViewModel : ViewModelBase
             makers = catalog.Makers;
             products = catalog.Products;
             Notify(nameof(Makers)); Notify(nameof(AvailableProducts));
-            if (SelectedMaker == null && makers.Count == 1) SelectedMaker = makers[0];
+            if (SelectedMaker == null && makers.Count == 1)
+            {
+                initialMakerId = makers[0].Id;
+                SelectedMaker = makers[0];
+            }
             Feedback = makers.Count == 0 ? "利用できるメーカーがありません。メーカーと商品マスタを確認してください。" : "";
         }
         catch (Exception ex)
@@ -702,7 +711,7 @@ public sealed class PurchaseOrderRegisterViewModel : ViewModelBase
 
     private void NotifyRegistrationState()
     {
-        Notify(nameof(ValidationMessage)); Notify(nameof(CanAddLine)); Notify(nameof(CanRegister)); Notify(nameof(CanCancel));
+        Notify(nameof(HasUnsavedChanges)); Notify(nameof(ValidationMessage)); Notify(nameof(CanAddLine)); Notify(nameof(CanRegister)); Notify(nameof(CanCancel));
         AddLineCommand?.Refresh(); RemoveLineCommand?.Refresh(); RemoveAllLinesCommand?.Refresh(); UndoRemoveCommand?.Refresh();
     }
 }

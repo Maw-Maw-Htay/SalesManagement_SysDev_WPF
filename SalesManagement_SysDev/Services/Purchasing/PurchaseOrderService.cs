@@ -1,4 +1,4 @@
-using System.Data;
+﻿using System.Data;
 using Microsoft.EntityFrameworkCore;
 
 namespace SalesManagement_SysDev;
@@ -14,7 +14,7 @@ public sealed record PurchaseProductOption(
     int OutstandingPurchaseQuantity)
 {
     public long PendingShelvingQuantity { get; init; }
-    public string DisplayCode => string.IsNullOrWhiteSpace(Code) ? $"P-{Id:0000}" : Code;
+    public string DisplayCode => $"P-{Id:0000}";
     public string SearchLabel => $"{DisplayCode}　{Name}　JAN {Code}";
 }
 

@@ -1,4 +1,4 @@
-using System.Windows;
+﻿using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 
@@ -58,8 +58,8 @@ public partial class F_HattyuRegister : UserControl, IDisposable
     public bool TryApproveNavigation()
     {
         if (viewModel.IsSaving) return false;
-        return viewModel.Lines.Count == 0 || F_OrderNotice.Confirm(Window.GetWindow(this), "未保存の発注",
-            "登録前の発注明細を破棄して画面を離れますか？", "破棄して離れる", "入力に戻る", destructive: true);
+        return !viewModel.HasUnsavedChanges || F_OrderNotice.Confirm(Window.GetWindow(this), "未保存の発注",
+            "登録前の発注の入力内容を破棄して画面を離れますか？", "破棄して離れる", "入力に戻る", destructive: true);
     }
 
     private void QuantityUp_Click(object sender, RoutedEventArgs e) => StepQuantity(1);
