@@ -308,10 +308,15 @@ internal static class Program
             }
             Check(rows.All(x => !string.IsNullOrWhiteSpace(x.Reason) && (x.HiddenAt.HasValue || x.Timestamp == "未記録")), $"{module}: unrecorded values");
         }
+        var combined = await HiddenHistoryService.ReadAsync("すべて");
+        Check(combined.Count == expected.Values.Sum(), "all modules: combined count matches individual modules");
+        foreach (var sample in combined.Take(3))
+            Check((await HiddenHistoryService.ReadAsync("すべて", sample.Number)).Any(x => x.Module == sample.Module && x.Id == sample.Id), "all modules: cross-module number search");
         foreach (var actor in actors.Where(x => x.Po.PoName is "営業" or "物流"))
         {
             AppSession.Employee = actor;
             var allowed = HiddenHistoryService.GetModules(actor.Po.PoName);
+            Check((await HiddenHistoryService.ReadAsync("すべて")).All(x => allowed.Contains(x.Module)), $"{actor.Po.PoName}: aggregate excludes denied modules");
             foreach (var module in expected.Keys)
             {
                 if (!allowed.Contains(module))

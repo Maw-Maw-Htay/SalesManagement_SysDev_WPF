@@ -88,7 +88,7 @@ public static class HiddenHistoryService
                 WHERE {condition} {scope}
                   AND (@keyword=N'' OR CHARINDEX(@keyword, {code})>0 OR CONVERT(nvarchar(12), {id})=@keyword
                     OR CHARINDEX(@keyword, {source.Name})>0 OR CHARINDEX(@keyword, {reason})>0)
-                ORDER BY {date} DESC, {id} DESC
+                ORDER BY {(audit.Length == 0 ? "" : date + " DESC, ")}{id} DESC
                 """;
             var rows = new List<HiddenHistoryRow>();
             await using var reader = await command.ExecuteReaderAsync(token);
