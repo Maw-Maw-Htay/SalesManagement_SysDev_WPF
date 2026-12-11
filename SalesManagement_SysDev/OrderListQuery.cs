@@ -36,6 +36,7 @@ public sealed class OrderListRow : ViewModelBase
     public DateTime? DeliveryDate { get; init; }
     public string DueDate => DeliveryDate?.ToString("yyyy-MM-dd") ?? "未設定";
     public string DateSummary => $"受注日 {OrderDateLabel}\n納期 {DueDate}";
+    internal int CustomerId { get; init; }
     public string CustomerName { get; init; } = "";
     public string OfficeName { get; init; } = "";
     public int OfficeId { get; init; }
@@ -106,22 +107,44 @@ internal static class OrderListQuery
         }).ToArray();
     }
 
-    internal static IQueryable<OrderExportRow> ExportRows(SalesManagementContext db, OrderListRequest request,
-        int? officeScope, IReadOnlyList<int> selectedIds)
+    internal static IQueryable<TOrder> FilterForExport(SalesManagementContext db, OrderListRequest request,
+        int? officeScope, IReadOnlyList<int>? selectedIds = null)
     {
         var query = ApplyStatusTab(Filter(db, request.Criteria, officeScope), request.Tab);
-        if (selectedIds.Count > 0)
-        {
-            // A single SQL parameter also supports selections spanning many pages.
-            var ids = db.Database.SqlQuery<int>(
-                $"SELECT [Value] FROM OPENJSON({JsonSerializer.Serialize(selectedIds)}) WITH ([Value] int '$')");
-            query = query.Where(order => ids.Contains(order.OrId));
-        }
+        if (selectedIds is null) return query;
+        var ids = db.Database.SqlQuery<int>(
+            $"SELECT [Value] FROM OPENJSON({JsonSerializer.Serialize(selectedIds)}) WITH ([Value] int '$')");
+        return query.Where(order => ids.Contains(order.OrId));
+    }
 
-        return Sort(Project(query), request.Sort, request.Direction)
-            .Select(row => new OrderExportRow(row.OrderId, row.OrderDate, row.DeliveryDate, row.CustomerName,
+    internal static IQueryable<OrderExportRow> ExportRows(SalesManagementContext db, OrderListRequest request,
+        IQueryable<TOrder> query, bool includeDetails, bool includeSummary)
+    {
+        if (includeDetails)
+        {
+            var matchingIds = query.Select(order => order.OrId);
+            query = db.TOrders.AsNoTracking().Where(order => matchingIds.Contains(order.OrId));
+        }
+        var rows = Sort(Project(query), request.Sort, request.Direction);
+        if (!includeDetails)
+            return rows.Select(row => new OrderExportRow(row.OrderId, row.OrderDate, row.DeliveryDate, row.CustomerName,
                 row.LineCount, row.EmployeeName, row.OfficeName, row.Subtotal,
-                row.ManagementFlag == 2 ? "非表示" : row.StateFlag == 1 ? "確定" : "未確定"));
+                row.ManagementFlag == 2 ? "非表示" : row.StateFlag == 1 ? "確定" : "未確定") { CustomerId = row.CustomerId });
+
+        return rows.Select(row => new OrderExportRow(row.OrderId, row.OrderDate, includeSummary ? row.DeliveryDate : null,
+            row.CustomerName, includeSummary ? row.LineCount : 0, includeSummary ? row.EmployeeName : "",
+            includeSummary ? row.OfficeName : "", includeSummary ? row.Subtotal : 0m,
+            includeSummary ? (row.ManagementFlag == 2 ? "非表示" : row.StateFlag == 1 ? "確定" : "未確定") : "")
+        {
+            CustomerId = includeSummary ? row.CustomerId : null,
+            Lines = db.TOrderDetails.AsNoTracking()
+                .Where(detail => detail.OrId == row.OrderId && (detail.OrQuantity != 0 || detail.OrTotalPrice != 0m))
+                .OrderBy(detail => detail.OrDetailId)
+                .Select(detail => new OrderExportLine(
+                    detail.Pr.PrJcode == null || detail.Pr.PrJcode.Trim() == "" ? detail.Pr.PrModelNumber : detail.Pr.PrJcode,
+                    detail.Pr.PrName, detail.OrQuantity, detail.OrTotalPrice, null))
+                .ToList()
+        });
     }
 
     internal static int PageCount(int total, int size) => total == 0 ? 1 : (total - 1) / size + 1;
@@ -151,7 +174,7 @@ internal static class OrderListQuery
 
     private static IQueryable<OrderListRow> Project(IQueryable<TOrder> query) => query.Select(order => new OrderListRow
     {
-        OrderId = order.OrId, OrderDate = order.OrDate, DeliveryDate = order.OrDeliveryDate,
+        OrderId = order.OrId, OrderDate = order.OrDate, DeliveryDate = order.OrDeliveryDate, CustomerId = order.ClId,
         CustomerName = order.Cl.ClName, OfficeId = order.SoId, OfficeName = order.So.SoName,
         EmployeeName = order.Em.EmName, EmployeeInOffice = order.Em.SoId == order.SoId && order.Em.EmFlag == 0,
         StateFlag = order.OrStateFlag ?? 0, ManagementFlag = order.OrFlag, HasLinkedOrder = order.TChumons.Any(),

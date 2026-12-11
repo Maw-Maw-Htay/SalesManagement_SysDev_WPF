@@ -126,7 +126,8 @@ internal static partial class Program
     private static string[][] ExportCsv(OrderListRequest list, IReadOnlyList<int>? orders = null, IReadOnlyList<Guid>? drafts = null, int? expectedQueries = null)
     {
         var path = Path.Combine(ExportDirectory(), "query-result.csv");
-        var request = new OrderExportRequest(list, orders ?? [], drafts ?? [], OrderExportActor.Capture());
+        var scope = orders is not null || drafts is not null ? OrderExportScope.Selected : OrderExportScope.SearchResults;
+        var request = new OrderExportRequest(list, scope, orders ?? [], drafts ?? [], OrderExportActor.Capture());
         using var observer = new ExportCommands();
         Wait(Task.Run(() => OrderExportService.SaveAsync(request, path, OrderExportFormat.Csv, overwrite: true, ExportFixtureDate, default)));
         if (expectedQueries is int count)
@@ -145,6 +146,7 @@ internal static partial class Program
 
     private static void CheckOrderExportFiles(bool benchmark)
     {
+        CheckOrderExportSettings();
         var directory = ExportDirectory();
         foreach (var (format, extension) in new[] { (OrderExportFormat.Csv, ".csv"), (OrderExportFormat.Excel, ".xlsx"), (OrderExportFormat.Pdf, ".pdf") })
         {
@@ -161,8 +163,8 @@ internal static partial class Program
         var csvPath = Path.Combine(directory, "受注一覧_検証.csv");
         var csv = ReadExportCsv(csvPath);
         Check(File.ReadAllBytes(csvPath).AsSpan(0, 3).SequenceEqual(new byte[] { 0xef, 0xbb, 0xbf })
-            && csv.Length == 73 && csv[0].SequenceEqual(OrderExportService.Headers), "CSV has a UTF-8 BOM and all nine Japanese headers");
-        Check(csv[1][3] == "' ＝1+1,\"受注\"\r\n備考" && csv[2][3] == "髙﨑・𠮷田電機株式会社" && csv[1][7] == "1359",
+            && csv.Length == 73 && csv[0].SequenceEqual(OrderExportService.Headers), "CSV has a UTF-8 BOM and all ten Japanese headers");
+        Check(csv[1][4] == "' ＝1+1,\"受注\"\r\n備考" && csv[2][4] == "髙﨑・𠮷田電機株式会社" && csv[1][8] == "1359",
             "CSV escapes quotes, commas and line breaks, protects formulas and preserves Japanese text and numeric yen");
         XNamespace spreadsheet = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
         using (var workbook = ZipFile.OpenRead(Path.Combine(directory, "受注一覧_検証.xlsx")))
@@ -171,19 +173,88 @@ internal static partial class Program
             var xml = XDocument.Load(worksheet);
             var rows = xml.Descendants(spreadsheet + "row").ToArray();
             var cells = rows[1].Elements(spreadsheet + "c").ToArray();
-            Check(rows.Length == 73 && xml.Descendants(spreadsheet + "autoFilter").Single().Attribute("ref")?.Value == "A1:I73"
+            Check(rows.Length == 73 && xml.Descendants(spreadsheet + "autoFilter").Single().Attribute("ref")?.Value == "A1:J73"
                 && xml.Descendants(spreadsheet + "pane").Single().Attribute("state")?.Value == "frozen",
                 "Excel workbook retains all rows, column filtering and the frozen header");
-            Check(cells.Select(cell => cell.Attribute("r")?.Value).SequenceEqual("ABCDEFGHI".Select(column => $"{column}2"))
-                && cells[1].Element(spreadsheet + "v") != null && cells[4].Value == "1" && cells[7].Value == "1359"
-                && cells[3].Attribute("t")?.Value == "inlineStr" && cells[3].Value == " ＝1+1,\"受注\"\r\n備考",
+            Check(cells.Select(cell => cell.Attribute("r")?.Value).SequenceEqual("ABCDEFGHIJ".Select(column => $"{column}2"))
+                && cells[1].Element(spreadsheet + "v") != null && cells[5].Value == "1" && cells[8].Value == "1359"
+                && cells[4].Attribute("t")?.Value == "inlineStr" && cells[4].Value == " ＝1+1,\"受注\"\r\n備考",
                 "Excel uses typed dates, numbers and inert text");
         }
         var pdf = Encoding.Latin1.GetString(File.ReadAllBytes(Path.Combine(directory, "受注一覧_検証.pdf")));
         Check(pdf.StartsWith("%PDF-1.7", StringComparison.Ordinal) && pdf.Contains("/MediaBox [0 0 841.89 595.28]")
             && pdf.Contains("/FontFile2") && pdf.Contains("/ToUnicode") && pdf.Contains("/Count 4"),
             "PDF is A4 landscape, spans pages and embeds a Unicode font");
+        CheckCombinedOrderExport(directory);
         CheckAtomicOrderExport(directory);
+    }
+
+    private static void CheckOrderExportSettings()
+    {
+        var settings = new OrderExportSettingsViewModel(OrderStatusTab.All, 2);
+        settings.SetCounts(new OrderExportCounts(25, 42));
+        Check(settings.Scope == OrderExportScope.Selected && settings.SelectedLabel.Contains("2件", StringComparison.Ordinal)
+            && settings.SearchLabel.Contains("25件", StringComparison.Ordinal) && settings.AllLabel.Contains("42件", StringComparison.Ordinal)
+            && settings.CanSave,
+            "export settings preview checked rows and current/all result counts before save");
+        settings.Scope = OrderExportScope.SearchResults;
+        settings.Content = OrderExportContent.Combined;
+        Check(settings.Preview.Contains("25件", StringComparison.Ordinal) && settings.Preview.Contains("2シート", StringComparison.Ordinal),
+            "combined Excel preview reflects the selected search-result count");
+        settings.Format = OrderExportFormat.Csv;
+        Check(!settings.CanCombine && settings.Content == OrderExportContent.List,
+            "CSV permits a single content type and resets combined output");
+        settings.Content = OrderExportContent.Details;
+        Check(settings.Preview.Contains("商品別明細", StringComparison.Ordinal), "CSV preview identifies a product-detail-only output");
+    }
+
+    private static void CheckCombinedOrderExport(string directory)
+    {
+        var rows = ExportFixtureRows(3);
+        var csvPath = Path.Combine(directory, "受注明細_検証.csv");
+        Wait(Task.Run(async () =>
+        {
+            await using var stream = File.Create(csvPath);
+            await OrderExportService.WriteAsync(stream, OrderExportFormat.Csv, rows, ExportFixtureDate, default,
+                OrderExportContent.Details);
+        }));
+        var details = ReadExportCsv(csvPath);
+        Check(details.Length == 4 && details[0].SequenceEqual(OrderExportService.DetailHeaders)
+            && details.Skip(1).All(row => row[3].StartsWith("SKU-", StringComparison.Ordinal) && row[4] == "サンプル商品"),
+            "CSV can export product details as a separate one-content file");
+
+        var excelPath = Path.Combine(directory, "受注一覧明細_検証.xlsx");
+        Wait(Task.Run(async () =>
+        {
+            await using var stream = File.Create(excelPath);
+            await OrderExportService.WriteAsync(stream, OrderExportFormat.Excel, ExportFixtureRows(3), ExportFixtureDate, default,
+                OrderExportContent.Combined);
+        }));
+        using (var workbook = ZipFile.OpenRead(excelPath))
+        {
+            var sheetNames = XDocument.Load(workbook.GetEntry("xl/workbook.xml")!.Open())
+                .Descendants().Where(element => element.Name.LocalName == "sheet")
+                .Select(element => element.Attribute("name")?.Value).ToArray();
+            var summary = XDocument.Load(workbook.GetEntry("xl/worksheets/sheet1.xml")!.Open());
+            var lineSheet = XDocument.Load(workbook.GetEntry("xl/worksheets/sheet2.xml")!.Open());
+            Check(sheetNames.SequenceEqual(["受注一覧", "受注明細"])
+                && summary.Descendants().Count(element => element.Name.LocalName == "row") == 4
+                && lineSheet.Descendants().Count(element => element.Name.LocalName == "row") == 4
+                && lineSheet.ToString().Contains("SKU-001", StringComparison.Ordinal),
+                "Excel combined output contains summary and product detail sheets");
+        }
+
+        var pdfPath = Path.Combine(directory, "受注一覧明細_検証.pdf");
+        Wait(Task.Run(async () =>
+        {
+            await using var stream = File.Create(pdfPath);
+            await OrderExportService.WriteAsync(stream, OrderExportFormat.Pdf, ExportFixtureRows(3), ExportFixtureDate, default,
+                OrderExportContent.Combined);
+        }));
+        var pdf = Encoding.Latin1.GetString(File.ReadAllBytes(pdfPath));
+        Check(pdf.StartsWith("%PDF-1.7", StringComparison.Ordinal)
+            && pdf.Contains("/FontFile2") && pdf.Contains("/Count 2"),
+            "PDF combined output has summary and product detail sections");
     }
 
     private static async IAsyncEnumerable<OrderExportRow> ExportFixtureRows(int count, Action? sampleMemory = null)
@@ -194,7 +265,8 @@ internal static partial class Program
             if (id % 512 == 0) sampleMemory?.Invoke();
             yield return new OrderExportRow(id, ExportFixtureDate.Date, id % 2 == 0 ? null : ExportFixtureDate.AddDays(7).Date,
                 id == 1 ? " ＝1+1,\"受注\"\r\n備考" : id == 2 ? "髙﨑・𠮷田電機株式会社" : "北大阪サンプル電機株式会社",
-                id, "生田徳次郎", "北大阪営業所", 1235, id % 2 == 0 ? "確定" : "未確定");
+                id, "生田徳次郎", "北大阪営業所", 1235, id % 2 == 0 ? "確定" : "未確定")
+            { Lines = [new OrderExportLine("SKU-" + id.ToString("000", CultureInfo.InvariantCulture), "サンプル商品", 1, 1235, null)] };
         }
     }
 

@@ -21,22 +21,31 @@ public sealed partial class F_OrderManagement
         isHistoryView = showHistory;
         NavigationOwner = navigationOwner;
         InitializeComponent();
-        Closed += (_, _) => { keywordRefreshTimer.Stop(); activeOrderQuery?.Cancel(); orderExportCancellation?.Cancel(); };
+        Closed += (_, _) =>
+        {
+            keywordRefreshTimer.Stop();
+            activeOrderQuery?.Cancel();
+            CloseOrderExportSettings(restoreFocus: false);
+            orderExportCancellation?.Cancel();
+        };
         viewModel = new OrderManagementViewModel(
             () => ClearFilters(null, new RoutedEventArgs()),
             () => ConfirmSelected(null, new RoutedEventArgs()),
             () => HideSelected(null, new RoutedEventArgs()),
             ids => _ = ChangeOrderVisibilityAsync(ids, restore: true),
             tokens => _ = DeleteDraftsAsync(tokens), showHistory, ImportCsv, PrintFilteredOrders,
-            page => _ = LoadRowsAsync(page), SaveOrders, () => appliedOrderRequest != null && !isHistoryView);
+            page => _ = LoadRowsAsync(page), SaveOrders, () => appliedOrderRequest != null && !isHistoryView && orderExportDialog == null);
         orderRoot.DataContext = viewModel;
         orderRoot.Unloaded += (_, _) =>
         {
+            CloseOrderExportSettings(restoreFocus: false);
             orderExportCancellation?.Cancel();
             viewModel.SetExportNotice();
         };
         viewModel.PropertyChanged += (_, e) =>
         {
+            if (e.PropertyName == nameof(OrderManagementViewModel.SelectionText))
+                orderExportDialog?.Settings.UpdateSelectionCount(CheckedExportCount);
             if (e.PropertyName == nameof(OrderManagementViewModel.SortDirection)) UpdateSortHeaders();
             if (e.PropertyName != nameof(OrderManagementViewModel.IsFiltersExpanded) || viewModel.IsFiltersExpanded) return;
             customerSuggestionPopup.IsOpen = false;
@@ -203,11 +212,13 @@ public sealed partial class F_OrderManagement
 
     private void OpenOrderFileMenu(object sender, RoutedEventArgs e)
     {
-        if (sender is Button { ContextMenu: { } menu } button)
-        {
-            menu.PlacementTarget = button;
-            menu.IsOpen = true;
-        }
+        if (Window.GetWindow(orderFileButton)?.Content is not FrameworkElement client) return;
+        var menu = orderFileButton.ContextMenu;
+        CloseRowMenu();
+        menu.PlacementTarget = orderFileButton;
+        OrderRowMenuPlacement.Configure(menu, orderFileButton, client);
+        menu.IsOpen = true;
+        e.Handled = true;
     }
 
     private void OrderRootSizeChanged(object sender, SizeChangedEventArgs e)
