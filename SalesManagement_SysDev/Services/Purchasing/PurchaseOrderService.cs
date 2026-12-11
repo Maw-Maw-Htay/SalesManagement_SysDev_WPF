@@ -1,5 +1,6 @@
 using System.Data;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 
 namespace SalesManagement_SysDev;
 
@@ -68,12 +69,16 @@ public sealed record PurchaseReceiptRecord(int Id, int OrderId, DateTime? Date, 
 public sealed record PurchaseOrderDetail(PurchaseOrderRecord Order, IReadOnlyList<PurchaseOrderLineRecord> Lines)
 {
     public IReadOnlyList<PurchaseReceiptRecord> Receipts { get; init; } = [];
+    public DateTime? RequestedReceiptDate { get; init; }
     public string SupplierPhone { get; init; } = "";
     public string OfficeName { get; init; } = "";
     public string OfficePhone { get; init; } = "";
 }
 public sealed record PurchaseOrderSummary(int Total, int Outstanding, int FullyReceived);
-public sealed record PurchaseCatalog(IReadOnlyList<PurchaseMakerOption> Makers, IReadOnlyList<PurchaseProductOption> Products);
+public sealed record PurchaseCatalog(IReadOnlyList<PurchaseMakerOption> Makers, IReadOnlyList<PurchaseProductOption> Products)
+{
+    public bool SupportsRequestedReceiptDate { get; init; }
+}
 public sealed record PurchaseOrderDirectory(
     IReadOnlyList<PurchaseOrderRecord> Orders,
     IReadOnlyList<PurchaseMakerOption> Makers,
@@ -317,6 +322,7 @@ public static partial class PurchaseOrderService
         var detail = new PurchaseOrderDetail(order, lines)
         {
             Receipts = QueryReceipts(db, actor!.IsAdministrator, actor.OfficeId, orderId).ToArray(),
+            RequestedReceiptDate = ReadRequestedReceiptDate(db, orderId),
             SupplierPhone = contact?.MaPhone ?? "",
             OfficeName = contact?.SoName ?? "",
             OfficePhone = contact?.SoPhone ?? ""
@@ -343,6 +349,44 @@ public static partial class PurchaseOrderService
             .Select(x => new PurchaseReceiptRecord(x.WaId, x.HaId, x.WaDate, x.Ha.Ma.MaName,
                 x.Em == null ? "未記録" : x.Em.EmName, x.WaShelfFlag, x.WaFlag,
                 x.TWarehousingDetails.Sum(d => (int?)d.WaQuantity) ?? 0));
+    }
+
+    private static bool HasRequestedReceiptDateColumn(SalesManagementContext db) =>
+        ReadRequestedReceiptDateScalar(db, """
+            SELECT CASE WHEN COL_LENGTH(N'dbo.T_Hattyu', N'HaRequestedReceiptDate') IS NULL THEN 0 ELSE 1 END;
+            """) is int value && value == 1;
+
+    private static DateTime? ReadRequestedReceiptDate(SalesManagementContext db, int orderId)
+    {
+        // Keep the optional legacy column reference dynamic so details remain readable before the SQL is applied.
+        var value = ReadRequestedReceiptDateScalar(db, """
+            IF COL_LENGTH(N'dbo.T_Hattyu', N'HaRequestedReceiptDate') IS NOT NULL
+                EXEC sys.sp_executesql
+                    N'SELECT HaRequestedReceiptDate FROM dbo.T_Hattyu WHERE HaID = @id',
+                    N'@id int', @id = @purchaseId;
+            """, orderId);
+        return value is DateTime date ? date : null;
+    }
+
+    private static object? ReadRequestedReceiptDateScalar(SalesManagementContext db, string sql, int? orderId = null)
+    {
+        db.Database.OpenConnection();
+        try
+        {
+            using var command = db.Database.GetDbConnection().CreateCommand();
+            command.Transaction = db.Database.CurrentTransaction?.GetDbTransaction();
+            command.CommandText = sql;
+            if (orderId is int id)
+            {
+                var parameter = command.CreateParameter();
+                parameter.ParameterName = "@purchaseId";
+                parameter.DbType = DbType.Int32;
+                parameter.Value = id;
+                command.Parameters.Add(parameter);
+            }
+            return command.ExecuteScalar();
+        }
+        finally { db.Database.CloseConnection(); }
     }
 
     public static string FormatCode(int id) => $"PO-{id:000000}";

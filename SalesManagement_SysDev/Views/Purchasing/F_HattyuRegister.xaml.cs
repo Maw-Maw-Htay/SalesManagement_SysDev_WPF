@@ -78,10 +78,16 @@ public partial class F_HattyuRegister : Window
     private void Date_Invalid(object sender, System.Windows.Controls.DatePickerDateValidationErrorEventArgs e)
     {
         e.ThrowException = false;
-        viewModel.HasDateInputError = true;
+        SetDateInputError(sender, true);
     }
-    private void Date_Changed(object sender, System.Windows.Controls.SelectionChangedEventArgs e) => viewModel.HasDateInputError = false;
-    private void Date_Editing(object sender, TextCompositionEventArgs e) => viewModel.HasDateInputError = false;
+    private void Date_Changed(object sender, System.Windows.Controls.SelectionChangedEventArgs e) => SetDateInputError(sender, false);
+    private void Date_Editing(object sender, TextCompositionEventArgs e) => SetDateInputError(sender, false);
+
+    private void SetDateInputError(object sender, bool invalid)
+    {
+        if (ReferenceEquals(sender, RequestedReceiptDateInput)) viewModel.HasRequestedReceiptDateInputError = invalid;
+        else viewModel.HasDateInputError = invalid;
+    }
 
     private void Product_Click(object sender, RoutedEventArgs e)
     {

@@ -162,7 +162,7 @@ public static partial class PurchaseOrderService
     }
 
     public static PurchaseOperationResult Register(int actorId, int makerId, DateTime? orderDate,
-        IReadOnlyList<PurchaseLineInput> lines)
+        IReadOnlyList<PurchaseLineInput> lines, DateTime? requestedReceiptDate = null)
     {
         if (!CanRegister) return Denied("発注を登録する権限がありません。");
         if (ValidateRegistration(makerId, orderDate, lines) is { } validation) return Denied(validation);
@@ -185,6 +185,8 @@ public static partial class PurchaseOrderService
                 .Select(x => x.PrId).ToHashSet();
             if (eligibleProductIds.Count != productIds.Length)
                 return Denied("選択した商品とメーカーの組み合わせが無効です。商品を再選択してください。");
+            if (requestedReceiptDate.HasValue && !HasRequestedReceiptDateColumn(db))
+                return Denied("入庫希望日を保存するにはデータベースの更新が必要です。管理者に希望日列の準備SQLの実行を依頼してください。");
 
             var order = new THattyu
             {
@@ -203,6 +205,13 @@ public static partial class PurchaseOrderService
             };
             db.THattyus.Add(order);
             db.SaveChanges();
+            if (requestedReceiptDate is { } desiredDate)
+            {
+                db.Database.ExecuteSqlInterpolated($"""
+                    UPDATE dbo.T_Hattyu SET HaRequestedReceiptDate = {desiredDate.Date} WHERE HaID = {order.HaId};
+                    IF @@ROWCOUNT <> 1 THROW 51000, N'入庫希望日を保存できませんでした。', 1;
+                    """);
+            }
             transaction.Commit();
             return new(true, order.HaId, $"発注 {FormatCode(order.HaId)} を登録しました。入庫・在庫数は変更していません。");
         }

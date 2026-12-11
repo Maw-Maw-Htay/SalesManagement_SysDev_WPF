@@ -39,8 +39,15 @@
                                 <ComboBox ItemsSource="{Binding Makers}" DisplayMemberPath="Name" SelectedItem="{Binding SelectedMaker}"
                                           TextSearch.TextPath="Name" IsTextSearchEnabled="True" Style="{StaticResource FilterCombo}" AutomationProperties.Name="仕入先" />
                                 <TextBlock Text="発注日 *" Style="{StaticResource PurchaseEntryLabel}" />
-                                <DatePicker SelectedDate="{Binding OrderDate, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource FilterDate}"
+                                <DatePicker x:Name="OrderDateInput" SelectedDate="{Binding OrderDate, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource FilterDate}"
                                             DateValidationError="Date_Invalid" SelectedDateChanged="Date_Changed" PreviewTextInput="Date_Editing" AutomationProperties.Name="発注日" />
+                                <TextBlock Text="入庫希望日" Style="{StaticResource PurchaseEntryLabel}" />
+                                <DatePicker x:Name="RequestedReceiptDateInput" SelectedDate="{Binding RequestedReceiptDate, UpdateSourceTrigger=PropertyChanged}"
+                                            Style="{StaticResource FilterDate}" IsEnabled="{Binding SupportsRequestedReceiptDate}"
+                                            DateValidationError="Date_Invalid" SelectedDateChanged="Date_Changed" PreviewTextInput="Date_Editing"
+                                            AutomationProperties.Name="入庫希望日（任意）" ToolTip="{Binding RequestedReceiptDateHint}" ToolTipService.ShowOnDisabled="True" />
+                                <TextBlock Text="{Binding RequestedReceiptDateHint}" Foreground="{StaticResource OrderSecondaryText}"
+                                           FontSize="12" TextWrapping="Wrap" Margin="0,4,0,0" />
                                 <TextBlock Text="発注担当者" Style="{StaticResource PurchaseEntryLabel}" />
                                 <TextBlock Text="{Binding EmployeeName}" />
                                 <TextBlock Text="担当者の現在の営業所" Style="{StaticResource PurchaseEntryLabel}" />
