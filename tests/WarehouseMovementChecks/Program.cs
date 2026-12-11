@@ -45,6 +45,7 @@ internal static partial class Program
                 return 0;
             }
             CheckSearchAndTabs();
+            CheckPendingReceiptMapping();
             CheckValidationAndTransitions();
             CheckPermissionsAndHideReason();
             CheckOutboundUi();
@@ -53,6 +54,16 @@ internal static partial class Program
         }
         catch (Exception ex) { Console.Error.WriteLine(ex); return 1; }
         finally { AppSession.Employee = null; }
+    }
+
+    private static void CheckPendingReceiptMapping()
+    {
+        using var db = new SalesManagementContext();
+        var mapping = db.Model.FindEntityType(typeof(TWarehousing))!;
+        var sql = db.TWarehousings.Select(row => row.Em == null ? "未設定" : row.Em.EmName).ToQueryString();
+        Check(mapping.FindProperty(nameof(TWarehousing.EmId))!.IsNullable
+            && sql.Contains("LEFT JOIN [M_Employee]", StringComparison.Ordinal),
+            "pending receipts allow an unassigned employee and appear in lists");
     }
 
     private static void CheckReadOnlyDatabase(int employeeId, int officeId)
@@ -94,10 +105,17 @@ internal static partial class Program
             employee.EmHiredate = DateTime.Today;
             employee.EmPhone = "";
             employee.EmPassword = "";
-            var customer = new MClient { ClName = "テスト顧客", So = office, ClAddress = "", ClPhone = "", ClPostal = "", ClFax = "" };
+            var logistics = Employee("物流");
+            logistics.EmId = 11;
+            logistics.So = office;
+            logistics.EmHiredate = DateTime.Today;
+            logistics.EmPhone = "";
+            logistics.EmPassword = "";
+            var otherOffice = new MSalesOffice { SoName = "別営業所", SoAddress = "", SoPhone = "", SoPostal = "", SoFax = "" };
+            var customer = new MClient { ClName = "テスト顧客", So = office, ClAddress = "", ClPhone = "", ClPostal = "", ClFax = "", ClFlag = 1 };
             var product = new MProduct
             {
-                PrName = "テスト商品", PrModelNumber = "TEST", PrColor = "", PrReleaseDate = DateTime.Today,
+                PrName = "テスト商品", PrModelNumber = "TEST", PrColor = "", PrReleaseDate = DateTime.Today, PrFlag = 1,
                 Sc = new MSmallClassification { ScName = "分類", Mc = new MMajorClassification { McName = "分類" } },
                 Ma = new MMaker { MaName = "仕入先", MaAddress = "", MaPhone = "", MaPostal = "", MaFax = "" }
             };
@@ -106,14 +124,15 @@ internal static partial class Program
                 TChumonDetails = [new TChumonDetail { Pr = product, ChQuantity = 5 }] };
             var outbound = new TSyukko { Or = salesOrder, Cl = customer, So = office, SyStateFlag = 0,
                 TSyukkoDetails = [new TSyukkoDetail { Pr = product, SyQuantity = 5 }] };
-            db.AddRange(order, outbound, new TStock { Pr = product, StQuantity = 12 });
+            db.AddRange(order, outbound, logistics, otherOffice, new TStock { Pr = product, StQuantity = 12 });
             db.SaveChanges();
-            AppSession.Employee = employee;
             db.ChangeTracker.Clear();
+            CheckOutboundScope(db, logistics, outbound, otherOffice.SoId);
+            AppSession.Employee = employee;
             var confirm = typeof(OutboundService).GetMethod("ConfirmInContext", BindingFlags.Static | BindingFlags.NonPublic)!;
             WarehouseMovementOperationResult Confirm() => (WarehouseMovementOperationResult)confirm.Invoke(null, [db, employee.EmId, outbound.SyId])!;
             var result = Confirm();
-            Check(result.Succeeded, $"Isolated outbound confirmation succeeds: {result.Message}");
+            Check(result.Succeeded, $"Outbound confirmation accepts a legacy hidden customer and product: {result.Message}");
             db.ChangeTracker.Clear();
             var arrival = db.TArrivals.AsNoTracking().Include(x => x.TArrivalDetails).Single();
             Check(arrival.ArId == result.RelatedRecordId && arrival.ArStateFlag == 0 && arrival.ArDate == null && arrival.EmId == null
@@ -132,6 +151,49 @@ internal static partial class Program
                 "Existing arrival independently blocks another confirmation even for a pending outbound");
         }
         finally { db.Database.EnsureDeleted(); }
+    }
+
+    private static void CheckOutboundScope(SalesManagementContext db, MEmployee logistics, TSyukko outbound, int otherOfficeId)
+    {
+        const string connectionVariable = "SALESMANAGEMENT_CONNECTION_STRING";
+        var previousConnection = Environment.GetEnvironmentVariable(connectionVariable);
+        Environment.SetEnvironmentVariable(connectionVariable, db.Database.GetConnectionString());
+        AppSession.Employee = logistics;
+        try
+        {
+            Check(OutboundService.LoadDetail(outbound.SyId) != null,
+                "The legacy database allows a logistics employee to view their own office");
+            db.Database.ExecuteSqlRaw("""
+                CREATE TABLE dbo.T_OutboundOfficeScope (
+                    WarehouseOfficeId int NOT NULL,
+                    DestinationOfficeId int NOT NULL,
+                    PRIMARY KEY (WarehouseOfficeId, DestinationOfficeId)
+                );
+                """);
+            db.Database.ExecuteSqlInterpolated($"""
+                INSERT dbo.T_OutboundOfficeScope (WarehouseOfficeId, DestinationOfficeId)
+                VALUES ({logistics.SoId}, {logistics.SoId}), ({logistics.SoId}, {otherOfficeId});
+                """);
+            Check(OutboundService.Load().Records.Any(record => record.Id == outbound.SyId)
+                && OutboundService.LoadDetail(outbound.SyId) != null,
+                "Listing and detail accept the explicitly registered office");
+            db.Database.ExecuteSqlInterpolated($"""
+                DELETE dbo.T_OutboundOfficeScope
+                WHERE WarehouseOfficeId = {logistics.SoId} AND DestinationOfficeId = {logistics.SoId};
+                """);
+            Check(OutboundService.Load().Records.Count == 0 && OutboundService.LoadDetail(outbound.SyId) == null,
+                "An explicit grant for another office does not include the employee's own office");
+            db.Database.ExecuteSqlInterpolated($"""
+                DELETE dbo.T_OutboundOfficeScope WHERE WarehouseOfficeId = {logistics.SoId};
+                """);
+            var confirmation = OutboundService.Confirm(logistics.EmId, outbound.SyId);
+            var hide = OutboundService.Hide(logistics.EmId, outbound.SyId, "範囲テスト");
+            Check(OutboundService.Load().Records.Count == 0 && OutboundService.LoadDetail(outbound.SyId) == null
+                && !confirmation.Succeeded && confirmation.Message.Contains("許可された営業所")
+                && !hide.Succeeded && hide.Message.Contains("許可された営業所"),
+                "Removing the last grant denies listing, detail, confirmation and hiding");
+        }
+        finally { Environment.SetEnvironmentVariable(connectionVariable, previousConnection); }
     }
 
     private static void CheckOutboundUi()
@@ -281,8 +343,12 @@ internal static partial class Program
         Check(WarehouseMovementRules.ValidateConfirmation(2, 0) != null, "hidden records cannot be confirmed");
         Check(WarehouseMovementRules.ValidateConfirmation(0, 1) != null, "duplicate confirmation is rejected");
         Check(WarehouseMovementRules.ValidateConfirmation(0, null) != null, "unknown confirmation state is rejected");
-        Check(WarehouseMovementRules.ValidateHide(0, 0) != null, "unconfirmed records cannot be hidden");
+        Check(WarehouseMovementRules.ValidateHide(0, 0) == null, "unconfirmed records can be hidden");
         Check(WarehouseMovementRules.ValidateHide(0, 1) == null, "confirmed records may be hidden");
+        var hiddenReceipt = Record(WarehouseMovementKind.Inbound, 1, 0, 2) with { HiddenReason = "入力誤り" };
+        Check(WarehousingService.IsRestorable(hiddenReceipt), "an unconfirmed hidden receipt with a reason can be restored");
+        Check(!WarehousingService.IsRestorable(hiddenReceipt with { HiddenReason = null }),
+            "an unconfirmed hidden receipt without a reason remains ineligible for restore");
         Check(WarehouseMovementRules.ValidateHide(2, 1) != null, "already hidden records cannot be hidden again");
         Check(WarehouseMovementRules.ValidateLines([]) != null, "empty movement details are rejected");
         Check(WarehouseMovementRules.ValidateLines([new(10, 0)]) != null, "zero line quantity is rejected");
@@ -306,8 +372,8 @@ internal static partial class Program
     {
         AppSession.Employee = Employee("物流");
         Check(WarehousingService.CanView && OutboundService.CanConfirm, "logistics can view and confirm warehouse movements");
-        Check(!WarehousingService.CanHide && !OutboundService.CanViewHidden, "logistics cannot hide records or view hidden records");
-        Check(!WarehousingService.Hide(10, 1, "理由").Succeeded, "unauthorized hide is denied before database access");
+        Check(WarehousingService.CanHide && OutboundService.CanHide && !OutboundService.CanViewHidden, "logistics may hide warehouse movements in their office");
+        Check(!WarehousingService.Hide(999, 1, "理由").Succeeded, "unauthorized hide is denied before database access");
         Check(!OutboundService.Confirm(10, 0).Succeeded, "authorized movement confirm rejects an invalid id before database access");
 
         AppSession.Employee = Employee("営業");
