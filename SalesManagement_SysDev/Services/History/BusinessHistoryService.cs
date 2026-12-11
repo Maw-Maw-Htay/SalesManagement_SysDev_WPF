@@ -5,7 +5,7 @@ namespace SalesManagement_SysDev;
 public sealed record BusinessHistoryRow(string Module, int Id, string Number, DateTime? Date, string Target,
     string RelatedNumber, string State, string Management, string Office)
 {
-    public string DateText => Date?.ToString("yyyy/MM/dd") ?? "未記録";
+    public string DateText => Date?.ToString(Module == "在庫管理" ? "yyyy/MM/dd HH:mm" : "yyyy/MM/dd") ?? "未記録";
 }
 
 /// <summary>Current completed business records, kept separate from recorded audit events.</summary>
@@ -38,6 +38,15 @@ public static class BusinessHistoryService
                 .Select(x => new { x.ChId, x.ChDate, x.Cl.ClName, x.OrId, x.ChFlag, x.So.SoName }).ToListAsync(token);
             return records.Select(x => new BusinessHistoryRow(module, x.ChId, $"CH-{x.ChId:000000}", x.ChDate,
                 x.ClName, $"ORD-{x.OrId:000000}", "確定済み", Management(x.ChFlag), x.SoName)).ToArray();
+        }
+        if (module == "在庫管理")
+        {
+            var activities = db.InventoryActivities.AsNoTracking().Where(x => isAdmin || x.ActorOfficeId == office)
+                .OrderByDescending(x => x.OccurredAt).ThenByDescending(x => x.Id).ToList();
+            return activities.Select(x => new BusinessHistoryRow(module, checked((int)Math.Min(x.Id, int.MaxValue)),
+                $"STK-{x.Id:000000}", x.OccurredAt.ToOffset(OrderHistoryService.JapanOffset).DateTime, x.ProductName,
+                $"{x.Before:N0} → {x.After:N0}", x.Reason, $"実行者: {x.ActorName} / 承認者ID: {x.ApproverId}",
+                $"拠点ID: {x.ActorOfficeId}")).ToArray();
         }
 
         return await Task.Run<IReadOnlyList<BusinessHistoryRow>>(() => module switch

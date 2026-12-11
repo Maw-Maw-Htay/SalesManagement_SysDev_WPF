@@ -284,3 +284,12 @@ CREATE TABLE dbo.T_OutboundOfficeScope
 -- 実際のアプリ用DBユーザーまたはロール名に置き換えてください。
 -- GRANT INSERT ON dbo.T_StockHideHistory TO [アプリ用ロール];
 ```
+
+在庫数の手動調整には変更理由（200文字以内）と、実行者とは別の有効な管理者によるID・パスワード承認が必要です。変更前後の数量、理由、実行者・営業所、承認者、UTC日時を `dbo.T_InventoryActivity` に記録し、在庫数量の更新と同じトランザクションで保存します。記録に失敗した場合は在庫数量も更新しません。在庫の表示状態は調整では変更しません。「在庫移動履歴」から管理者は全件、物流担当は自拠点で実行された調整を参照できます。
+
+履歴テーブルがない環境では、DB管理者が接続先DBを選択して [在庫調整履歴テーブル準備SQL](Data/Database/PrepareInventoryActivity.sql) を実行してください。アプリ用DBユーザーまたはロールには、`dbo.T_InventoryActivity` の `SELECT` と `INSERT` 権限が必要です。
+
+```sql
+-- 実際のアプリ用DBユーザーまたはロール名に置き換えてください。
+-- GRANT SELECT, INSERT ON dbo.T_InventoryActivity TO [アプリ用ロール];
+```

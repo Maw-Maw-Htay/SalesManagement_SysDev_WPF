@@ -40,5 +40,17 @@ public partial class SalesManagementContext
             entity.HasIndex(x => x.OrderId);
             // No foreign key: retain the recorded facts when an order or master record changes.
         });
+        modelBuilder.Entity<InventoryActivity>(entity =>
+        {
+            entity.ToTable("T_InventoryActivity", table => table.HasCheckConstraint("CK_InventoryActivityAdjustment",
+                "Kind = 0 AND [Before] IS NOT NULL AND [Before] >= 0 AND [After] IS NOT NULL AND [After] >= 0 AND [Before] <> [After] AND ApproverId <> ActorId"));
+            entity.HasKey(row => row.Id);
+            entity.Property(row => row.ProductName).HasMaxLength(100);
+            entity.Property(row => row.ActorName).HasMaxLength(100);
+            entity.Property(row => row.Reason).HasMaxLength(200);
+            entity.HasIndex(row => new { row.BatchId, row.ProductId }).IsUnique();
+            entity.HasIndex(row => new { row.ProductId, row.Kind, row.OccurredAt });
+            entity.HasOne<MProduct>().WithMany().HasForeignKey(row => row.ProductId).OnDelete(DeleteBehavior.Restrict);
+        });
     }
 }

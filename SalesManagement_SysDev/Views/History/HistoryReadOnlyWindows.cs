@@ -164,7 +164,7 @@ internal sealed class BusinessHistoryWindow : HistoryReadOnlyWindow
             var loaded = await BusinessHistoryService.ReadAsync(module, token);
             if (token.IsCancellationRequested || version != request) return;
             rows = loaded.OrderByDescending(x => x.Date).ThenByDescending(x => x.Id).ToArray();
-            message.Text = module == "在庫管理" ? "在庫移動台帳がないため、増減前後の数量・日時・担当者は確認できません。"
+            message.Text = module == "在庫管理" ? "在庫調整の日時・変更前後・理由・実行者を表示します。物流担当は自拠点の記録を参照できます。"
                 : module == "発注管理" ? "入庫が完了した発注を表示します。伝票日は発注日です。" : "完了した取引と保存されている伝票日を表示します。";
         }
         catch (Exception ex) when (!token.IsCancellationRequested && version == request)
@@ -181,11 +181,12 @@ internal sealed class BusinessHistoryWindow : HistoryReadOnlyWindow
         grid.ItemsSource = filtered.Skip(page * PageSize).Take(PageSize);
         previous.IsEnabled = !loading && page > 0;
         next.IsEnabled = !loading && (page + 1) * PageSize < filtered.Length;
-        count.Text = loading || failed || Equals(modules.SelectedItem, "在庫管理") ? "—" : filtered.Length == 0 ? "該当する取引はありません" : $"{page * PageSize + 1}～{Math.Min(filtered.Length, (page + 1) * PageSize)}件 / 全{filtered.Length:N0}件";
+        count.Text = loading || failed ? "—" : filtered.Length == 0 ? "該当する取引はありません" : $"{page * PageSize + 1}～{Math.Min(filtered.Length, (page + 1) * PageSize)}件 / 全{filtered.Length:N0}件";
         UpdateDetailButton();
     }
 
-    private void UpdateDetailButton() => detail.IsEnabled = !opening && !loading && grid.SelectedItem is BusinessHistoryRow;
+    private void UpdateDetailButton() => detail.IsEnabled = !opening && !loading
+        && grid.SelectedItem is BusinessHistoryRow { Module: not "在庫管理" };
 
     private async Task OpenDetailAsync()
     {

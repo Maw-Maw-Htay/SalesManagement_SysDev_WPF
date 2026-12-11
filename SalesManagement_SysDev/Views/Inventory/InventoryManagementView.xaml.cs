@@ -209,7 +209,7 @@ internal sealed class InventoryDetailDialog : Window
         fields.Children.Add(Card("在庫情報", ("現在庫数", row.QuantityText), ("安全在庫数", row.SafetyStockText), ("在庫状態", row.ConditionDetail),
             ("最終更新日時", row.LastUpdatedText), ("管理状態", row.ManagementLabel)));
         content.Children.Add(fields);
-        content.Children.Add(Card("最近の在庫移動", ("記録状況", "在庫の増減前後や操作担当者を確認できる記録はありません。")));
+        content.Children.Add(Card("最近の在庫移動", ("記録状況", "在庫調整後は「在庫移動履歴」で日時・変更前後・理由・実行者を確認できます。")));
         root.Children.Add(new ScrollViewer { Content = content, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled });
         Content = root;
@@ -233,7 +233,13 @@ internal sealed class InventoryDetailDialog : Window
                 ShowResult((false, "在庫数は0以上の整数で入力してください。"));
                 return;
             }
-            await ApplyAsync(() => InventoryService.UpdateQuantity(row, stock));
+            var adjustment = RequestAdjustment(row.DisplayCode);
+            if (adjustment != null)
+            {
+                var approvedAdjustment = adjustment.Value;
+                await ApplyAsync(() => InventoryService.UpdateQuantity(row, stock, approvedAdjustment.Reason,
+                    approvedAdjustment.ApproverId, approvedAdjustment.ApproverPassword));
+            }
         };
         hide.Click += async (_, _) =>
         {
@@ -251,6 +257,37 @@ internal sealed class InventoryDetailDialog : Window
             finally { footer.IsEnabled = true; }
             ShowResult(result);
         }
+    }
+
+    private (string Reason, int ApproverId, string ApproverPassword)? RequestAdjustment(string productCode)
+    {
+        var reason = new TextBox { MaxLength = InventoryService.MaximumAdjustmentReasonLength, Height = 76,
+            AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        var approverId = new TextBox { MaxLength = 10, Margin = new Thickness(0, 6, 0, 6) };
+        var password = new PasswordBox { MaxLength = 10, Margin = new Thickness(0, 0, 0, 12) };
+        System.Windows.Automation.AutomationProperties.SetName(reason, "在庫調整理由");
+        System.Windows.Automation.AutomationProperties.SetName(approverId, "承認する管理者ID");
+        System.Windows.Automation.AutomationProperties.SetName(password, "承認する管理者パスワード");
+        var confirm = new Button { Content = "承認して更新", IsDefault = true, IsEnabled = false, Margin = new Thickness(8, 0, 0, 0) };
+        var cancel = new Button { Content = "キャンセル", IsCancel = true };
+        var actions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+        actions.Children.Add(cancel); actions.Children.Add(confirm);
+        var content = new StackPanel { Margin = new Thickness(20) };
+        content.Children.Add(new TextBlock { Text = $"{productCode} の在庫数を変更します。変更理由と、実行者とは別の管理者による承認が必要です。", TextWrapping = TextWrapping.Wrap });
+        content.Children.Add(new Label { Content = "変更理由（必須・200文字以内）", Target = reason }); content.Children.Add(reason);
+        content.Children.Add(new Label { Content = "承認する管理者ID", Target = approverId }); content.Children.Add(approverId);
+        content.Children.Add(new Label { Content = "管理者パスワード", Target = password }); content.Children.Add(password);
+        content.Children.Add(actions);
+        var dialog = new Window { Owner = this, Title = "在庫数の調整", Width = 480,
+            SizeToContent = SizeToContent.Height, WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false, Content = content };
+        void Validate() => confirm.IsEnabled = !string.IsNullOrWhiteSpace(reason.Text)
+            && int.TryParse(approverId.Text, out var id) && id > 0 && password.Password.Length > 0;
+        reason.TextChanged += (_, _) => Validate(); approverId.TextChanged += (_, _) => Validate(); password.PasswordChanged += (_, _) => Validate();
+        confirm.Click += (_, _) => { if (int.TryParse(approverId.Text, out var id)) dialog.DialogResult = true; };
+        dialog.Loaded += (_, _) => reason.Focus();
+        return dialog.ShowDialog() == true && int.TryParse(approverId.Text, out var approvedBy)
+            ? (reason.Text.Trim(), approvedBy, password.Password) : null;
     }
 
     private string? RequestHideReason(string productCode)

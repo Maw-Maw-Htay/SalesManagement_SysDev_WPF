@@ -22,6 +22,7 @@
     <Content Include="Resources\Lucide\LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
     <EmbeddedResource Include="Data\Database\PreparePurchaseSchema.sql" LogicalName="SalesManagement.PreparePurchaseSchema.sql" />
     <EmbeddedResource Include="Data\Database\PrepareStockHideHistory.sql" LogicalName="SalesManagement.PrepareStockHideHistory.sql" />
+    <Content Include="Data\Database\PrepareInventoryActivity.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Update="ProductImages\*.png;ProductImages\*.jpg;ProductImages\*.jpeg"
           CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
