@@ -358,6 +358,11 @@ public partial class HistoryManagementView : UserControl
             new HistoryTimelineWindow(owner, row, ShowDetails).ShowDialog();
     }
 
+    private void HiddenHistory_Click(object sender, RoutedEventArgs e)
+    {
+        if (Window.GetWindow(this) is { } owner) new HiddenHistoryWindow(owner).ShowDialog();
+    }
+
     private void BusinessHistory_Click(object sender, RoutedEventArgs e)
     {
         if (Window.GetWindow(this) is { } owner) new BusinessHistoryWindow(owner, SelectedModule, openOrder: openOrder).ShowDialog();

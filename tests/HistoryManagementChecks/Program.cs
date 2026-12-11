@@ -22,6 +22,13 @@ internal static class Program
             app.InitializeComponent();
             app.ShutdownMode = ShutdownMode.OnExplicitShutdown;
 
+            if (args.Contains("--hidden-localdb"))
+            {
+                Task.Run(CheckHiddenLocalDbAsync).GetAwaiter().GetResult();
+                app.Shutdown();
+                Console.WriteLine($"PASS: {checks} read-only hidden history checks.");
+                return 0;
+            }
             CheckSalesScopeAndHistoryView();
             CheckAdminScopeAndNavigation();
             CheckExistingOrderHistoryBaseline();
@@ -264,6 +271,72 @@ internal static class Program
         var snapshot = new OrderOperationHistory { Operation = OrderHistoryOperations.Confirmed, Details = "明細：モニター（商品 171）：9 点、¥90,000" };
         Check(!new OrderHistoryDetailViewModel(snapshot, () => { }, () => { }).HasProductChanges,
             "confirmation snapshots without a prior line list do not invent product additions");
+    }
+
+    private static async Task CheckHiddenLocalDbAsync()
+    {
+        using var db = new SalesManagementContext();
+        var actors = await db.MEmployees.AsNoTracking().Include(x => x.Po).Include(x => x.So)
+            .Where(x => x.EmFlag == 0 && x.Po.PoFlag == 0).ToListAsync();
+        AppSession.Employee = actors.First(x => x.Po.PoName == "管理者");
+        var expected = new Dictionary<string, int>
+        {
+            ["受注管理"] = await db.TOrders.CountAsync(x => x.OrFlag == 2),
+            ["注文管理"] = await db.TChumons.CountAsync(x => x.ChFlag == 2),
+            ["売上管理"] = await db.TSales.CountAsync(x => x.SaFlag == 2),
+            ["在庫管理"] = await db.TStocks.CountAsync(x => x.StFlag == 2),
+            ["発注管理"] = await db.THattyus.CountAsync(x => x.HaFlag == 2),
+            ["入庫管理"] = await db.TWarehousings.CountAsync(x => x.WaFlag == 2),
+            ["出庫管理"] = await db.TSyukkos.CountAsync(x => x.SyFlag == 2),
+            ["入荷管理"] = await db.TArrivals.CountAsync(x => x.ArFlag == 2),
+            ["出荷管理"] = await db.TShipments.CountAsync(x => x.ShFlag == 2),
+            ["顧客管理"] = await db.MClients.CountAsync(x => x.ClFlag == 1 || x.ClFlag == 2),
+            ["商品管理"] = await db.MProducts.CountAsync(x => x.PrFlag == 1 || x.PrFlag == 2),
+            ["社員管理"] = await db.MEmployees.CountAsync(x => x.EmFlag == 2)
+        };
+        foreach (var (module, total) in expected)
+        {
+            var rows = await HiddenHistoryService.ReadAsync(module);
+            Check(rows.Count == total && rows.All(x => x.Module == module), $"{module}: current hidden flag count {total}");
+            Check((await HiddenHistoryService.ReadAsync(module, "' OR 1=1 --")).Count == 0, $"{module}: keyword is parameterized");
+            if (rows.FirstOrDefault() is { } sample)
+            {
+                var matches = await HiddenHistoryService.ReadAsync(module, sample.Number);
+                Check(matches.Count == 1 && matches[0].Id == sample.Id, $"{module}: document number search");
+                if (sample.Name != "未記録") Check((await HiddenHistoryService.ReadAsync(module, sample.Name)).Any(x => x.Id == sample.Id), $"{module}: name search");
+                if (sample.Reason != "未記録") Check((await HiddenHistoryService.ReadAsync(module, sample.Reason)).Any(x => x.Id == sample.Id), $"{module}: reason search");
+            }
+            Check(rows.All(x => !string.IsNullOrWhiteSpace(x.Reason) && (x.HiddenAt.HasValue || x.Timestamp == "未記録")), $"{module}: unrecorded values");
+        }
+        foreach (var actor in actors.Where(x => x.Po.PoName is "営業" or "物流"))
+        {
+            AppSession.Employee = actor;
+            var allowed = HiddenHistoryService.GetModules(actor.Po.PoName);
+            foreach (var module in expected.Keys)
+            {
+                if (!allowed.Contains(module))
+                {
+                    var denied = false;
+                    try { await HiddenHistoryService.ReadAsync(module); } catch (UnauthorizedAccessException) { denied = true; }
+                    Check(denied, $"{actor.Po.PoName}: denies {module}");
+                    continue;
+                }
+                var rows = await HiddenHistoryService.ReadAsync(module);
+                var permitted = module switch
+                {
+                    "受注管理" => await db.TOrders.Where(x => x.OrFlag == 2 && x.SoId == actor.SoId).Select(x => x.OrId).ToListAsync(),
+                    "注文管理" => await db.TChumons.Where(x => x.ChFlag == 2 && x.SoId == actor.SoId).Select(x => x.ChId).ToListAsync(),
+                    "売上管理" => await db.TSales.Where(x => x.SaFlag == 2 && x.SoId == actor.SoId).Select(x => x.SaId).ToListAsync(),
+                    "顧客管理" => await db.MClients.Where(x => (x.ClFlag == 1 || x.ClFlag == 2) && x.SoId == actor.SoId).Select(x => x.ClId).ToListAsync(),
+                    _ => await db.MProducts.Where(x => x.PrFlag == 1 || x.PrFlag == 2).Select(x => x.PrId).ToListAsync()
+                };
+                Check(rows.Select(x => x.Id).Order().SequenceEqual(permitted.Order()), $"{actor.Po.PoName}: exact allowed record set for {module}");
+            }
+        }
+        AppSession.Employee = null;
+        var anonymousDenied = false;
+        try { await HiddenHistoryService.ReadAsync("受注管理"); } catch (UnauthorizedAccessException) { anonymousDenied = true; }
+        Check(anonymousDenied, "anonymous service access denied");
     }
 
     private static async Task CheckLocalDbAsync()
