@@ -309,12 +309,21 @@
                         <DataGridTextColumn Header="カテゴリ" Binding="{Binding Classification}" Width="1.2*" MinWidth="73" SortMemberPath="Category" ElementStyle="{StaticResource InventoryCell}" />
                         <DataGridTextColumn Header="現在庫数" Binding="{Binding QuantityText}" Width="70" MinWidth="70" SortMemberPath="Quantity" HeaderStyle="{StaticResource InventoryNumericHeader}" ElementStyle="{StaticResource InventoryNumericCell}" />
                         <DataGridTextColumn Header="安全在庫数" Binding="{Binding SafetyStockText}" Width="81" MinWidth="81" SortMemberPath="SafetyStock" HeaderStyle="{StaticResource InventoryNumericHeader}" ElementStyle="{StaticResource InventoryNumericCell}" />
+                        <DataGridTextColumn Header="未入庫数量" Binding="{Binding OutstandingPurchaseQuantity, StringFormat={}{0:N0}}" Width="84" MinWidth="84" CanUserSort="False" HeaderStyle="{StaticResource InventoryNumericHeader}" ElementStyle="{StaticResource InventoryNumericCell}" />
                         <DataGridTemplateColumn Header="在庫状態" Width="82" MinWidth="82" SortMemberPath="Condition">
                             <DataGridTemplateColumn.CellTemplate><DataTemplate>
                                 <Border Style="{StaticResource InventoryConditionBadge}" ToolTip="{Binding ConditionDetail}"><TextBlock Text="{Binding ConditionLabel}" Style="{StaticResource TypographyBadge}" /></Border>
                             </DataTemplate></DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
                         <DataGridTextColumn Header="最終更新日時" Binding="{Binding LastUpdatedText}" Width="1.15*" MinWidth="94" CanUserSort="False" ElementStyle="{StaticResource InventoryCell}" />
+                        <DataGridTemplateColumn Header="発注方式" Width="96" MinWidth="96" CanUserSort="False">
+                            <DataGridTemplateColumn.CellTemplate><DataTemplate>
+                                <Button Content="設定" Click="Reorder_Click" Style="{StaticResource InventoryToolbarButton}" Height="26" Padding="8,0" Margin="0"
+                                        HorizontalAlignment="Center" VerticalAlignment="Center"
+                                        Visibility="{Binding CanConfigureReorder, Converter={StaticResource OrderBooleanVisibility}}"
+                                        AutomationProperties.Name="{Binding DisplayCode, StringFormat='商品 {0} の発注方式を設定'}" />
+                            </DataTemplate></DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
                         <DataGridTemplateColumn Header="詳細" Width="58" MinWidth="58" CanUserSort="False">
                             <DataGridTemplateColumn.CellTemplate><DataTemplate>
                                 <Button Click="Details_Click" Style="{StaticResource InventoryToolbarButton}" Height="26" Padding="6,0" Margin="0"

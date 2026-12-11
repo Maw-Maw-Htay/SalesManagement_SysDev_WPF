@@ -6,6 +6,7 @@ using Microsoft.EntityFrameworkCore;
 namespace SalesManagement_SysDev;
 
 public enum InventoryCondition { Normal, Low, Empty, Unavailable }
+public enum InventoryReorderMode { FixedQuantity = 1, Periodic = 2 }
 public enum InventorySort { Code, Name, Category, Quantity, SafetyStock, Condition }
 public enum InventoryStockState { NotRequested, Available, MissingRecord, InactiveRecord, DuplicateActiveRecords, InvalidQuantity, QueryFailed }
 public readonly record struct InventoryStockLookup(InventoryStockState State, int? Quantity = null);
@@ -16,6 +17,8 @@ public sealed record InventoryRowData(
     long? Quantity, int? SafetyStock, int ManagementFlag)
 {
     public InventoryStockState? LookupState { get; init; }
+    public int OutstandingPurchaseQuantity { get; init; }
+    public bool CanConfigureReorder => InventoryService.CanManage;
     public InventoryStockState StockState => LookupState ?? (Quantity switch
     {
         null => InventoryStockState.MissingRecord,
@@ -55,6 +58,7 @@ public static partial class InventoryService
 {
     public static bool CanView => AppSession.Employee is { EmFlag: 0 }
         && (AppSession.IsAdmin || AppSession.IsLogistics);
+    public static bool CanManage => CanView && AppSession.IsAdmin;
 
     internal static InventoryCondition ClassifyStock(long? quantity, int? safetyStock) => quantity switch
     {
@@ -100,7 +104,11 @@ public static partial class InventoryService
     {
         EnsureCanView();
         using var db = new SalesManagementContext();
-        return await ReadPageAsync(db, filters, page, pageSize, includeSummary, cancellationToken);
+        var result = await ReadPageAsync(db, filters, page, pageSize, includeSummary, cancellationToken);
+        var outstanding = await PurchaseOrderService.ReadOutstandingPurchaseQuantitiesAsync(db,
+            result.Rows.Select(row => row.ProductId).ToArray());
+        return result with { Rows = result.Rows.Select(row => row with
+            { OutstandingPurchaseQuantity = outstanding.GetValueOrDefault(row.ProductId) }).ToArray() };
     }
 
     internal static async Task<InventoryPage> ReadPageAsync(SalesManagementContext db, InventoryFilters filters,

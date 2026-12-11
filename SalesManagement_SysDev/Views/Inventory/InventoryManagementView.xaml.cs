@@ -12,6 +12,7 @@ namespace SalesManagement_SysDev;
 
 public partial class InventoryManagementView : UserControl
 {
+    private bool reorderDialogOpen;
     private InventoryManagementViewModel ViewModel => (InventoryManagementViewModel)DataContext;
     public InventoryManagementView() : this(new InventoryManagementViewModel()) { }
 
@@ -177,6 +178,26 @@ public partial class InventoryManagementView : UserControl
     private void Details_Click(object sender, RoutedEventArgs e)
     {
         if (sender is Button { DataContext: InventoryRowData row }) OpenDetails(row);
+    }
+
+    private async void Reorder_Click(object sender, RoutedEventArgs e)
+    {
+        if (!InventoryService.CanManage || reorderDialogOpen || sender is not Button button
+            || button.DataContext is not InventoryRowData row) return;
+        reorderDialogOpen = true;
+        try
+        {
+            var snapshot = await InventoryService.LoadReorderAsync(row.ProductId);
+            if (!IsLoaded || !ViewModel.Rows.Contains(row)) return;
+            var dialog = new InventoryReorderDialog(row, snapshot, Window.GetWindow(this));
+            if (dialog.ShowDialog() == true && IsLoaded) await ViewModel.LoadAsync();
+        }
+        catch (Exception error)
+        {
+            System.Diagnostics.Trace.TraceError("発注方式の読み込みに失敗しました: {0}", error);
+            if (IsLoaded) F_OrderNotice.Show(Window.GetWindow(this), "発注方式設定", "設定を読み込めませんでした。DBの準備状態と接続を確認してください。", OrderNoticeKind.Error);
+        }
+        finally { reorderDialogOpen = false; }
     }
 
     private async void OpenDetails(InventoryRowData row)

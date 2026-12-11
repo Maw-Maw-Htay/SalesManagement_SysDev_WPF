@@ -89,6 +89,7 @@ public partial class SalesManagementContext : DbContext
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        MapInventorySettings(modelBuilder);
         modelBuilder.Entity<MClient>(entity =>
         {
             entity.HasKey(e => e.ClId).HasName("PK__M_Client__B1FCF8D58C35E4D2");

@@ -1,4 +1,4 @@
-using System.Data;
+﻿using System.Data;
 using Microsoft.EntityFrameworkCore;
 
 namespace SalesManagement_SysDev;
@@ -14,8 +14,8 @@ public sealed record PurchaseProductOption(
     int OutstandingPurchaseQuantity)
 {
     public long PendingShelvingQuantity { get; init; }
-    public string DisplayCode => string.IsNullOrWhiteSpace(Code) ? $"P-{Id:0000}" : Code;
-    public string SearchLabel => $"{DisplayCode}　{Name}";
+    public string DisplayCode => $"P-{Id:0000}";
+    public string SearchLabel => $"{DisplayCode}　{Name}　JAN {Code}";
 }
 
 public sealed record PurchaseOrderRecord(
@@ -176,6 +176,35 @@ public static partial class PurchaseOrderService
     public const int HiddenFlag = 2;
     public const int MaximumHideReasonLength = 500;
     private static int registrationInProgress;
+
+    internal static async Task<IReadOnlyDictionary<int, int>> ReadOutstandingPurchaseQuantitiesAsync(
+        SalesManagementContext db, IReadOnlyCollection<int> productIds)
+    {
+        var ids = productIds.Distinct().ToArray();
+        if (ids.Length == 0) return new Dictionary<int, int>();
+        EnsureCanView();
+        var actor = ResolveActor(db, AppSession.Employee!.EmId);
+        EnsureCanView(actor);
+        var orders = db.THattyus.AsNoTracking();
+        if (!actor!.IsAdministrator)
+            orders = orders.Where(x => x.HaFlag == ActiveFlag && x.RegisteredOfficeId == actor.OfficeId);
+        var orderIds = orders.Select(x => x.HaId);
+        var ordered = await db.THattyuDetails.AsNoTracking()
+            .Where(x => ids.Contains(x.PrId) && orderIds.Contains(x.HaId))
+            .GroupBy(x => new { x.HaId, x.PrId })
+            .Select(g => new { g.Key.HaId, g.Key.PrId, Quantity = g.Sum(x => (long)x.HaQuantity) })
+            .ToListAsync();
+        var received = await db.TWarehousingDetails.AsNoTracking()
+            .Where(x => ids.Contains(x.PrId) && orderIds.Contains(x.Wa.HaId)
+                && (x.Wa.WaFlag == ActiveFlag || x.Wa.WaFlag == HiddenFlag)
+                && x.Wa.WaShelfFlag == WarehousingService.ConfirmedState)
+            .GroupBy(x => new { x.Wa.HaId, x.PrId })
+            .Select(g => new { g.Key.HaId, g.Key.PrId, Quantity = g.Sum(x => (long)x.WaQuantity) })
+            .ToDictionaryAsync(x => (x.HaId, x.PrId), x => x.Quantity);
+        return ordered.GroupBy(x => x.PrId).ToDictionary(group => group.Key, group =>
+            (int)Math.Min(int.MaxValue, group.Sum(line => Math.Max(0L,
+                line.Quantity - received.GetValueOrDefault((line.HaId, line.PrId))))));
+    }
 
     public static bool CanView => AppSession.Employee is { EmFlag: ActiveFlag }
         && (AppSession.IsAdmin || AppSession.IsLogistics);
