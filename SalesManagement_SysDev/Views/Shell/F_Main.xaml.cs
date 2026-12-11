@@ -435,6 +435,13 @@ public partial class F_Main : Window
         loginManagementView.Visibility = Visibility.Visible;
     }
 
+    private void HelpMenu_Click(object sender, RoutedEventArgs e)
+    {
+        MessageBox.Show(this,
+            "プロフィールでは個人情報、プロフィール写真、パスワードを管理できます。各業務画面は左側のメニューから開きます。",
+            "ヘルプ", MessageBoxButton.OK, MessageBoxImage.Information);
+    }
+
     private string ProfilePhotoDirectory => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "SalesManagement_SysDev", "Profiles");

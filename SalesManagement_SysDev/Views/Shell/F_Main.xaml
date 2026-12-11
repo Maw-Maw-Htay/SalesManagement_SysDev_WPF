@@ -417,7 +417,12 @@
                             <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
                         <Grid Grid.Row="0" Margin="0,0,0,16">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
                             <TextBlock Text="アカウント設定" Foreground="{StaticResource ThemeText}" VerticalAlignment="Center" FontSize="{StaticResource TypographyPageTitleSize}" FontWeight="{StaticResource TypographyBold}" />
+                            <Button Grid.Column="1" Content="ヘルプ" Click="HelpMenu_Click" Style="{StaticResource ThemeButton}" Height="36" Padding="14,4" />
                         </Grid>
                         <StackPanel Grid.Row="1" MaxWidth="680" HorizontalAlignment="Stretch">
                             <Border Background="{StaticResource ThemeSurface}" BorderBrush="{StaticResource ThemeBorder}" BorderThickness="1" CornerRadius="8" Padding="24" Margin="0,0,0,16">
