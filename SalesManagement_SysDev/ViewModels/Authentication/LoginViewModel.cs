@@ -124,6 +124,7 @@ public sealed class LoginViewModel : ViewModelBase
         const int missingPurchaseSchema = 4;
         const int missingPendingReceiptSchema = 8;
         const int canPrepareSchema = 16;
+        const int missingInventorySettingSchema = 32;
 
         var connection = db.Database.GetDbConnection();
         if (connection.State != System.Data.ConnectionState.Open)
@@ -136,6 +137,7 @@ public sealed class LoginViewModel : ViewModelBase
                 OR OBJECT_ID(N'dbo.T_OrderOperationHistory', N'U') IS NULL THEN 2 ELSE 0 END
               + CASE WHEN COL_LENGTH(N'dbo.T_Hattyu', N'RegisteredOfficeId') IS NULL THEN 4 ELSE 0 END
               + CASE WHEN {PurchaseSchemaInitializer.PendingReceiptColumnsReady} THEN 0 ELSE 8 END
+              + CASE WHEN OBJECT_ID(N'dbo.T_InventorySetting', N'U') IS NULL THEN 32 ELSE 0 END
               + CASE WHEN SERVERPROPERTY('IsLocalDB') = 1 AND USER_NAME() = N'dbo' THEN 16 ELSE 0 END;
             """;
         var flags = (int)(await command.ExecuteScalarAsync(cancellationToken))!;
@@ -146,7 +148,7 @@ public sealed class LoginViewModel : ViewModelBase
                 throw new InvalidOperationException("Required employee, order, or purchase schema is missing.");
             return;
         }
-        if (!missingLoginSchema && (flags & missingPendingReceiptSchema) == 0) return;
+        if (!missingLoginSchema && (flags & (missingPendingReceiptSchema | missingInventorySettingSchema)) == 0) return;
 
         await Task.Run(() =>
         {
@@ -156,6 +158,8 @@ public sealed class LoginViewModel : ViewModelBase
                 OrderSchemaInitializer.EnsureReady(db);
                 OrderHistoryService.EnsureReady(db);
             }
+            if ((flags & missingInventorySettingSchema) != 0)
+                InventorySettingsSchemaInitializer.EnsureReady(db);
             if ((flags & (missingPurchaseSchema | missingPendingReceiptSchema)) == 0) return;
             try
             {
