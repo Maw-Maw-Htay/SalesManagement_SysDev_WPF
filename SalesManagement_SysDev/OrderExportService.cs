@@ -8,7 +8,7 @@ using Microsoft.EntityFrameworkCore;
 namespace SalesManagement_SysDev;
 
 internal enum OrderExportFormat { Excel, Pdf, Csv }
-internal enum OrderExportScope { Selected, SearchResults, All }
+internal enum OrderExportScope { Selected, SearchResults }
 internal enum OrderExportContent { List, Details, Combined }
 
 internal sealed class OrderExportException(string message) : Exception(message);
@@ -69,11 +69,8 @@ internal sealed record OrderExportActor(MEmployee Session, int Id, int OfficeId,
 internal sealed record OrderExportRequest(OrderListRequest List, OrderExportScope Scope,
     IReadOnlyList<int> OrderIds, IReadOnlyList<Guid> DraftIds, OrderExportActor Actor)
 {
-    public OrderListRequest EffectiveList => Scope == OrderExportScope.All ? AllOrders(List) : List;
-    public string ReportScope => Scope == OrderExportScope.All ? "すべての参照可能な受注（表示中）"
-        : $"{(Scope == OrderExportScope.Selected ? "選択した行" : "現在の検索結果")}（{TabLabel(List.Tab)}）";
-
-    internal static OrderListRequest AllOrders(OrderListRequest list) => list with { Criteria = new(), Tab = OrderStatusTab.All };
+    public OrderListRequest EffectiveList => List;
+    public string ReportScope => $"{(Scope == OrderExportScope.Selected ? "選択した行" : "現在の検索結果")}（{TabLabel(List.Tab)}）";
 
     internal static string TabLabel(OrderStatusTab tab) => tab switch
     {
@@ -85,7 +82,7 @@ internal sealed record OrderExportRequest(OrderListRequest List, OrderExportScop
     };
 }
 
-internal sealed record OrderExportCounts(int SearchResults, int All);
+internal sealed record OrderExportCounts(int SearchResults);
 
 internal static class OrderExportService
 {
@@ -137,17 +134,14 @@ internal static class OrderExportService
     {
         using var db = new SalesManagementContext();
         await actor.VerifyAsync(db, token).ConfigureAwait(false);
-        var allList = OrderExportRequest.AllOrders(list);
-        var all = await OrderListQuery.FilterForExport(db, allList, actor.OfficeScope).CountAsync(token).ConfigureAwait(false);
-        if (list == allList) return new(all, all);
         if (list.Tab != OrderStatusTab.Draft)
         {
             var filtered = OrderListQuery.FilterForExport(db, list, actor.OfficeScope);
-            return new(await filtered.CountAsync(token).ConfigureAwait(false), all);
+            return new(await filtered.CountAsync(token).ConfigureAwait(false));
         }
 
         var drafts = await OrderDraftService.ReadExportQueryAsync(db, list, actor.Id, actor.OfficeScope, null, token).ConfigureAwait(false);
-        return new(drafts == null ? 0 : await drafts.CountAsync(token).ConfigureAwait(false), all);
+        return new(drafts == null ? 0 : await drafts.CountAsync(token).ConfigureAwait(false));
     }
 
     internal static async Task SaveAsync(OrderExportRequest request, string path, OrderExportFormat format, bool overwrite,
@@ -236,7 +230,8 @@ internal static class OrderExportService
         DateTime exportDate, CancellationToken token, OrderExportContent content = OrderExportContent.List, string scopeLabel = "すべての受注")
     {
         ValidateOutput(format, content);
-        rows = RequireRows(rows, requireLines: content == OrderExportContent.Details, token);
+        if (format != OrderExportFormat.Csv || content != OrderExportContent.List)
+            rows = RequireRows(rows, requireLines: content == OrderExportContent.Details, token);
         if (content != OrderExportContent.Combined)
         {
             if (format == OrderExportFormat.Csv)

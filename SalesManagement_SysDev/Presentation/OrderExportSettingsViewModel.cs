@@ -57,7 +57,6 @@ internal sealed class OrderExportSettingsViewModel(OrderStatusTab tab, int selec
     public bool CanSave => counts != null && SelectedScopeCount > 0 && !IsChoosingFile;
     public string SelectedLabel => $"{SelectedSubject}のみ（{selectionCount:N0}件）";
     public string SearchLabel => CountLabel("現在の検索結果すべて", counts?.SearchResults);
-    public string AllLabel => CountLabel("すべての受注", counts?.All);
     public string? TabHint => tab switch
     {
         OrderStatusTab.Draft => "選択行と検索結果は下書きが対象です。",
@@ -71,7 +70,7 @@ internal sealed class OrderExportSettingsViewModel(OrderStatusTab tab, int selec
     {
         OrderExportScope.Selected => selectionCount,
         OrderExportScope.SearchResults => counts?.SearchResults ?? 0,
-        _ => counts?.All ?? 0
+        _ => 0
     };
 
     public string Preview
@@ -84,8 +83,7 @@ internal sealed class OrderExportSettingsViewModel(OrderStatusTab tab, int selec
             var subject = Scope switch
             {
                 OrderExportScope.Selected => SelectedSubject,
-                OrderExportScope.SearchResults => $"現在の検索結果（{OrderExportRequest.TabLabel(tab)}）",
-                _ => "参照できる表示中の受注"
+                _ => $"現在の検索結果（{OrderExportRequest.TabLabel(tab)}）"
             };
             var destination = Format switch
             {
@@ -109,7 +107,6 @@ internal sealed class OrderExportSettingsViewModel(OrderStatusTab tab, int selec
     {
         counts = value;
         Notify(nameof(SearchLabel));
-        Notify(nameof(AllLabel));
         UpdatePreview();
     }
 
@@ -127,7 +124,6 @@ internal sealed class OrderExportSettingsViewModel(OrderStatusTab tab, int selec
     {
         Error = message;
         Notify(nameof(SearchLabel));
-        Notify(nameof(AllLabel));
         UpdatePreview();
     }
 

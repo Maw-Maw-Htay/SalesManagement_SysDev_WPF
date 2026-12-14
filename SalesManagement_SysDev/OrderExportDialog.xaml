@@ -101,8 +101,6 @@
                                          IsChecked="{Binding Scope, Mode=TwoWay, Converter={StaticResource ExportChoice}, ConverterParameter=Selected}" />
                             <RadioButton x:Name="searchScope" GroupName="ExportScope" Content="{Binding SearchLabel}" Style="{StaticResource ExportRadio}"
                                          IsChecked="{Binding Scope, Mode=TwoWay, Converter={StaticResource ExportChoice}, ConverterParameter=SearchResults}" />
-                            <RadioButton GroupName="ExportScope" Content="{Binding AllLabel}" Style="{StaticResource ExportRadio}"
-                                         IsChecked="{Binding Scope, Mode=TwoWay, Converter={StaticResource ExportChoice}, ConverterParameter=All}" />
                             <TextBlock Text="{Binding TabHint}" FontSize="11" TextWrapping="Wrap" Foreground="{DynamicResource ThemeSecondaryText}">
                                 <TextBlock.Style>
                                     <Style TargetType="TextBlock"><Style.Triggers>

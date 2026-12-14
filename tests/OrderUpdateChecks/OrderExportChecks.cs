@@ -56,14 +56,16 @@ internal static partial class Program
         var before = (db.TOrders.Count(), db.OrderDrafts.Count(), db.OrderOperationHistories.Count(), db.TStocks.Sum(stock => stock.StQuantity));
 
         var allRows = ExportCsv(request, expectedQueries: 2);
+        var previewCount = Task.Run(() => OrderExportService.ReadCountsAsync(request, OrderExportActor.Capture(), default)).GetAwaiter().GetResult().SearchResults;
         Check(Ids(allRows).SequenceEqual(visible.Select(order => order.OrId)), "export without selection includes all matching pages in list order");
+        Check(previewCount == allRows.Length - 1, "search-result preview count matches the rows written to the file");
         var sample = visible[0];
         var row = allRows[1];
         var subtotal = sample.TOrderDetails.Sum(detail => detail.OrTotalPrice);
         Check(row[1] == sample.OrDate.ToString("yyyy/MM/dd", CultureInfo.InvariantCulture)
-            && int.Parse(row[4], CultureInfo.InvariantCulture) == sample.TOrderDetails.Count - 1
-            && decimal.Parse(row[7], CultureInfo.InvariantCulture) == subtotal + OrderTax.Calculate(subtotal)
-            && row[5] == model.Rows[0].EmployeeName && row[6] == model.Rows[0].OfficeName,
+            && int.Parse(row[5], CultureInfo.InvariantCulture) == sample.TOrderDetails.Count - 1
+            && decimal.Parse(row[8], CultureInfo.InvariantCulture) == subtotal + OrderTax.Calculate(subtotal)
+            && row[6] == model.Rows[0].EmployeeName && row[7] == model.Rows[0].OfficeName,
             "exported columns match the displayed active line count, assigned employees, branches and tax");
 
         var first = model.Rows[0];
@@ -91,7 +93,7 @@ internal static partial class Program
 
         var draftRequest = request with { Tab = OrderStatusTab.Draft, Direction = ListSortDirection.Ascending };
         var draftRows = ExportCsv(draftRequest, expectedQueries: 3);
-        Check(draftRows.Skip(1).All(entry => entry[0] == "未採番" && entry[8] == "下書き")
+        Check(draftRows.Skip(1).All(entry => entry[0].StartsWith("未採番", StringComparison.Ordinal) && entry[9] == "下書き")
             && draftRows.Skip(1).Select(entry => entry[1]).SequenceEqual(drafts.Select(draft => draft.Form.Header.OrderDate.Value!.Value.ToString("yyyy/MM/dd"))),
             "draft export is owner-scoped and sorted without registered orders");
         var twoDrafts = ExportCsv(draftRequest, drafts: [drafts[^1].Token.Id, drafts[0].Token.Id]);
@@ -192,11 +194,12 @@ internal static partial class Program
     private static void CheckOrderExportSettings()
     {
         var settings = new OrderExportSettingsViewModel(OrderStatusTab.All, 2);
-        settings.SetCounts(new OrderExportCounts(25, 42));
+        settings.SetCounts(new OrderExportCounts(25));
         Check(settings.Scope == OrderExportScope.Selected && settings.SelectedLabel.Contains("2件", StringComparison.Ordinal)
-            && settings.SearchLabel.Contains("25件", StringComparison.Ordinal) && settings.AllLabel.Contains("42件", StringComparison.Ordinal)
+            && settings.SearchLabel.Contains("25件", StringComparison.Ordinal)
+            && Enum.GetValues<OrderExportScope>().SequenceEqual([OrderExportScope.Selected, OrderExportScope.SearchResults])
             && settings.CanSave,
-            "export settings preview checked rows and current/all result counts before save");
+            "export settings preview checked rows and current filtered results without an all-orders option");
         settings.Scope = OrderExportScope.SearchResults;
         settings.Content = OrderExportContent.Combined;
         Check(settings.Preview.Contains("25件", StringComparison.Ordinal) && settings.Preview.Contains("2シート", StringComparison.Ordinal),
