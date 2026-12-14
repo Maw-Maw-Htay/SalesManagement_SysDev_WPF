@@ -4,12 +4,79 @@ using Microsoft.EntityFrameworkCore;
 
 namespace SalesManagement_SysDev;
 
+public sealed record InventoryReorderPolicy(InventoryReorderMode Mode, int? ReorderPoint, int? OrderQuantity,
+    int? IntervalDays, int? TargetQuantity, DateTime? NextOrderDate);
+public sealed record InventoryReorderSnapshot(InventoryReorderPolicy? Policy, byte[]? Version, int OutstandingQuantity);
+
 public static partial class InventoryService
 {
     private const int ActiveStockFlag = 0;
     private const int HiddenStockFlag = 2;
 
     public static bool CanRestore => CanView && AppSession.IsAdmin;
+
+    public static async Task<InventoryReorderSnapshot> LoadReorderAsync(int productId)
+    {
+        if (!CanView || AppSession.Employee is not { } session)
+            throw new UnauthorizedAccessException("発注方式を表示する権限がありません。");
+        using var db = new SalesManagementContext();
+        if (WarehouseActorResolver.Resolve(db, session.EmId) is null)
+            throw new UnauthorizedAccessException("在庫管理の権限を確認できません。再ログインしてください。");
+        if (!await db.MProducts.AnyAsync(row => row.PrId == productId && row.PrFlag == ProductService.ActiveFlag))
+            throw new InvalidOperationException("対象の商品は表示中ではありません。");
+        var setting = await db.InventorySettings.AsNoTracking().SingleOrDefaultAsync(row => row.ProductId == productId);
+        var outstanding = await PurchaseOrderService.ReadOutstandingPurchaseQuantitiesAsync(db, [productId]);
+        return new(setting?.Mode is { } mode
+            ? new InventoryReorderPolicy(mode, setting.ReorderPoint, setting.OrderQuantity, setting.IntervalDays,
+                setting.TargetQuantity, setting.NextOrderDate)
+            : null, setting?.Version, outstanding.GetValueOrDefault(productId));
+    }
+
+    public static bool IsValidReorderPolicy(InventoryReorderPolicy policy) => policy.Mode switch
+    {
+        InventoryReorderMode.FixedQuantity => policy.ReorderPoint is >= 0 && policy.OrderQuantity is > 0
+            && policy.IntervalDays == null && policy.TargetQuantity == null && policy.NextOrderDate == null,
+        InventoryReorderMode.Periodic => policy.IntervalDays is > 0 && policy.TargetQuantity is > 0
+            && policy.NextOrderDate is { } date && date != default && policy.ReorderPoint == null && policy.OrderQuantity == null,
+        _ => false
+    };
+
+    public static async Task<(bool Succeeded, string Message)> SaveReorderAsync(int productId, byte[]? expectedVersion,
+        InventoryReorderPolicy policy)
+    {
+        if (!CanManage) return (false, "発注方式を設定できるのは管理者です。");
+        if (productId <= 0 || !IsValidReorderPolicy(policy))
+            return (false, "発注方式と数量、日付を確認してください。");
+        try
+        {
+            using var db = new SalesManagementContext();
+            if (AppSession.Employee is not { } session
+                || WarehouseActorResolver.Resolve(db, session.EmId) is not { IsAdministrator: true })
+                return (false, "発注方式を設定できるのは有効な管理者です。");
+            await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
+            var productExists = await db.MProducts.AnyAsync(row => row.PrId == productId && row.PrFlag == ProductService.ActiveFlag);
+            if (!productExists) return (false, "対象の商品は表示中ではありません。");
+            var setting = await db.InventorySettings.SingleOrDefaultAsync(row => row.ProductId == productId);
+            if (setting == null ? expectedVersion != null
+                : expectedVersion == null || !setting.Version.SequenceEqual(expectedVersion))
+                return (false, "発注方式が変更されました。設定を開き直してください。");
+            setting ??= db.InventorySettings.Add(new InventorySetting { ProductId = productId }).Entity;
+            setting.Mode = policy.Mode;
+            setting.ReorderPoint = policy.ReorderPoint;
+            setting.OrderQuantity = policy.OrderQuantity;
+            setting.IntervalDays = policy.IntervalDays;
+            setting.TargetQuantity = policy.TargetQuantity;
+            setting.NextOrderDate = policy.NextOrderDate?.Date;
+            await db.SaveChangesAsync();
+            await transaction.CommitAsync();
+            return (true, "発注方式を保存しました。");
+        }
+        catch (Exception error)
+        {
+            System.Diagnostics.Trace.TraceError("発注方式の保存に失敗しました: {0}", error);
+            return (false, "発注方式を保存できませんでした。DBの準備状態と接続を確認してください。");
+        }
+    }
 
     public sealed record HiddenStock(int Id, int ProductId, string ProductName, int Quantity)
     {
