@@ -90,22 +90,28 @@ internal static partial class Program
         void ClickQuickDate(System.Windows.Controls.Primitives.ToggleButton[] buttons, string tag) =>
             buttons.Single(button => Equals(button.Tag, tag)).RaiseEvent(
                 new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+        var tabBeforeOrderQuickDate = model.ActiveTab;
         Check(orderButtons.Select(button => button.Content).SequenceEqual(["今日", "直近7日", "今月", "全期間"])
             && deliveryButtons.Select(button => button.Content).SequenceEqual(["今日", "直近7日", "今月", "全期間"]),
             "order date and delivery each show the four quick date buttons");
         ClickQuickDate(orderButtons, "Today");
-        Check(model.FromDate?.Date == today && model.ToDate?.Date == today,
+        Check(model.FromDate?.Date == today && model.ToDate?.Date == today
+            && orderButtons.Single(button => Equals(button.Tag, "Today")).IsChecked == true,
             "order date Today sets both endpoints to today");
         ClickQuickDate(orderButtons, "SevenDays");
-        Check(model.FromDate?.Date == today.AddDays(-6) && model.ToDate?.Date == today,
+        Check(model.FromDate?.Date == today.AddDays(-6) && model.ToDate?.Date == today
+            && orderButtons.Single(button => Equals(button.Tag, "SevenDays")).IsChecked == true,
             "order date SevenDays sets the trailing seven-day range");
         ClickQuickDate(orderButtons, "Month");
         Check(model.FromDate?.Date == new DateTime(today.Year, today.Month, 1) && model.ToDate?.Date == today,
             "order date Month sets the first day of this month through today");
         Check(orderButtons.Single(button => Equals(button.Tag, "Month")).IsChecked == true,
             "the selected quick date button is highlighted");
+        Check(model.ActiveTab == tabBeforeOrderQuickDate,
+            "order date presets leave the selected status tab unchanged");
         ClickQuickDate(orderButtons, "All");
-        Check(model.FromDate == null && model.ToDate == null,
+        Check(model.FromDate == null && model.ToDate == null
+            && orderButtons.Single(button => Equals(button.Tag, "All")).IsChecked == true,
             "order date All clears only the order date range");
 
         var manualDate = today.AddDays(-14);
@@ -118,6 +124,8 @@ internal static partial class Program
         FlushBindings();
         Check(model.FromDate?.Date == manualDate,
             "manually entered order date updates the bound search condition");
+        Check(orderButtons.All(button => button.IsChecked != true) && model.ActiveTab == tabBeforeOrderQuickDate,
+            "manual order dates clear the preset highlight without changing the status tab");
 
         model.SelectTab(1);
         var orderFromBeforeDeliveryQuickDate = model.FromDate;
@@ -126,13 +134,16 @@ internal static partial class Program
         ClickQuickDate(deliveryButtons, "Month");
         Check(model.DeliveryFrom?.Date == new DateTime(today.Year, today.Month, 1) && model.DeliveryTo?.Date == today
             && model.FromDate == orderFromBeforeDeliveryQuickDate && model.ToDate == orderToBeforeDeliveryQuickDate
-            && model.ActiveTab == activeTabBeforeDeliveryQuickDate,
+            && model.ActiveTab == activeTabBeforeDeliveryQuickDate
+            && deliveryButtons.Single(button => Equals(button.Tag, "Month")).IsChecked == true,
             "delivery Month leaves order dates and the selected status tab unchanged");
         ClickQuickDate(deliveryButtons, "Today");
-        Check(model.DeliveryFrom?.Date == today && model.DeliveryTo?.Date == today,
+        Check(model.DeliveryFrom?.Date == today && model.DeliveryTo?.Date == today
+            && deliveryButtons.Single(button => Equals(button.Tag, "Today")).IsChecked == true,
             "delivery Today sets both endpoints to today");
         ClickQuickDate(deliveryButtons, "SevenDays");
-        Check(model.DeliveryFrom?.Date == today.AddDays(-6) && model.DeliveryTo?.Date == today,
+        Check(model.DeliveryFrom?.Date == today.AddDays(-6) && model.DeliveryTo?.Date == today
+            && deliveryButtons.Single(button => Equals(button.Tag, "SevenDays")).IsChecked == true,
             "delivery SevenDays sets the trailing seven-day range");
         var deliveryDateTo = Descendants<System.Windows.Controls.DatePicker>(view)
             .Single(picker => System.Windows.Automation.AutomationProperties.GetName(picker) == "納期（終了）");
@@ -141,11 +152,22 @@ internal static partial class Program
         FlushBindings();
         Check(model.DeliveryFrom?.Date == today.AddDays(-6) && model.DeliveryTo?.Date == manualDeliveryDate,
             "manually entered delivery date updates the bound search condition");
+        Check(deliveryButtons.All(button => button.IsChecked != true),
+            "manual delivery dates clear only the delivery preset highlight");
         ClickQuickDate(deliveryButtons, "All");
         Check(model.DeliveryFrom == null && model.DeliveryTo == null
             && model.FromDate == orderFromBeforeDeliveryQuickDate && model.ToDate == orderToBeforeDeliveryQuickDate
-            && model.ActiveTab == activeTabBeforeDeliveryQuickDate,
+            && model.ActiveTab == activeTabBeforeDeliveryQuickDate
+            && deliveryButtons.Single(button => Equals(button.Tag, "All")).IsChecked == true,
             "delivery All clears only delivery dates and preserves order dates and status tab");
+        var firstOfMonth = new DateTime(2026, 12, 1);
+        var seventhOfMonth = new DateTime(2026, 12, 7);
+        Check(OrderManagementView.IdentifyQuickRangePreset(firstOfMonth, firstOfMonth, firstOfMonth, "Month") == "Month"
+            && OrderManagementView.IdentifyQuickRangePreset(firstOfMonth, firstOfMonth, firstOfMonth, "Today") == "Today",
+            "the clicked Today or Month preset remains selected when both ranges are one day");
+        Check(OrderManagementView.IdentifyQuickRangePreset(firstOfMonth, seventhOfMonth, seventhOfMonth, "Month") == "Month"
+            && OrderManagementView.IdentifyQuickRangePreset(firstOfMonth, seventhOfMonth, seventhOfMonth, "SevenDays") == "SevenDays",
+            "the clicked Month or SevenDays preset remains selected when both ranges are seven days");
         model.SelectTab(0);
         model.ClearConditions();
         host.Close();

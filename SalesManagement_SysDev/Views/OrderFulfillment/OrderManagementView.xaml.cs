@@ -12,6 +12,8 @@ public partial class OrderManagementView : UserControl
 
     private readonly HashSet<DatePicker> invalidDateInputs = [];
     private bool updatingQuickRanges;
+    private string? selectedOrderQuickRange;
+    private string? selectedDeliveryQuickRange;
     private ChumonManagementViewModel ViewModel => (ChumonManagementViewModel)DataContext;
 
     public OrderManagementView() : this(new ChumonManagementViewModel()) { }
@@ -92,8 +94,10 @@ public partial class OrderManagementView : UserControl
     {
         ClearDateInputError(sender);
         if (updatingQuickRanges) return;
-        UpdateQuickRangeButtons(isDelivery: sender is DatePicker picker
-            && (ReferenceEquals(picker, DeliveryDateFrom) || ReferenceEquals(picker, DeliveryDateTo)));
+        var isDelivery = sender is DatePicker picker
+            && (ReferenceEquals(picker, DeliveryDateFrom) || ReferenceEquals(picker, DeliveryDateTo));
+        SetSelectedQuickRange(isDelivery, null);
+        UpdateQuickRangeButtons(isDelivery);
     }
     private void FilterDateEditing(object sender, TextCompositionEventArgs e) => ClearDateInputError(sender);
 
@@ -101,7 +105,9 @@ public partial class OrderManagementView : UserControl
     {
         if (sender is not DatePicker picker) return;
         if (string.IsNullOrWhiteSpace(picker.Text) || DateTime.TryParse(picker.Text, out _)) ClearDateInputError(picker);
-        UpdateQuickRangeButtons(ReferenceEquals(picker, DeliveryDateFrom) || ReferenceEquals(picker, DeliveryDateTo));
+        var isDelivery = ReferenceEquals(picker, DeliveryDateFrom) || ReferenceEquals(picker, DeliveryDateTo);
+        SetSelectedQuickRange(isDelivery, null);
+        UpdateQuickRangeButtons(isDelivery);
     }
 
     private void OrderQuickDate_Click(object sender, RoutedEventArgs e) => ApplyQuickDateRange(false, sender, e);
@@ -131,8 +137,15 @@ public partial class OrderManagementView : UserControl
             ClearDateInputError(to);
         }
         finally { updatingQuickRanges = false; }
+        SetSelectedQuickRange(isDelivery, preset);
         UpdateQuickRangeButtons(isDelivery);
         e.Handled = true;
+    }
+
+    private void SetSelectedQuickRange(bool isDelivery, string? preset)
+    {
+        if (isDelivery) selectedDeliveryQuickRange = preset;
+        else selectedOrderQuickRange = preset;
     }
 
     private void UpdateQuickRangeButtons(bool isDelivery)
@@ -143,13 +156,35 @@ public partial class OrderManagementView : UserControl
         var first = from.SelectedDate?.Date;
         var last = to.SelectedDate?.Date;
         var today = DateTime.Today;
+        var selectedPreset = isDelivery ? selectedDeliveryQuickRange : selectedOrderQuickRange;
         var range = invalidDateInputs.Contains(from) || invalidDateInputs.Contains(to) ? ""
-            : first == null && last == null ? "All"
-            : first == today && last == today ? "Today"
-            : first == today.AddDays(-6) && last == today ? "SevenDays"
-            : first == new DateTime(today.Year, today.Month, 1) && last == today ? "Month" : "";
+            : IdentifyQuickRangePreset(first, last, today, selectedPreset);
         foreach (var button in panel.Children.OfType<ToggleButton>())
             button.IsChecked = Equals(button.Tag, range);
+    }
+
+    internal static string IdentifyQuickRangePreset(DateTime? first, DateTime? last, DateTime today, string? selectedPreset)
+    {
+        bool Matches(string preset)
+        {
+            DateTime? expectedFirst = preset switch
+            {
+                "Today" => today,
+                "SevenDays" => today.AddDays(-6),
+                "Month" => new DateTime(today.Year, today.Month, 1),
+                _ => null
+            };
+            var expectedLast = preset == "All" ? (DateTime?)null : today.Date;
+            return first?.Date == expectedFirst?.Date && last?.Date == expectedLast?.Date;
+        }
+
+        if (selectedPreset is "Today" or "SevenDays" or "Month" or "All" && Matches(selectedPreset))
+            return selectedPreset;
+        if (first == null && last == null) return "All";
+        if (first?.Date == today.Date && last?.Date == today.Date) return "Today";
+        if (first?.Date == today.AddDays(-6).Date && last?.Date == today.Date) return "SevenDays";
+        if (first?.Date == new DateTime(today.Year, today.Month, 1) && last?.Date == today.Date) return "Month";
+        return "";
     }
 
     private void ClearDateInputError(object sender)
