@@ -12,6 +12,8 @@ public partial class F_Main : Window
 {
     private F_OrderManagement? activeOrdersWindow;
     private F_OrderRegistration? activeOrderRegistration;
+    private F_HattyuRegister? activePurchaseRegistration;
+    private UIElement? activePurchaseRegistrationView;
     private UIElement? ordersView;
     private ManagementListPage? activeListPage;
     private UIElement homeView = null!;
@@ -45,6 +47,7 @@ public partial class F_Main : Window
             HistoryNotificationService.UnreadCountChanged -= OnHistoryUnreadCountChanged;
             activeListPage?.Dispose();
             activeOrderRegistration?.Dispose();
+            activePurchaseRegistration?.Dispose();
             // This view is detached from the shell but remains a hidden Window.
             activeOrdersWindow?.Close();
         };
@@ -353,12 +356,30 @@ public partial class F_Main : Window
             product.OpenRegistration();
     }
 
-    private async void OpenPurchaseRegistration_Click(object sender, RoutedEventArgs e)
+    private void OpenPurchaseRegistration_Click(object sender, RoutedEventArgs e)
     {
         if (pageHost.Content is not F_Hattyu { Content: PurchaseOrderManagementView purchase }) return;
-        purchaseHeaderRegisterButton.IsEnabled = false;
-        try { await purchase.OpenRegistrationAsync(); }
-        finally { purchaseHeaderRegisterButton.IsEnabled = true; }
+        if (!PurchaseOrderService.CanRegister || activePurchaseRegistration != null) return;
+        activePurchaseRegistration = new F_HattyuRegister(new PurchaseOrderRegisterViewModel(),
+            () => ShowPurchaseList(), async (orderId, openDetail) =>
+        {
+            var refreshedPurchase = ShowPurchaseList();
+            if (refreshedPurchase != null) await refreshedPurchase.RefreshAfterRegistrationAsync(orderId, openDetail);
+        });
+        activePurchaseRegistrationView = activePurchaseRegistration.DetachView();
+        ShowBusinessView("発注登録", activePurchaseRegistrationView);
+    }
+
+    private PurchaseOrderManagementView? ShowPurchaseList()
+    {
+        if (activePurchaseRegistration != null)
+        {
+            activePurchaseRegistration.Dispose();
+            activePurchaseRegistration = null;
+            activePurchaseRegistrationView = null;
+        }
+        ShowListPage(() => new F_Hattyu());
+        return (activeListPage as F_Hattyu)?.Content as PurchaseOrderManagementView;
     }
 
     internal void ShowOrderRegistration(OrderDraftSnapshot? draft = null)
@@ -393,6 +414,13 @@ public partial class F_Main : Window
 
     private async Task<bool> TryApprovePageLeaveAsync()
     {
+        if (activePurchaseRegistration != null && pageHost.Content == activePurchaseRegistrationView)
+        {
+            if (!activePurchaseRegistration.TryApproveNavigation()) return false;
+            activePurchaseRegistration.Dispose();
+            activePurchaseRegistration = null;
+            activePurchaseRegistrationView = null;
+        }
         if (pageHost.Content is F_OrderRegistration registration) return await registration.TryApproveNavigationAsync();
         return true;
     }
@@ -433,6 +461,13 @@ public partial class F_Main : Window
         mainSidebar.Visibility = Visibility.Visible;
         pageHost.Visibility = Visibility.Collapsed;
         loginManagementView.Visibility = Visibility.Visible;
+    }
+
+    private void HelpMenu_Click(object sender, RoutedEventArgs e)
+    {
+        MessageBox.Show(this,
+            "プロフィールでは個人情報、プロフィール写真、パスワードを管理できます。各業務画面は左側のメニューから開きます。",
+            "ヘルプ", MessageBoxButton.OK, MessageBoxImage.Information);
     }
 
     private string ProfilePhotoDirectory => Path.Combine(
