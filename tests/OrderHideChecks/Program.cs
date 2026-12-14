@@ -170,7 +170,7 @@ internal static class Program
         OrderId=173, OfficeId=1, CustomerId=1, CustomerName="検証用顧客", CustomerAddress="大阪市・記録済みの顧客住所",
         CustomerPhone="06-0000-0000", OfficeName="北大阪営業所", EmployeeName="検証担当者", StateFlag=state, ManagementFlag=hidden,
         HiddenReason=hidden==2 ? "記録された非表示理由" : null, OrderDate=new DateTime(2026,11,2), DeliveryDate=new DateTime(2026,11,9),
-        Lines=Enumerable.Range(1,12).Select(index=>new OrderDetailLine
+        Lines=Enumerable.Range(1,100).Select(index=>new OrderDetailLine
         {
             ProductId=index, ProductCode=$"PR-{index:0000}", ProductName="業務用ワイヤレスキーボード・日本語の商品名を省略せず表示 "+index,
             Quantity=2, UnitPrice=1234, Subtotal=index==1 ? 9999999999m : 2468
@@ -224,7 +224,7 @@ internal static class Program
             var host=new Window { Content=root,DataContext=vm,Width=760,Height=520,Left=-30000,Top=-30000,
                 WindowStyle=WindowStyle.None,ShowInTaskbar=false,ShowActivated=false };
             host.Show(); Pump(); host.UpdateLayout();
-            var body=(ScrollViewer)view.FindName("DetailBodyScroll");
+            var body=(Grid)view.FindName("DetailBody");
             var header=(FrameworkElement)view.FindName("DetailHeader");
             var footer=(FrameworkElement)view.FindName("DetailFooter");
             var actionBar = (Grid)view.FindName("DetailActionBar");
@@ -236,49 +236,75 @@ internal static class Program
             var expander=(Expander)view.FindName("DetailHistoryExpander");
             var historyGrid=(DataGrid)view.FindName("DetailHistoryGrid");
             var itemsGrid=(DataGrid)view.FindName("DetailItemsGrid");
+            var orderCard=(FrameworkElement)view.FindName("OrderCard");
+            var customerCard=(FrameworkElement)view.FindName("CustomerCard");
+            var total = (TextBlock)view.FindName("DetailTotalAmount");
+            var badge = (ContentControl)view.FindName("HeaderStatusBadge");
             Check(((TextBlock)view.FindName("DetailHeaderOrderNumber")).Text==vm.OrderNumber
-                && ((TextBlock)view.FindName("DetailHeaderSummary")).Text==vm.HeaderSummary
-                && vm.HeaderSummary.Contains("2026/11/02") && vm.HeaderSummary.Contains(sample.OfficeName),
-                "fixed header uses the selected order number, date and office");
-            Check(((TextBlock)view.FindName("DetailHistoryCount")).Text=="24件", "collapsed history shows the actual retrieved count");
+                && Equals(badge.Content, vm.HeaderStatus) && badge.IsDescendantOf(header)
+                && ((TextBlock)view.FindName("DetailHeaderSummary")).Text == vm.HeaderSummary
+                && actionBar.IsDescendantOf(header),
+                "fixed header displays the order summary and allowed actions");
+            Check(((TextBlock)view.FindName("DetailHistoryCount")).Text=="（24件）", "collapsed history shows the actual retrieved count");
             Check(visibleActions.Select(button => button.Name).SequenceEqual(expectedActions)
                 && visibleActions.All(button => button.IsEnabled) && !expander.IsExpanded,
                 "compact action bar respects order rules and initially collapses history, state "+state);
-            var firstAction = visibleActions[0];
             foreach(var (width,height,label) in DetailLayoutSizes())
             {
                 host.Width=width; host.Height=height; host.UpdateLayout(); Pump();
                 var headerTop=header.TransformToAncestor(root).Transform(new Point()).Y;
                 var footerTop=footer.TransformToAncestor(root).Transform(new Point()).Y;
-                body.ScrollToBottom(); host.UpdateLayout(); Pump();
-                Check(body.ScrollableWidth<1 && header.TransformToAncestor(root).Transform(new Point()).Y==headerTop
-                    && footer.TransformToAncestor(root).Transform(new Point()).Y==footerTop
-                    && footerTop+footer.ActualHeight<=root.ActualHeight+1, $"detail header/footer remain accessible with vertical-only body scrolling {label}, state {state}");
+                var cardsTop=orderCard.TranslatePoint(new Point(), root).Y;
                 var itemScroll=FindVisualChild<ScrollViewer>(itemsGrid)!;
-                Check(itemsGrid.Columns.All(column=>column.ActualWidth>=28) && itemScroll.ScrollableWidth<1,
-                    "all item columns fit without horizontal scrolling at width "+width);
-                var badge=(FrameworkElement)view.FindName("HeaderStatusBadge");
-                Check(badge.TransformToAncestor(actionBar).Transform(new Point(badge.ActualWidth,0)).X
-                    <=firstAction.TransformToAncestor(actionBar).Transform(new Point()).X,
-                    "status badge and existing actions do not overlap at width "+width);
+                itemScroll.ScrollToBottom(); host.UpdateLayout(); Pump();
+                Check(itemScroll.ScrollableHeight>0 && itemScroll.VerticalOffset>0
+                    && orderCard.TranslatePoint(new Point(), root).Y==cardsTop
+                    && header.TransformToAncestor(root).Transform(new Point()).Y==headerTop
+                    && footer.TransformToAncestor(root).Transform(new Point()).Y==footerTop
+                    && footerTop+footer.ActualHeight<=root.ActualHeight+1, $"only the product grid scrolls while information and totals stay fixed {label}, state {state}");
+                Check(itemsGrid.Columns.All(column=>column.ActualWidth>=48) && (width < 1120 || itemScroll.ScrollableWidth<1),
+                    $"detail columns retain readable widths and fit on wide screens at width {width} (columns {string.Join(", ", itemsGrid.Columns.Select(column => column.ActualWidth))}, horizontal overflow {itemScroll.ScrollableWidth})");
+                Check(total.IsDescendantOf(footer) && total.IsVisible && total.FontSize==18 && expander.IsDescendantOf(footer)
+                    && itemsGrid.RowHeight==36 && itemScroll.ViewportHeight>=itemsGrid.RowHeight,
+                    $"compact totals and at least one product row stay visible at width {width} (total {total.IsVisible}, size {total.FontSize}, grid {itemsGrid.ActualHeight}, row {itemsGrid.RowHeight}, viewport {itemScroll.ViewportHeight}, footer {footer.ActualHeight})");
             }
             Check(itemsGrid.Columns.Select(column=>column.Header.ToString())
-                .SequenceEqual(new[] {"No.","商品コード","商品名","単価","数量","税抜小計","消費税","税込小計"}),
+                .SequenceEqual(new[] {"No.","商品コード","商品名","単価（税抜）","数量","税抜小計","消費税","税込小計"}),
                 "reference item table keeps separate code and product columns with all monetary information");
-            var orderCard=(FrameworkElement)view.FindName("OrderCard");
-            var customerCard=(FrameworkElement)view.FindName("CustomerCard");
             Check(orderCard.TransformToAncestor(root).Transform(new Point()).X<customerCard.TransformToAncestor(root).Transform(new Point()).X,
                 "reference information cards place order information on the left and customer information on the right");
-            host.Width=900;host.Height=640;host.UpdateLayout();body.ScrollToTop();Pump();
-            Render(root,"order-detail-"+(state==0 ? "draft" : "confirmed"));
+            host.Width=1100;host.Height=630;host.UpdateLayout();Pump();
             var itemsScroll=FindVisualChild<ScrollViewer>(itemsGrid)!;
-            Check(itemsGrid.IsReadOnly && itemsGrid.ActualHeight<=220 && itemsScroll.ScrollableHeight>0,
-                "long read-only item list has bounded internal scrolling");
+            itemsScroll.ScrollToTop(); Pump(); host.UpdateLayout();
+            Render(root,"order-detail-"+(state==0 ? "draft" : "confirmed"));
+            Check(itemsGrid.IsReadOnly && itemsGrid.EnableRowVirtualization && itemsGrid.ActualHeight <= body.ActualHeight+1
+                && itemsScroll.ScrollableHeight>0 && itemsGrid.ItemContainerGenerator.ContainerFromIndex(99) is null,
+                "100 read-only detail rows use a bounded virtualized viewport");
+            var search = (SearchBarControl)view.FindName("DetailProductSearch");
+            var initialTotal = total.Text;
+            search.Text = " p-0100 "; Pump(); host.UpdateLayout();
+            Check(itemsGrid.Items.Count == 1 && ReferenceEquals(itemsGrid.Items[0], vm.Items[99]) && total.Text == initialTotal,
+                "search matches product code without changing totals or original row number");
+            var visibleText = FindVisualChildren<TextBlock>(itemsGrid).Select(block => block.Text).ToArray();
+            Check(visibleText.Contains("P-0100") && !visibleText.Contains("PR-0100") && visibleText.Contains("2個") && visibleText.Contains("¥1,234") &&
+                !FindVisualChildren<TextBox>(itemsGrid).Any() && !FindVisualChildren<QuantityUpDown>(itemsGrid).Any(),
+                "catalog codes, quantities and currency are formatted as read-only text");
+            search.Text = " pr-0100 "; Pump();
+            Check(itemsGrid.Items.Count == 1 && ReferenceEquals(itemsGrid.Items[0], vm.Items[99]), "search also accepts the existing reference code");
+            search.Text = "検証対象なし"; Pump();
+            Check(itemsGrid.Items.Count == 0 && vm.ShowNoSearchResults && total.Text == initialTotal, "empty search results preserve totals");
+            search.Text = "キーボード"; Pump();
+            Check(itemsGrid.Items.Count == 100, "search also matches the product name");
+            var clearSearch = (Button)search.Template.FindName("PART_Clear", search);
+            Check(clearSearch.IsVisible, "the search clear button is visible when a query is entered");
+            InvokeButton(clearSearch); Pump();
+            Check(search.Text.Length == 0 && !clearSearch.IsVisible && itemsGrid.Items.Cast<OrderDetailItemRow>().SequenceEqual(vm.Items),
+                "clearing search restores the original order");
             itemsGrid.ScrollIntoView(vm.Items[^1]);host.UpdateLayout();Pump();
             Check(itemsGrid.ItemContainerGenerator.ContainerFromItem(vm.Items[^1]) is DataGridRow,
                 "the final item remains accessible without dropping any products");
             Render(root,"order-detail-items-"+state);
-            expander.IsExpanded=true;host.UpdateLayout();body.ScrollToBottom();Pump();
+            expander.IsExpanded=true;host.UpdateLayout();Pump();
             var historyScroll=FindVisualChild<ScrollViewer>(historyGrid)!;
             Check(historyGrid.ActualHeight<=180 && historyScroll.ScrollableHeight>0 && vm.History.Count==24,
                 "expanded detail history is bounded and keeps all recorded entries accessible");
@@ -355,11 +381,11 @@ internal static class Program
                 };
                 var preview=new OrderDetailViewModel(previewData,()=>{},()=>{},()=>{},()=>{},()=>{});
                 preview.SetHistory(vm.History.Take(3).Select(row=>row.Display.Entry));
-                host.DataContext=preview;expander.IsExpanded=false;host.UpdateLayout();body.ScrollToTop();Pump();
+                host.DataContext=preview;expander.IsExpanded=false;host.UpdateLayout();Pump();
                 Render(root,"order-detail-reference");
-                Check(body.ScrollableHeight<1 && preview.FooterSummary.Contains("通常表示"),
-                    $"compact order layout fits without hiding management information (overflow={body.ScrollableHeight}, body={body.ActualHeight}, history={historyGrid.ActualHeight}, footer={preview.FooterSummary})");
-                expander.IsExpanded=true;host.UpdateLayout();body.ScrollToBottom();Pump();
+                Check(itemsScroll.ScrollableHeight<1 && total.Text=="¥28,380",
+                    "a single item fits in the wide dialog with its total visible");
+                expander.IsExpanded=true;host.UpdateLayout();Pump();
                 Render(root,"order-detail-reference-expanded");
                 host.DataContext = hidden;
                 Pump();
@@ -384,7 +410,7 @@ internal static class Program
         foreach(var scale in new[] {1d,1.25,1.5})
         {
             var work=new Rect(0,0,width,height-48);
-            var placement=calculate.Invoke(null,[work,work,scale,scale,900d,640d,true,760d,460d])!;
+            var placement=calculate.Invoke(null,[work,work,scale,scale,Math.Min(1100,work.Width*.84/scale),Math.Min(630,work.Height*.84/scale),true,760d,460d])!;
             var bounds=(Rect)placement.GetType().GetProperty("Pixels")!.GetValue(placement)!;
             Check(work.Contains(bounds),$"detail placement fits {width}x{height} work area at {scale*100}%");
             yield return (bounds.Width/scale,bounds.Height/scale,$"{width}x{height} at {scale*100}% (DPI layout units)");
@@ -636,14 +662,14 @@ internal static class Program
         host.Show();host.UpdateLayout();Pump();
         var expander=(Expander)view.FindName("DetailHistoryExpander");
         Check(!expander.IsExpanded && ((TextBlock)view.FindName("DetailHeaderOrderNumber")).Text==model.OrderNumber
-            && ((TextBlock)view.FindName("DetailHistoryCount")).Text==$"{records.Count:N0}件"
+            && ((TextBlock)view.FindName("DetailHistoryCount")).Text==$"（{records.Count:N0}件）"
             && ((DataGrid)view.FindName("DetailItemsGrid")).Items.Count==snapshot.Lines.Count,
             "real saved order header, item count and collapsed audit count bind correctly");
         Render(root,"order-detail-actual");
         expander.IsExpanded=true;host.UpdateLayout();Pump();
         Check(((DataGrid)view.FindName("DetailHistoryGrid")).Items.Count==records.Count,
             "expanding real saved order history preserves every retrieved record");
-        ((ScrollViewer)view.FindName("DetailBodyScroll")).ScrollToBottom();host.UpdateLayout();Pump();
+        host.UpdateLayout();Pump();
         Render(root,"order-detail-actual-expanded");
         Console.WriteLine($"READ ONLY {model.OrderNumber}: {snapshot.Lines.Count} detail lines, {records.Count} audit records, total ¥{model.Total:N0}.");
         host.Close();view.Close();owner.Close();

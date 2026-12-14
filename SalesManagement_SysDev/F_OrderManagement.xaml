@@ -302,7 +302,7 @@
                               ScrollViewer.CanContentScroll="True" ScrollViewer.PanningMode="Both"
                               EnableRowVirtualization="True" EnableColumnVirtualization="True" FontSize="13">
                         <DataGrid.Columns>
-                            <DataGridTemplateColumn Width="36" MinWidth="36" MaxWidth="36" CanUserResize="False" CanUserSort="False"
+                            <DataGridTemplateColumn Header="選択" Width="36" MinWidth="36" MaxWidth="36" CanUserResize="False" CanUserSort="False"
                                                     HeaderStyle="{StaticResource OrderTableCenterHeader}">
                                 <DataGridTemplateColumn.HeaderTemplate>
                                     <DataTemplate>
@@ -321,39 +321,28 @@
                             <DataGridTextColumn Header="受注番号" Binding="{Binding OrderNumber}" SortMemberPath="OrderId"
                                                 Width="118" MinWidth="110" HeaderStyle="{StaticResource OrderTableCenterHeader}"
                                                 HeaderTemplate="{StaticResource OrderSortableHeading}" ElementStyle="{StaticResource TableCenter}" />
-                            <DataGridTemplateColumn Header="受注日 / 納期" SortMemberPath="OrderDate" Width="137" MinWidth="126"
-                                                    HeaderStyle="{StaticResource OrderTableCenterHeader}" HeaderTemplate="{StaticResource OrderSortableHeading}">
-                                <DataGridTemplateColumn.CellTemplate><DataTemplate>
-                                    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" ToolTip="{Binding DateSummary}">
-                                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                                            <local:LucideIcon Data="{StaticResource IconCalendar}" Width="13" Height="13" Margin="0,0,5,0" />
-                                            <TextBlock Text="{Binding OrderDateLabel}" />
-                                        </StackPanel>
-                                        <TextBlock Text="{Binding DueDate, StringFormat='納期 {0}'}" FontSize="11"
-                                                   Foreground="{StaticResource OrderTableMuted}" TextAlignment="Center" />
-                                    </StackPanel>
-                                </DataTemplate></DataGridTemplateColumn.CellTemplate>
-                            </DataGridTemplateColumn>
-                            <DataGridTextColumn Header="顧客名" Binding="{Binding CustomerName}" SortMemberPath="CustomerName" Width="2*" MinWidth="124"
+                            <DataGridTextColumn Header="受注日" Binding="{Binding OrderDateLabel}" SortMemberPath="OrderDate"
+                                                Width="92" MinWidth="88" HeaderStyle="{StaticResource OrderTableCenterHeader}"
+                                                HeaderTemplate="{StaticResource OrderSortableHeading}" ElementStyle="{StaticResource TableCenter}" />
+                            <DataGridTextColumn Header="納期" Binding="{Binding DueDate}" SortMemberPath="DeliveryDate"
+                                                Width="92" MinWidth="88" HeaderStyle="{StaticResource OrderTableCenterHeader}"
+                                                HeaderTemplate="{StaticResource OrderSortableHeading}" ElementStyle="{StaticResource TableCenter}" />
+                            <DataGridTextColumn Header="顧客名" Binding="{Binding CustomerName}" SortMemberPath="CustomerName" Width="2*" MinWidth="160"
                                                 HeaderTemplate="{StaticResource OrderSortableHeading}" ElementStyle="{StaticResource TableText}" />
                             <DataGridTextColumn Header="商品数" Binding="{Binding LineCount, StringFormat='{}{0:N0}件'}" SortMemberPath="LineCount"
-                                                Width="80" MinWidth="78" HeaderStyle="{StaticResource OrderTableCenterHeader}"
+                                                Width="70" MinWidth="68" HeaderStyle="{StaticResource OrderTableCenterHeader}"
                                                 HeaderTemplate="{StaticResource OrderSortableHeading}" ElementStyle="{StaticResource TableCenter}" />
-                            <DataGridTemplateColumn Header="担当者 / 営業所" SortMemberPath="EmployeeName" Width="1.2*" MinWidth="139"
-                                                    HeaderTemplate="{StaticResource OrderSortableHeading}">
-                                <DataGridTemplateColumn.CellTemplate><DataTemplate>
-                                    <StackPanel Margin="10,0" VerticalAlignment="Center">
-                                        <TextBlock Text="{Binding EmployeeName}" ToolTip="{Binding EmployeeName}" TextTrimming="CharacterEllipsis" />
-                                        <TextBlock Text="{Binding OfficeName}" ToolTip="{Binding OfficeName}" TextTrimming="CharacterEllipsis"
-                                                   FontSize="11" Foreground="{StaticResource OrderTableMuted}" />
-                                    </StackPanel>
-                                </DataTemplate></DataGridTemplateColumn.CellTemplate>
-                            </DataGridTemplateColumn>
+                            <DataGridTextColumn Header="担当者" Binding="{Binding EmployeeName, TargetNullValue=—}" SortMemberPath="EmployeeName"
+                                                Width="100" MinWidth="96" HeaderTemplate="{StaticResource OrderSortableHeading}"
+                                                ElementStyle="{StaticResource TableText}" />
+                            <DataGridTextColumn Header="営業所" Binding="{Binding OfficeName}" SortMemberPath="OfficeName"
+                                                Width="108" MinWidth="104" HeaderTemplate="{StaticResource OrderSortableHeading}"
+                                                ElementStyle="{StaticResource TableText}" />
                             <DataGridTextColumn Header="受注合計金額（税込）" Binding="{Binding Total, StringFormat='¥{0:N0}'}" SortMemberPath="Total"
-                                                Width="1.1*" MinWidth="166" HeaderStyle="{StaticResource OrderTableRightHeader}"
+                                                Width="155" MinWidth="150" HeaderStyle="{StaticResource OrderTableRightHeader}"
                                                 HeaderTemplate="{StaticResource OrderSortableHeading}" ElementStyle="{StaticResource TableNumber}" />
-                            <DataGridTemplateColumn Header="受注状態" SortMemberPath="Status" Width="100" MinWidth="96" CanUserSort="False"
-                                                    HeaderStyle="{StaticResource OrderTableCenterHeader}">
+                            <DataGridTemplateColumn Header="受注状態" SortMemberPath="Status" Width="96" MinWidth="92"
+                                                    HeaderStyle="{StaticResource OrderTableCenterHeader}" HeaderTemplate="{StaticResource OrderSortableHeading}">
                                 <DataGridTemplateColumn.CellTemplate><DataTemplate>
                                     <Border Style="{StaticResource OrderStatePill}" ToolTip="{Binding DraftSummary}">
                                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">

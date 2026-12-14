@@ -19,7 +19,8 @@ public partial class F_OrderUpdate : Window, IDisposable
         viewModel=new OrderUpdateViewModel(data,saved=>{if(saved) ShowCompletion();else RequestClose();},updateSource,lookupSource,
             confirmCustomerChange:_=>F_OrderNotice.Confirm(HostWindow,"顧客を変更しますか？",
                 "変更すると、この受注の受注元顧客が更新されます。","変更する","キャンセル"),
-            confirmDeleteAll: () => F_OrderNotice.ConfirmDeleteAll(HostWindow));
+            confirmDeleteAll: () => F_OrderNotice.ConfirmDeleteAll(HostWindow),
+            confirmDeleteLine: line => F_OrderNotice.ConfirmDeleteLine(HostWindow, line.ProductName, line.ProductCode, line.Number));
         DataContext=viewModel;
         _=new RegistrationWindowPlacement(this,preferredWidth:1150,preferredHeight:760,minimumWidth:900,minimumHeight:580);
         Closing+=(_,e)=>{if(!disposed) e.Cancel=!viewModel.TryApproveClose(ConfirmDiscard);};

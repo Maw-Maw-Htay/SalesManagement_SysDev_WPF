@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
 using System.ComponentModel;
+using System.Windows.Data;
 using System.Windows.Threading;
 
 namespace SalesManagement_SysDev;
@@ -147,6 +148,7 @@ public sealed class OrderRegistrationViewModel : ViewModelBase, IDisposable
     private readonly Action startNextOrder;
     private readonly Func<OrderDraftNavigationChoice> confirmNavigation;
     private readonly Func<bool> confirmDeleteAll;
+    private readonly Func<RegistrationLine, bool> confirmDeleteLine;
     private readonly IOrderDraftStore draftStore;
     private readonly Action<OrderDetailSnapshot> showDetails;
     private readonly bool allowOfficeSelection;
@@ -164,6 +166,8 @@ public sealed class OrderRegistrationViewModel : ViewModelBase, IDisposable
     private RegistrationProduct? selectedProduct;
     private string officeSearch = "", customerSearch = "", productSearch = "";
     private string quantity = "1", remarks = "", feedback = "";
+    private string detailSearchText = "";
+    private ListCollectionView? filteredLines;
     private readonly HashSet<RegistrationLine> observedLines = [];
     private readonly DispatcherTimer undoTimer = new() { Interval = TimeSpan.FromSeconds(6) };
     private (RegistrationLine Line, int Index)[] deletedLines = [];
@@ -185,13 +189,14 @@ public sealed class OrderRegistrationViewModel : ViewModelBase, IDisposable
     public OrderRegistrationViewModel(Action close, Func<OrderDraftNavigationChoice>? confirmNavigation = null,
         IOrderRegistrationDataSource? source = null, Action<OrderDetailSnapshot>? showDetails = null, Action? startNextOrder = null,
         IOrderDraftStore? draftStore = null, OrderDraftSnapshot? draft = null, bool allowOfficeSelection = false,
-        Func<bool>? confirmDeleteAll = null)
+        Func<bool>? confirmDeleteAll = null, Func<RegistrationLine, bool>? confirmDeleteLine = null)
     {
         this.close = close;
         this.allowOfficeSelection = allowOfficeSelection;
         this.startNextOrder = startNextOrder ?? close;
         this.confirmNavigation = confirmNavigation ?? (() => OrderDraftNavigationChoice.ContinueEditing);
         this.confirmDeleteAll = confirmDeleteAll ?? (() => false);
+        this.confirmDeleteLine = confirmDeleteLine ?? (_ => false);
         this.draftStore = draftStore ?? new OrderDraftService();
         draftToRestore = draft;
         this.source = source ?? new OrderRegistrationDataSource();
@@ -209,8 +214,7 @@ public sealed class OrderRegistrationViewModel : ViewModelBase, IDisposable
         CloseProductDetailsCommand = new RelayCommand(CloseProductDetails, () => isProductDetailsVisible);
         undoTimer.Tick += (_, _) => ClearUndo();
         AddLineCommand = new RelayCommand(AddLine, () => !isBusy && !isSuccess && CanAddProduct);
-        RemoveLineCommand = new RelayCommand(RemoveLine,
-            row => !isBusy && !isSuccess && row is RegistrationLine line && Lines.Contains(line));
+        RemoveLineCommand = new RelayCommand(RemoveLine, row => row is RegistrationLine line && CanRemoveLine(line));
         RemoveAllLinesCommand = new RelayCommand(RemoveAllLines, () => CanRemoveAllLines);
         RegisterCommand = new RelayCommand(async () => await RegisterAsync(), () => !isBusy && CanRegister);
         SaveDraftCommand = new RelayCommand(async () => await SaveDraftAsync(), () => CanSaveDraft);
@@ -228,6 +232,25 @@ public sealed class OrderRegistrationViewModel : ViewModelBase, IDisposable
     }
 
     public ObservableCollection<RegistrationLine> Lines { get; } = [];
+    public ICollectionView FilteredLines => filteredLines ??= new ListCollectionView(Lines) { Filter = MatchesDetailSearch };
+    public string DetailSearchText
+    {
+        get => detailSearchText;
+        set
+        {
+            if (Set(ref detailSearchText, value ?? "")) filteredLines?.Refresh();
+        }
+    }
+
+    private bool MatchesDetailSearch(object item)
+    {
+        if (item is not RegistrationLine line) return false;
+        var keyword = detailSearchText.Trim();
+        return keyword.Length == 0
+            || (line.ProductCode?.Contains(keyword, StringComparison.CurrentCultureIgnoreCase) ?? false)
+            || (line.ProductName?.Contains(keyword, StringComparison.CurrentCultureIgnoreCase) ?? false);
+    }
+
     public IReadOnlyList<MSalesOffice> Offices => offices;
     public IReadOnlyList<MClient> Clients => clients;
     public IReadOnlyList<RegistrationProduct> Products => products;
@@ -299,6 +322,7 @@ public sealed class OrderRegistrationViewModel : ViewModelBase, IDisposable
     public bool IsCartEmpty => Lines.Count == 0;
     public bool HasItems => Lines.Count > 0;
     public string QuantitySummary => $"{Lines.Count} 品目 / {Lines.Sum(line => (long)line.Quantity):N0} 点";
+    public string DetailHeading => preview.ItemsTitle;
     public decimal Subtotal => preview.Subtotal;
     public decimal Tax => preview.Tax;
     public string TaxLabel => $"消費税（{OrderTax.Rate * 100:0.##}%）";
@@ -663,11 +687,13 @@ public sealed class OrderRegistrationViewModel : ViewModelBase, IDisposable
     }
     private void RemoveLine(object? row)
     {
-        if (row is not RegistrationLine line) return;
+        if (row is not RegistrationLine line || !confirmDeleteLine(line) || !CanRemoveLine(line)) return;
         deletedLines = [(CopyLineForUndo(line), Lines.IndexOf(line))];
         Lines.Remove(line);
         StartUndoTimer();
     }
+
+    private bool CanRemoveLine(RegistrationLine line) => !disposed && !isBusy && !isSuccess && !isProductDetailsVisible && Lines.Contains(line);
 
     private bool CanRemoveAllLines => !disposed && !isBusy && !isSuccess && !isProductDetailsVisible && AppSession.CanManageOrders && HasItems;
 
@@ -865,7 +891,7 @@ public sealed class OrderRegistrationViewModel : ViewModelBase, IDisposable
         });
         for (var index = 0; index < Lines.Count; index++) Lines[index].UpdateDisplay(preview.Items[index]);
         foreach (var name in new[] { nameof(Subtotal), nameof(Tax), nameof(Total), nameof(RoundingNotice), nameof(IsCartEmpty), nameof(HasItems),
-            nameof(QuantitySummary), nameof(PreviewCustomerCode), nameof(PreviewCustomerName), nameof(PreviewPhone), nameof(PreviewAddress), nameof(PreviewOffice) }) Notify(name);
+            nameof(QuantitySummary), nameof(DetailHeading), nameof(PreviewCustomerCode), nameof(PreviewCustomerName), nameof(PreviewPhone), nameof(PreviewAddress), nameof(PreviewOffice) }) Notify(name);
     }
     private void StateChanged()
     {
@@ -929,6 +955,7 @@ public sealed class OrderRegistrationViewModel : ViewModelBase, IDisposable
             orderDate = initialOrderDate; deliveryDate = initialOrderDate.AddDays(7);
             orderDateText = orderDate.Value.ToString("d"); deliveryDateText = deliveryDate.Value.ToString("d");
             Lines.Clear();
+            DetailSearchText = "";
             savedForm = CaptureForm();
             foreach (var name in new[] { nameof(IsSuccess), nameof(IsEditing), nameof(IsDraft), nameof(IsDraftSaveFeedback), nameof(RegisteredOrderId), nameof(RegisteredOrderNumber),
                 nameof(Feedback), nameof(CompletionError), nameof(CompletionMessage), nameof(IsProductDetailsVisible), nameof(ProductDetails),

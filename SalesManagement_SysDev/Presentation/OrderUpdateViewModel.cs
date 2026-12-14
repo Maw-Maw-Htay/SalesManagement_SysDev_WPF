@@ -3,6 +3,7 @@ using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.Globalization;
 using System.Text.RegularExpressions;
+using System.Windows.Data;
 
 namespace SalesManagement_SysDev;
 
@@ -110,9 +111,11 @@ public sealed class OrderUpdateViewModel : ViewModelBase, IDisposable
     private readonly IOrderRegistrationDataSource lookups;
     private readonly Func<MClient,bool> confirmCustomerChange;
     private readonly Func<bool> confirmDeleteAll;
+    private readonly Func<OrderUpdateLine, bool> confirmDeleteLine;
     private readonly Dictionary<RegistrationLine,OrderUpdateLine> rows=[];
+    private readonly CollectionViewSource linesViewSource = new();
     private (OrderUpdateLine Line, int Index)[] deletedLines = [];
-    private string remarks, saveError="";
+    private string remarks, saveError="", detailSearchText="";
     private bool isBusy, hasSaved, loaded, customerSelectionVisible, leaveApproved;
     private bool refreshingInventory, disposed;
     private int productSelectionVersion;
@@ -122,13 +125,18 @@ public sealed class OrderUpdateViewModel : ViewModelBase, IDisposable
     private OrderDetailViewModel preview;
 
     public OrderUpdateViewModel(OrderDetailSnapshot data, Action<bool> close, IOrderUpdateDataSource? source=null,
-        IOrderRegistrationDataSource? lookups=null, Func<MClient,bool>? confirmCustomerChange=null, Func<bool>? confirmDeleteAll=null)
+        IOrderRegistrationDataSource? lookups=null, Func<MClient,bool>? confirmCustomerChange=null, Func<bool>? confirmDeleteAll=null,
+        Func<OrderUpdateLine, bool>? confirmDeleteLine = null)
     {
         this.data=data; this.close=close; this.source=source??new OrderUpdateDataSource();
         this.lookups=lookups??new OrderRegistrationDataSource();
         this.confirmCustomerChange=confirmCustomerChange??(_=>false);
         this.confirmDeleteAll = confirmDeleteAll ?? (() => false);
+        this.confirmDeleteLine = confirmDeleteLine ?? (_ => false);
         HeaderSession = OrderEntrySession.Create();
+        linesViewSource.Source = Lines;
+        linesViewSource.Filter += (_, args) => args.Accepted = args.Item is OrderUpdateLine line && MatchesDetailSearch(line);
+        Lines.CollectionChanged += (_, _) => Notify(nameof(ShowNoDetailSearchResults));
         remarks=data.CustomerContact??""; orderDate=data.OrderDate; deliveryDate=data.DeliveryDate;
         customer=new MClient {ClId=data.CustomerId, ClName=data.CustomerName, SoId=data.OfficeId,
             ClAddress=data.CustomerAddress, ClPhone=data.CustomerPhone};
@@ -147,14 +155,7 @@ public sealed class OrderUpdateViewModel : ViewModelBase, IDisposable
         },()=>!isBusy);
         SaveCommand=new RelayCommand(async()=>await SaveAsync(),()=>CanSave);
         AddLineCommand=new RelayCommand(()=>Entry.AddLineCommand.Execute(null),()=>CanEdit && Lines.All(line=>line.Error.Length==0) && Entry.CanAddProduct);
-        RemoveLineCommand=new RelayCommand(row=>
-        {
-            if (row is OrderUpdateLine line)
-            {
-                deletedLines = [(line, Lines.IndexOf(line))];
-                Entry.Lines.Remove(line.CartLine);
-            }
-        },row=>CanEdit && row is OrderUpdateLine line && Lines.Contains(line));
+        RemoveLineCommand = new RelayCommand(RemoveLine, row => row is OrderUpdateLine line && CanRemoveLine(line));
         RemoveAllLinesCommand = new RelayCommand(RemoveAllLines, () => CanEdit && Lines.Count > 0);
         UndoRemoveLineCommand = new RelayCommand(RestoreDeletedLines, () => CanEdit && HasUndo);
         ChangeCustomerCommand=new RelayCommand(()=>{customerSelectionVisible=!customerSelectionVisible;Notify(nameof(IsCustomerSelectionVisible));},()=>CanEdit);
@@ -166,6 +167,25 @@ public sealed class OrderUpdateViewModel : ViewModelBase, IDisposable
     public OrderRegistrationViewModel Entry {get;}
     public OrderStockStatus EntryStockStatus => Entry.StockStatus;
     public ObservableCollection<OrderUpdateLine> Lines {get;}=[];
+    public ICollectionView FilteredLines => linesViewSource.View;
+    public string DetailSearchText
+    {
+        get => detailSearchText;
+        set
+        {
+            if (!Set(ref detailSearchText, value ?? "")) return;
+            FilteredLines.Refresh();
+            Notify(nameof(ShowNoDetailSearchResults));
+        }
+    }
+    public bool ShowNoDetailSearchResults => Lines.Count > 0 && !FilteredLines.Cast<object>().Any();
+    private bool MatchesDetailSearch(OrderUpdateLine line)
+    {
+        var keyword = DetailSearchText.Trim();
+        return keyword.Length == 0
+            || (line.ProductName?.Contains(keyword, StringComparison.CurrentCultureIgnoreCase) ?? false)
+            || (line.ProductCode?.Contains(keyword, StringComparison.CurrentCultureIgnoreCase) ?? false);
+    }
     public RelayCommand CloseCommand {get;}
     public RelayCommand EscapeCommand {get;}
     public RelayCommand SaveCommand {get;}
@@ -214,6 +234,7 @@ public sealed class OrderUpdateViewModel : ViewModelBase, IDisposable
     public string TaxLabel => Entry.TaxLabel;
     public decimal Total=>preview.Total;
     public string RoundingNotice=>preview.RoundingNotice;
+    public string DetailHeading=>$"受注明細（{Lines.Count:N0}品目 / 総数量：{Lines.Sum(line=>(long)line.Preview.Quantity):N0}個）";
     public string QuantitySummary=>$"{Lines.Count} 品目 / {Lines.Sum(line=>(long)line.Preview.Quantity):N0} 点";
     public bool TryApproveClose(Func<bool> confirmDiscard)=>!isBusy && !Entry.IsProductDetailsVisible
         && (leaveApproved || !HasUnsavedChanges || (leaveApproved=confirmDiscard()));
@@ -271,6 +292,15 @@ public sealed class OrderUpdateViewModel : ViewModelBase, IDisposable
         if(candidate.ClId!=customer.ClId && !confirmCustomerChange(candidate)) return;
         customer=candidate; Entry.SelectedClient=candidate; customerSelectionVisible=false;
         Notify(nameof(CustomerName));Notify(nameof(CustomerDisplay));Notify(nameof(IsCustomerSelectionVisible));StateChanged();
+    }
+
+    private bool CanRemoveLine(OrderUpdateLine line) => CanEdit && Lines.Contains(line);
+
+    private void RemoveLine(object? row)
+    {
+        if (row is not OrderUpdateLine line || !confirmDeleteLine(line) || !CanRemoveLine(line)) return;
+        deletedLines = [(line, Lines.IndexOf(line))];
+        Entry.Lines.Remove(line.CartLine);
     }
 
     private void RemoveAllLines()
@@ -377,7 +407,7 @@ public sealed class OrderUpdateViewModel : ViewModelBase, IDisposable
     private void RefreshPreview()
     {
         preview=CreatePreview(new OrderDetailSnapshot {Lines=Lines.Select(line=>line.Preview).ToList()});
-        foreach(var name in new[] {nameof(Subtotal),nameof(Tax),nameof(Total),nameof(QuantitySummary),nameof(RoundingNotice)}) Notify(name);
+        foreach(var name in new[] {nameof(Subtotal),nameof(Tax),nameof(Total),nameof(DetailHeading),nameof(QuantitySummary),nameof(RoundingNotice),nameof(ShowNoDetailSearchResults)}) Notify(name);
     }
     private void StateChanged() {leaveApproved=false;saveError="";RefreshState();}
     private void RefreshState()

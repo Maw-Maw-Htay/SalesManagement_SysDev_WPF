@@ -131,9 +131,11 @@ internal static class OrderDraftListQuery
 
         var sorted = request.Sort switch
         {
+            OrderListSort.DeliveryDate => By(row => row.DeliveryDate),
             OrderListSort.CustomerName => By(row => EF.Functions.Collate(row.CustomerName, OrderListQuery.JapaneseCollation)),
             OrderListSort.LineCount => By(row => row.LineCount),
-            OrderListSort.EmployeeName => By(row => EF.Functions.Collate(row.OfficeName, OrderListQuery.JapaneseCollation)),
+            OrderListSort.EmployeeName => By(row => EF.Functions.Collate(row.EmployeeName, OrderListQuery.JapaneseCollation)),
+            OrderListSort.OfficeName => By(row => EF.Functions.Collate(row.OfficeName, OrderListQuery.JapaneseCollation)),
             OrderListSort.Total => By(row => row.Subtotal),
             // All drafts have the same owner and status, and no official order number.
             OrderListSort.OrderId or OrderListSort.Status => query.OrderByDescending(row => row.UpdatedAt),

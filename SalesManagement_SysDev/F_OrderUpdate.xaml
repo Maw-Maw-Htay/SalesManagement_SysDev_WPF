@@ -11,6 +11,7 @@
             <ResourceDictionary.MergedDictionaries>
                 <ResourceDictionary Source="Resources/Registration.xaml" />
                 <ResourceDictionary Source="Resources/QuantityInput.xaml" />
+                <ResourceDictionary Source="Resources/Search.xaml" />
             </ResourceDictionary.MergedDictionaries>
             <Style x:Key="UpdateQuantity" TargetType="local:QuantityUpDown" BasedOn="{StaticResource HorizontalQuantityUpDown}">
                 <Setter Property="Validation.ErrorTemplate">
@@ -162,18 +163,19 @@
                     <Grid>
                         <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
                         <DockPanel x:Name="ItemsHeading" Margin="0,0,0,4">
-                            <Border DockPanel.Dock="Right" Background="#EFF6FF" CornerRadius="12" Padding="9,3" VerticalAlignment="Center">
-                                <TextBlock Text="{Binding QuantitySummary}" FontSize="12" Foreground="{DynamicResource ThemeOrderNavy}"
-                                           FontWeight="{StaticResource TypographyMedium}" />
-                            </Border>
-                            <TextBlock Text="受注明細" Style="{StaticResource RegistrationSectionHeading}" Margin="0" VerticalAlignment="Center" />
+                            <local:SearchBarControl x:Name="DetailSearch" DockPanel.Dock="Right" Width="205" Height="28" MinHeight="28" Margin="8,0,0,0"
+                                                    Text="{Binding DetailSearchText, UpdateSourceTrigger=PropertyChanged}"
+                                                    Placeholder="商品コード・商品名で検索..." ToolTip="表示中の受注明細を商品コードまたは商品名で絞り込み"
+                                                    AutomationProperties.Name="受注明細の商品コード・商品名で検索" />
+                            <TextBlock Text="{Binding DetailHeading}" Style="{StaticResource RegistrationSectionHeading}" Margin="0" VerticalAlignment="Center"
+                                       TextTrimming="CharacterEllipsis" ToolTip="{Binding DetailHeading}" />
                         </DockPanel>
                         <StackPanel Grid.Row="1" DataContext="{Binding Entry}" Style="{StaticResource RegistrationEmptyState}">
                             <TextBlock Text="商品が追加されていません。" TextAlignment="Center" FontWeight="SemiBold" />
                             <TextBlock Text="左側から商品を選択して追加してください。" TextAlignment="Center" TextWrapping="Wrap"
                                        Foreground="{DynamicResource ThemeSecondaryText}" FontSize="12" Margin="0,6,0,0" />
                         </StackPanel>
-                        <DataGrid x:Name="ItemsGrid" Grid.Row="1" ItemsSource="{Binding Lines}" Visibility="{Binding Entry.HasItems, Converter={StaticResource BooleanVisibility}}"
+                        <DataGrid x:Name="ItemsGrid" Grid.Row="1" ItemsSource="{Binding FilteredLines}" Visibility="{Binding Entry.HasItems, Converter={StaticResource BooleanVisibility}}"
                                   Style="{StaticResource RegistrationItemsGrid}" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
                                   CanUserDeleteRows="False" CanUserSortColumns="False" CanUserReorderColumns="False" CanUserResizeColumns="False" SelectionMode="Single"
                                   ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.VerticalScrollBarVisibility="Auto"
@@ -185,7 +187,9 @@
                                 </Style>
                             </DataGrid.CellStyle>
                             <DataGrid.Columns>
-                                <DataGridTemplateColumn Header="商品コード・商品名" Width="*" MinWidth="108"
+                                <DataGridTextColumn Header="No." Binding="{Binding Number}" Width="48" MinWidth="44"
+                                                    ElementStyle="{StaticResource TableCenter}" HeaderStyle="{StaticResource RegistrationCenteredDetailHeader}" />
+                                <DataGridTemplateColumn Header="商品コード・商品名" Width="*" MinWidth="160"
                                                         HeaderStyle="{StaticResource RegistrationProductHeader}" CellTemplate="{StaticResource RegistrationDetailProduct}" />
                                 <DataGridTextColumn Header="単価" Binding="{Binding UnitPrice, StringFormat='¥{0:N0}'}" Width="96" MinWidth="76"
                                                     ElementStyle="{StaticResource RegistrationUnitPrice}" HeaderStyle="{StaticResource RegistrationDetailHeader}" />
@@ -215,6 +219,9 @@
                                 </DataGridTemplateColumn>
                             </DataGrid.Columns>
                         </DataGrid>
+                        <TextBlock Grid.Row="1" Text="検索条件に一致する受注明細はありません。" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                   Foreground="{DynamicResource ThemeSecondaryText}" IsHitTestVisible="False"
+                                   Visibility="{Binding ShowNoDetailSearchResults, Converter={StaticResource BooleanVisibility}}" />
                         <ContentControl x:Name="DetailActions" Grid.Row="2" Content="{Binding Entry.HasItems}" Style="{StaticResource OrderEntryDetailActions}" />
                     </Grid>
                 </Border>

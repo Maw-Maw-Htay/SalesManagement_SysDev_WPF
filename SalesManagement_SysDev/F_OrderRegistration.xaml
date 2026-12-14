@@ -8,6 +8,7 @@
             <ResourceDictionary.MergedDictionaries>
                 <ResourceDictionary Source="Resources/Registration.xaml" />
                 <ResourceDictionary Source="Resources/QuantityInput.xaml" />
+                <ResourceDictionary Source="Resources/Search.xaml" />
             </ResourceDictionary.MergedDictionaries>
             <local:ProductThumbnailConverter x:Key="RegistrationThumbnailSource" />
             <Style x:Key="OrderRegistrationHeading" TargetType="ContentControl">
@@ -169,29 +170,43 @@
                             <Grid>
                                  <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
                                 <DockPanel Margin="0,0,0,4">
-                                    <Border DockPanel.Dock="Right" Background="{DynamicResource ThemeOrderEntryHighlight}" CornerRadius="12" Padding="9,3" VerticalAlignment="Center">
-                                        <TextBlock Text="{Binding QuantitySummary}" FontSize="12" Foreground="{DynamicResource ThemeOrderNavy}"
-                                                   FontWeight="{StaticResource TypographySemiBold}" />
-                                    </Border>
-                                    <ContentControl Content="受注明細" Tag="{StaticResource IconOrder}" Style="{StaticResource OrderRegistrationHeading}" />
+                                    <local:SearchBarControl x:Name="DetailSearch" DockPanel.Dock="Right" Height="28" MinHeight="28" Margin="8,0,0,0"
+                                                            Text="{Binding DetailSearchText, UpdateSourceTrigger=PropertyChanged}"
+                                                            Placeholder="商品コード・商品名で検索..." ToolTip="表示中の受注明細を商品コードまたは商品名で絞り込み"
+                                                            AutomationProperties.Name="受注明細の商品コード・商品名で検索">
+                                        <local:SearchBarControl.Style>
+                                            <Style TargetType="local:SearchBarControl" BasedOn="{StaticResource {x:Type local:SearchBarControl}}">
+                                                <Setter Property="Width" Value="205" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=DockPanel}, Converter={StaticResource RegistrationBelowBreakpoint}, ConverterParameter=420}" Value="True">
+                                                        <Setter Property="Width" Value="158" />
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=DockPanel}, Converter={StaticResource RegistrationBelowBreakpoint}, ConverterParameter=270}" Value="True">
+                                                        <Setter Property="Width" Value="108" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </local:SearchBarControl.Style>
+                                    </local:SearchBarControl>
+                                    <TextBlock Text="{Binding DetailHeading}" Style="{StaticResource RegistrationSectionHeading}" Margin="0" VerticalAlignment="Center"
+                                               TextTrimming="CharacterEllipsis" ToolTip="{Binding DetailHeading}" />
                                 </DockPanel>
                                 <StackPanel Grid.Row="1" Style="{StaticResource RegistrationEmptyState}">
-                                    <local:LucideIcon Data="{StaticResource IconOrder}" Width="24" Height="24" Margin="0,0,0,10">
-                                        <local:LucideIcon.Style><Style TargetType="local:LucideIcon"><Style.Triggers><DataTrigger Binding="{Binding ActualHeight, ElementName=RegistrationPanels, Converter={StaticResource RegistrationBelowBreakpoint}, ConverterParameter=400}" Value="True"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger></Style.Triggers></Style></local:LucideIcon.Style>
-                                    </local:LucideIcon>
                                     <TextBlock Text="商品が追加されていません。" TextAlignment="Center" FontWeight="SemiBold" />
                                      <TextBlock Text="左側から商品を選択して追加してください。" TextAlignment="Center" TextWrapping="Wrap"
                                                 Foreground="{StaticResource ThemeSecondaryText}" FontSize="12" Margin="0,6,0,0" />
                                 </StackPanel>
-                                <DataGrid x:Name="OrderItemsGrid" Grid.Row="1" ItemsSource="{Binding Lines}" Visibility="{Binding HasItems, Converter={StaticResource BooleanVisibility}}"
+                                <DataGrid x:Name="OrderItemsGrid" Grid.Row="1" ItemsSource="{Binding FilteredLines}" Visibility="{Binding HasItems, Converter={StaticResource BooleanVisibility}}"
                                           AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" CanUserDeleteRows="False" CanUserSortColumns="False"
                                           CanUserResizeColumns="False" CanUserReorderColumns="False" SelectionMode="Single"
                                           ScrollViewer.VerticalScrollBarVisibility="Auto" ScrollViewer.HorizontalScrollBarVisibility="Auto"
-                                           ScrollViewer.CanContentScroll="True" EnableRowVirtualization="True"
+                                           ScrollViewer.CanContentScroll="True" VirtualizingPanel.ScrollUnit="Pixel" EnableRowVirtualization="True"
                                            BorderThickness="0" HorizontalGridLinesBrush="{DynamicResource ThemeOrderEntryBorder}"
                                            Style="{StaticResource RegistrationItemsGrid}">
                                     <DataGrid.Columns>
-                                         <DataGridTemplateColumn Header="商品コード・商品名" Width="*" MinWidth="108"
+                                         <DataGridTextColumn Header="No." Binding="{Binding Number}" Width="48" MinWidth="44"
+                                                             ElementStyle="{StaticResource TableCenter}" HeaderStyle="{StaticResource RegistrationCenteredDetailHeader}" />
+                                         <DataGridTemplateColumn Header="商品コード・商品名" Width="*" MinWidth="160"
                                                                  HeaderStyle="{StaticResource RegistrationProductHeader}"
                                                                  CellTemplate="{StaticResource OrderRegistrationDetailProduct}" />
                                          <DataGridTextColumn Header="単価" Binding="{Binding UnitPrice, StringFormat='¥{0:N0}'}" Width="96" MinWidth="76"
@@ -220,6 +235,23 @@
                                         </DataGridTemplateColumn>
                                     </DataGrid.Columns>
                                 </DataGrid>
+                                <TextBlock Grid.Row="1" Text="検索条件に一致する受注明細はありません。" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                           Foreground="{DynamicResource ThemeSecondaryText}" IsHitTestVisible="False">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                            <Style.Triggers>
+                                                <MultiDataTrigger>
+                                                    <MultiDataTrigger.Conditions>
+                                                        <Condition Binding="{Binding HasItems}" Value="True" />
+                                                        <Condition Binding="{Binding FilteredLines.IsEmpty}" Value="True" />
+                                                    </MultiDataTrigger.Conditions>
+                                                    <Setter Property="Visibility" Value="Visible" />
+                                                </MultiDataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
                                 <ContentControl x:Name="DetailActions" Grid.Row="2" Content="{Binding HasItems}" Style="{StaticResource OrderEntryDetailActions}" />
                             </Grid>
                         </Border>

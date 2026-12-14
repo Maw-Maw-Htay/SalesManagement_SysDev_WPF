@@ -10,7 +10,7 @@ public sealed record OrderDetailBadge(string Text, string Tone);
 public sealed class OrderDetailItemRow(OrderDetailLine line, int number)
 {
     public int Number { get; } = number;
-    public string ProductCode => line.ProductCode;
+    public string ProductCode => line.ProductId > 0 ? $"P-{line.ProductId:0000}" : "未記録";
     public string ProductName => line.ProductName;
     public decimal UnitPrice => line.UnitPrice;
     public decimal? DisplayUnitPrice => line.HasKnownUnitPrice ? UnitPrice : null;
@@ -18,6 +18,11 @@ public sealed class OrderDetailItemRow(OrderDetailLine line, int number)
     public decimal Subtotal => line.Subtotal;
     public decimal Tax => OrderTax.Calculate(Subtotal);
     public decimal Total => Subtotal + Tax;
+
+    internal bool MatchesProduct(string keyword) =>
+        ProductCode.Contains(keyword, StringComparison.CurrentCultureIgnoreCase)
+        || ProductName.Contains(keyword, StringComparison.CurrentCultureIgnoreCase)
+        || (!string.IsNullOrWhiteSpace(line.ProductCode) && line.ProductCode.Contains(keyword, StringComparison.CurrentCultureIgnoreCase));
 }
 
 public sealed class OrderDetailHistoryRow : INotifyPropertyChanged
@@ -71,6 +76,7 @@ public sealed class OrderDetailViewModel : INotifyPropertyChanged
     private bool isBusy;
     private bool historyLoaded;
     private string? historyError;
+    private string productSearch = "";
     private IReadOnlyList<OrderDetailHistoryRow> history = [];
 
     public OrderDetailViewModel(OrderDetailSnapshot data, Action edit, Action confirm, Action hide, Action print, Action close, bool readOnly = false)
@@ -78,6 +84,7 @@ public sealed class OrderDetailViewModel : INotifyPropertyChanged
         this.data = data;
         this.readOnly = readOnly;
         Items = data.Lines.Select((line, index) => new OrderDetailItemRow(line, index + 1)).ToArray();
+        FilteredItems = Items;
         editCommand = new DetailCommand(() => Run(edit), () => !IsBusy && CanEdit);
         confirmCommand = new DetailCommand(() => Run(confirm), () => !IsBusy && CanConfirm);
         hideCommand = new DetailCommand(() => Run(hide), () => !IsBusy && CanHide);
@@ -86,10 +93,10 @@ public sealed class OrderDetailViewModel : INotifyPropertyChanged
     }
 
     public string OrderNumber => $"ORD-{data.OrderId:000000}";
-    public string HeaderSummary => $"受注日：{data.OrderDate:yyyy/MM/dd}　受付営業所：{OfficeName}";
+    public string HeaderSummary => $"受注日：{DisplayOrderDate}　｜　受付営業所：{OfficeName}";
     public string FooterOrderNumber => $"受注番号：{OrderNumber}";
     public string Subtitle => $"受付営業所：{data.OfficeName}  |  登録日：{RegisteredAt}";
-    public string FooterSummary => $"{Subtitle}  |  管理状態：{ManagementStatus.Text}";
+    public string FooterSummary => $"登録日：{RegisteredAt}　｜　管理状態：{ManagementStatus.Text}";
     public string CustomerCode => $"C-{data.CustomerId:0000}";
     public string CustomerName => data.CustomerName;
     public string EmployeeName => data.EmployeeName;
@@ -108,12 +115,29 @@ public sealed class OrderDetailViewModel : INotifyPropertyChanged
     public bool IsConfirmed => data.StateFlag == 1;
     public OrderDetailBadge HeaderStatus => IsHidden ? new("非表示", "Neutral") : BusinessStatus;
     public IReadOnlyList<OrderDetailItemRow> Items { get; }
-    public string ItemsTitle => $"受注明細（{Items.Count} 品）";
-    public int TotalQuantity => Items.Sum(line => line.Quantity);
+    public IReadOnlyList<OrderDetailItemRow> FilteredItems { get; private set; }
+    public string ProductSearch
+    {
+        get => productSearch;
+        set
+        {
+            if (productSearch == value) return;
+            productSearch = value;
+            var keyword = value.Trim();
+            FilteredItems = keyword.Length == 0 ? Items : Items.Where(line => line.MatchesProduct(keyword)).ToArray();
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ProductSearch)));
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(FilteredItems)));
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ShowNoSearchResults)));
+        }
+    }
+    public bool ShowNoSearchResults => Items.Count > 0 && FilteredItems.Count == 0;
+    public string ItemsTitle => $"受注明細（{Items.Count:N0}品目 / 総数量：{TotalQuantity:N0}個）";
+    public long TotalQuantity => Items.Sum(line => (long)line.Quantity);
     public string QuantitySummary => $"総数量 {TotalQuantity:N0} 個";
     public decimal Subtotal => data.Lines.Sum(line => line.Subtotal);
     // Preserve the existing detail screen's tax rate and document-level rounding.
     public decimal Tax => OrderTax.Calculate(Subtotal);
+    public string TaxLabel => $"消費税（{OrderTax.Rate * 100:0.##}%）";
     public decimal Total => Subtotal + Tax;
     public string RoundingNotice => Items.Sum(line => line.Tax) == Tax ? "" : "消費税合計は税抜合計に対して計算するため、行ごとの税額の合計と端数差が生じる場合があります。";
     public bool CanManage => !readOnly && AppSession.CanManageOrders && AppSession.Employee != null

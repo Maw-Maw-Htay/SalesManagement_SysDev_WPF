@@ -11,15 +11,17 @@ internal sealed class RegistrationWindowPlacement
 {
     private readonly Window window;
     private readonly double preferredWidth, preferredHeight, minimumWidth, minimumHeight;
+    private readonly bool sizeToOwner;
     private HwndSource? source;
     private bool queued, closed;
 
     public RegistrationWindowPlacement(Window window, double preferredWidth = 1150, double preferredHeight = 760,
-        double minimumWidth = 950, double minimumHeight = 600)
+        double minimumWidth = 950, double minimumHeight = 600, bool sizeToOwner = false)
     {
         this.window = window;
         this.preferredWidth = preferredWidth; this.preferredHeight = preferredHeight;
         this.minimumWidth = minimumWidth; this.minimumHeight = minimumHeight;
+        this.sizeToOwner = sizeToOwner;
         window.SourceInitialized += (_, _) =>
         {
             source = HwndSource.FromHwnd(new WindowInteropHelper(window).Handle);
@@ -77,8 +79,17 @@ internal sealed class RegistrationWindowPlacement
         var wpfDpi = VisualTreeHelper.GetDpi(window);
         var scaleX = dpi > 0 ? dpi / 96d : wpfDpi.DpiScaleX;
         var scaleY = dpi > 0 ? dpi / 96d : wpfDpi.DpiScaleY;
-        var placement = Calculate(info.Work.ToRect(), anchor.ToRect(), scaleX, scaleY,
-            center ? preferredWidth : window.Width, center ? preferredHeight : window.Height, center, minimumWidth, minimumHeight);
+        var workArea = info.Work.ToRect();
+        var ownerBounds = anchor.ToRect();
+        var targetWidth = center ? preferredWidth : window.Width;
+        var targetHeight = center ? preferredHeight : window.Height;
+        if (center && sizeToOwner)
+        {
+            targetWidth = Math.Min(preferredWidth, Math.Min(ownerBounds.Width, workArea.Width) * .84 / scaleX);
+            targetHeight = Math.Min(preferredHeight, Math.Min(ownerBounds.Height, workArea.Height) * .84 / scaleY);
+        }
+        var placement = Calculate(workArea, ownerBounds, scaleX, scaleY,
+            targetWidth, targetHeight, center, minimumWidth, minimumHeight);
 
         // Relax the old minimum before lowering maxima on a smaller monitor.
         window.MinWidth = 0; window.MinHeight = 0;

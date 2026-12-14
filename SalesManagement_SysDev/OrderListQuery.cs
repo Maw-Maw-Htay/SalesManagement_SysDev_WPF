@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace SalesManagement_SysDev;
 
-public enum OrderListSort { OrderDate, OrderId, CustomerName, LineCount, EmployeeName, Total, Status }
+public enum OrderListSort { OrderDate, OrderId, DeliveryDate, CustomerName, LineCount, EmployeeName, OfficeName, Total, Status }
 
 internal sealed record OrderListRequest(OrderSearchCriteria Criteria, OrderStatusTab Tab, OrderListSort Sort, ListSortDirection Direction);
 
@@ -32,9 +32,9 @@ public sealed class OrderListRow : ViewModelBase
     public int OrderId { get; init; }
     public string OrderNumber => IsDraft ? "未採番" : $"ORD-{OrderId:000000}";
     public DateTime? OrderDate { get; init; }
-    public string OrderDateLabel => OrderDate?.ToString("yyyy-MM-dd") ?? "未入力";
+    public string OrderDateLabel => OrderDate?.ToString("yyyy/MM/dd") ?? "未入力";
     public DateTime? DeliveryDate { get; init; }
-    public string DueDate => DeliveryDate?.ToString("yyyy-MM-dd") ?? "未設定";
+    public string DueDate => DeliveryDate?.ToString("yyyy/MM/dd") ?? "未設定";
     public string DateSummary => $"受注日 {OrderDateLabel}\n納期 {DueDate}";
     internal int CustomerId { get; init; }
     public string CustomerName { get; init; } = "";
@@ -193,22 +193,16 @@ internal static class OrderListQuery
         if (sort == OrderListSort.OrderId) return By(row => row.OrderId);
         var sorted = sort switch
         {
+            OrderListSort.DeliveryDate => By(row => row.DeliveryDate),
             OrderListSort.CustomerName => By(row => EF.Functions.Collate(row.CustomerName, JapaneseCollation)),
             OrderListSort.LineCount => By(row => row.LineCount),
-            OrderListSort.EmployeeName => SortEmployeeAndOffice(),
+            OrderListSort.EmployeeName => By(row => EF.Functions.Collate(row.EmployeeName, JapaneseCollation)),
+            OrderListSort.OfficeName => By(row => EF.Functions.Collate(row.OfficeName, JapaneseCollation)),
             // Applying the existing rounded tax is monotonic, so sorting by subtotal gives the same order.
             OrderListSort.Total => By(row => row.Subtotal),
             OrderListSort.Status => By(row => row.ManagementFlag == 2 ? 2 : row.StateFlag == 1 ? 1 : 0),
             _ => By(row => row.OrderDate)
         };
         return sorted.ThenByDescending(row => row.OrderId);
-
-        IOrderedQueryable<OrderListRow> SortEmployeeAndOffice()
-        {
-            var employees = By(row => EF.Functions.Collate(row.EmployeeName, JapaneseCollation));
-            return direction == ListSortDirection.Descending
-                ? employees.ThenByDescending(row => EF.Functions.Collate(row.OfficeName, JapaneseCollation))
-                : employees.ThenBy(row => EF.Functions.Collate(row.OfficeName, JapaneseCollation));
-        }
     }
 }

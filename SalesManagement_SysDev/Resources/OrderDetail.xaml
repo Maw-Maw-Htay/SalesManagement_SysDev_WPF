@@ -1,15 +1,24 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:local="clr-namespace:SalesManagement_SysDev">
+    <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="OrderList.xaml" />
+    </ResourceDictionary.MergedDictionaries>
     <BooleanToVisibilityConverter x:Key="DetailBooleanVisibility" />
-    <Style x:Key="DetailCompactAction" TargetType="Button" BasedOn="{StaticResource ThemeButton}"><Setter Property="Height" Value="30" /><Setter Property="FontSize" Value="12" /><Setter Property="Padding" Value="8,3" /></Style>
-    <Style x:Key="DetailCompactPrimary" TargetType="Button" BasedOn="{StaticResource DetailCompactAction}"><Setter Property="Background" Value="{StaticResource ThemePrimary}" /><Setter Property="BorderBrush" Value="{StaticResource ThemePrimary}" /><Setter Property="Foreground" Value="White" /></Style>
+    <local:RegistrationBelowBreakpointConverter x:Key="DetailBelowBreakpoint" />
+    <Style x:Key="DetailCompactAction" TargetType="Button" BasedOn="{StaticResource ThemeButton}"><Setter Property="Height" Value="30" /><Setter Property="FontSize" Value="{StaticResource TypographyValidationSize}" /><Setter Property="Padding" Value="8,2" /></Style>
     <Style x:Key="DetailCompactSecondary" TargetType="Button" BasedOn="{StaticResource DetailCompactAction}"><Setter Property="Background" Value="{StaticResource ThemeSurface}" /><Setter Property="Foreground" Value="{StaticResource ThemePrimary}" /><Setter Property="BorderBrush" Value="{StaticResource ThemePrimary}" /></Style>
-    <Style x:Key="DetailTableHeader" TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">
-        <Setter Property="Background" Value="{StaticResource ThemePaleBlue}" /><Setter Property="FontSize" Value="11" /><Setter Property="FontWeight" Value="SemiBold" /><Setter Property="Padding" Value="4,3" /><Setter Property="HorizontalContentAlignment" Value="Right" />
+    <Style x:Key="DetailItemsGridStyle" TargetType="DataGrid" BasedOn="{StaticResource ManagementListGrid}">
+        <Setter Property="RowHeight" Value="36" />
+        <Setter Property="ColumnHeaderHeight" Value="30" />
+        <Setter Property="BorderThickness" Value="1" />
+    </Style>
+    <Style x:Key="DetailTableHeader" TargetType="DataGridColumnHeader" BasedOn="{StaticResource ManagementRightHeader}">
+        <Setter Property="FontSize" Value="{StaticResource TypographyValidationSize}" />
     </Style>
     <Style x:Key="DetailTableHeaderLeft" TargetType="DataGridColumnHeader" BasedOn="{StaticResource DetailTableHeader}"><Setter Property="HorizontalContentAlignment" Value="Left" /></Style>
-    <Style x:Key="DetailHistoryCell" TargetType="TextBlock"><Setter Property="FontSize" Value="11" /><Setter Property="Margin" Value="6,4" /><Setter Property="TextWrapping" Value="Wrap" /></Style>
+    <Style x:Key="DetailTableHeaderCenter" TargetType="DataGridColumnHeader" BasedOn="{StaticResource DetailTableHeader}"><Setter Property="HorizontalContentAlignment" Value="Center" /></Style>
+    <Style x:Key="DetailHistoryCell" TargetType="TextBlock"><Setter Property="FontSize" Value="{StaticResource TypographyLabelSize}" /><Setter Property="Margin" Value="6,3" /><Setter Property="TextWrapping" Value="Wrap" /></Style>
     <GeometryGroup x:Key="DetailPrintIcon">
         <PathGeometry Figures="M6 9V3h12v6 M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2 M18 12h.01" />
         <RectangleGeometry Rect="6,14,12,8" RadiusX="1" RadiusY="1" />
@@ -21,19 +30,126 @@
     <Style x:Key="DetailItemHeader" TargetType="TextBlock" BasedOn="{StaticResource DetailItemNumber}">
         <Setter Property="FontWeight" Value="SemiBold" />
     </Style>
-    <Style x:Key="DetailTableText" TargetType="TextBlock" BasedOn="{StaticResource DetailItemNumber}"><Setter Property="Margin" Value="4,6" /></Style>
+    <Style x:Key="DetailTableText" TargetType="TextBlock" BasedOn="{StaticResource TableNumber}">
+        <Setter Property="FontSize" Value="{StaticResource TypographyLabelSize}" /><Setter Property="Margin" Value="6,0" />
+    </Style>
     <Style x:Key="DetailTableTextLeft" TargetType="TextBlock" BasedOn="{StaticResource DetailTableText}"><Setter Property="TextAlignment" Value="Left" /></Style>
+    <Style x:Key="DetailTableTextCenter" TargetType="TextBlock" BasedOn="{StaticResource DetailTableText}"><Setter Property="TextAlignment" Value="Center" /></Style>
+    <Style x:Key="DetailInformationCard" TargetType="Border" BasedOn="{StaticResource ThemeCard}">
+        <Setter Property="Padding" Value="6" />
+        <Setter Property="Background" Value="{DynamicResource ThemeOrderEntryCanvas}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource ThemeOrderEntryBorder}" />
+    </Style>
+    <Style x:Key="DetailInformationFields" TargetType="UniformGrid">
+        <Setter Property="Columns" Value="1" />
+        <Style.Triggers>
+            <DataTrigger Binding="{Binding ActualHeight, ElementName=DetailLayout, Converter={StaticResource DetailBelowBreakpoint}, ConverterParameter=500}" Value="True">
+                <Setter Property="Columns" Value="2" />
+            </DataTrigger>
+        </Style.Triggers>
+    </Style>
+    <Style x:Key="DetailCardHeader" TargetType="Border">
+        <Setter Property="Background" Value="{DynamicResource ThemeOrderEntryHighlight}" />
+        <Setter Property="Padding" Value="9,2" />
+        <Setter Property="Margin" Value="-6,-6,-6,3" />
+        <Setter Property="CornerRadius" Value="7,7,0,0" />
+    </Style>
+    <Style x:Key="DetailHeadingIcon" TargetType="local:LucideIcon">
+        <Setter Property="Width" Value="16" /><Setter Property="Height" Value="16" />
+        <Setter Property="Margin" Value="0,0,6,0" /><Setter Property="Stroke" Value="{DynamicResource ThemeOrderEntryNavy}" />
+    </Style>
+    <Style x:Key="DetailSectionHeading" TargetType="TextBlock" BasedOn="{StaticResource CardHeading}">
+        <Setter Property="FontSize" Value="{StaticResource TypographyBodySize}" />
+        <Setter Property="Margin" Value="0" />
+    </Style>
+    <Style x:Key="DetailTotalLabel" TargetType="TextBlock">
+        <Setter Property="DockPanel.Dock" Value="Left" />
+        <Setter Property="Margin" Value="0,0,6,0" />
+        <Setter Property="FontSize" Value="{StaticResource TypographyLabelSize}" />
+        <Setter Property="FontWeight" Value="{StaticResource TypographySemiBold}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Style.Triggers>
+            <DataTrigger Binding="{Binding ActualWidth, ElementName=DetailFooter, Converter={StaticResource DetailBelowBreakpoint}, ConverterParameter=1000}" Value="True">
+                <Setter Property="DockPanel.Dock" Value="Top" />
+                <Setter Property="Margin" Value="0" />
+            </DataTrigger>
+        </Style.Triggers>
+    </Style>
+    <Style x:Key="DetailHistoryExpanderStyle" TargetType="Expander">
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Expander">
+                    <StackPanel>
+                        <ContentPresenter x:Name="AuditContent" ContentSource="Content" Visibility="Collapsed" />
+                        <Grid x:Name="AuditHeader" MinHeight="32">
+                        <ToggleButton x:Name="HeaderSite" IsChecked="{Binding IsExpanded, RelativeSource={RelativeSource TemplatedParent}}"
+                                      HorizontalAlignment="Left" VerticalAlignment="Center" Height="30" Padding="8,2"
+                                      BorderBrush="{DynamicResource ThemeInputBorder}" Background="{DynamicResource ThemeOrderEntryCanvas}"
+                                      AutomationProperties.Name="変更履歴・監査ログ">
+                            <ToggleButton.Template>
+                                <ControlTemplate TargetType="ToggleButton">
+                                    <Border x:Name="Frame" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                                            BorderThickness="1" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <ContentPresenter VerticalAlignment="Center" />
+                                            <local:LucideIcon x:Name="Chevron" Data="{StaticResource IconChevronUp}" Width="13" Height="13" Margin="4,0,0,0" />
+                                        </StackPanel>
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Frame" Property="Background" Value="{DynamicResource ThemePaleBlue}" /></Trigger>
+                                        <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource ThemeAccent}" /></Trigger>
+                                        <Trigger Property="IsChecked" Value="True"><Setter TargetName="Chevron" Property="Data" Value="{StaticResource IconChevronDown}" /></Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </ToggleButton.Template>
+                            <ContentPresenter ContentSource="Header" />
+                        </ToggleButton>
+                        </Grid>
+                    </StackPanel>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsExpanded" Value="True"><Setter TargetName="AuditContent" Property="Visibility" Value="Visible" /></Trigger>
+                        <DataTrigger Binding="{Binding ActualWidth, RelativeSource={RelativeSource Self}, Converter={StaticResource DetailBelowBreakpoint}, ConverterParameter=976}" Value="True">
+                            <Setter TargetName="AuditHeader" Property="MinHeight" Value="44" />
+                        </DataTrigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
     <Style x:Key="DetailInfoField" TargetType="HeaderedContentControl">
-        <Setter Property="MinHeight" Value="22" />
-        <Setter Property="ContentTemplate"><Setter.Value><DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource ThemeText}" Margin="0,2" /></DataTemplate></Setter.Value></Setter>
+        <Setter Property="MinHeight" Value="20" />
+        <Setter Property="ContentTemplate">
+            <Setter.Value>
+                <DataTemplate>
+                    <TextBlock Text="{Binding}" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="44"
+                               FontSize="{StaticResource TypographyLabelSize}" Foreground="{StaticResource ThemeText}" Margin="6,1,0,1">
+                        <TextBlock.ToolTip><ToolTip><TextBlock Text="{Binding}" TextWrapping="Wrap" MaxWidth="420" /></ToolTip></TextBlock.ToolTip>
+                    </TextBlock>
+                </DataTemplate>
+            </Setter.Value>
+        </Setter>
         <Setter Property="Template">
             <Setter.Value><ControlTemplate TargetType="HeaderedContentControl">
                 <Grid>
-                    <Grid.ColumnDefinitions><ColumnDefinition Width="92" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                    <TextBlock Text="{TemplateBinding Header}" FontSize="11" Foreground="{StaticResource ThemeSecondaryText}" Margin="0,2,8,2" />
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="104" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                    <Border Background="{DynamicResource ThemePaleBlue}" Padding="8,1">
+                        <TextBlock Text="{TemplateBinding Header}" FontSize="{StaticResource TypographyValidationSize}" FontWeight="{StaticResource TypographySemiBold}" Foreground="{DynamicResource ThemeOrderEntryNavy}" />
+                    </Border>
                     <ContentPresenter Grid.Column="1" Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}" />
                 </Grid>
             </ControlTemplate></Setter.Value>
+        </Setter>
+    </Style>
+    <Style x:Key="DetailInlineInfoField" TargetType="HeaderedContentControl" BasedOn="{StaticResource DetailInfoField}">
+        <Setter Property="ContentTemplate">
+            <Setter.Value>
+                <DataTemplate>
+                    <TextBlock Text="{Binding}" ToolTip="{Binding}" TextTrimming="CharacterEllipsis"
+                               FontSize="{StaticResource TypographyLabelSize}"
+                               FontWeight="{Binding FontWeight, RelativeSource={RelativeSource AncestorType=HeaderedContentControl}}"
+                               Foreground="{StaticResource ThemeText}" Margin="6,1" />
+                </DataTemplate>
+            </Setter.Value>
         </Setter>
     </Style>
     <Style x:Key="DetailFieldLabel" TargetType="TextBlock">
@@ -58,12 +174,6 @@
         <Setter Property="Foreground" Value="{StaticResource ThemeSecondaryText}" />
         <Setter Property="TextWrapping" Value="Wrap" />
     </Style>
-    <Style x:Key="DetailRoundingNotice" TargetType="TextBlock" BasedOn="{StaticResource DetailAuditText}">
-        <Setter Property="Margin" Value="0,6,0,0" />
-        <Style.Triggers>
-            <Trigger Property="Text" Value=""><Setter Property="Visibility" Value="Collapsed" /></Trigger>
-        </Style.Triggers>
-    </Style>
     <DataTemplate x:Key="DetailStatusBadge">
         <Border CornerRadius="12" Padding="9,3" HorizontalAlignment="Left" VerticalAlignment="Center">
             <Border.Style>
@@ -76,7 +186,7 @@
                     </Style.Triggers>
                 </Style>
             </Border.Style>
-            <TextBlock Text="{Binding Text}" FontSize="12" FontWeight="{StaticResource TypographyMedium}">
+            <TextBlock Text="{Binding Text}" FontSize="{StaticResource TypographyBadgeSize}" FontWeight="{StaticResource TypographyMedium}">
                 <TextBlock.Style>
                     <Style TargetType="TextBlock">
                         <Setter Property="Foreground" Value="{StaticResource ThemeSecondaryText}" />

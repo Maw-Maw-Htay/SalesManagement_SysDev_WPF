@@ -22,7 +22,8 @@ public partial class F_OrderRegistration : UserControl, IDisposable
         InitializeComponent();
         viewModel = new OrderRegistrationViewModel(returnToList, confirmNavigation, showDetails: showDetails,
             startNextOrder: startNextOrder, draft: draft,
-            confirmDeleteAll: () => F_OrderNotice.ConfirmDeleteAll(Window.GetWindow(this)));
+            confirmDeleteAll: () => F_OrderNotice.ConfirmDeleteAll(Window.GetWindow(this)),
+            confirmDeleteLine: line => F_OrderNotice.ConfirmDeleteLine(Window.GetWindow(this), line.ProductName, line.ProductCode, line.Number));
         DataContext = viewModel;
         viewModel.PropertyChanged += (_, args) =>
         {

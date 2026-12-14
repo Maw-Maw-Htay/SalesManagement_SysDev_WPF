@@ -1,5 +1,4 @@
 using System.Windows;
-using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -24,7 +23,8 @@ public partial class F_OrderDetail : Window
         viewModel = new OrderDetailViewModel(data, EditOrder, ConfirmOrder, HideOrder, PrintSlip, Close, readOnly);
         DataContext = viewModel;
         Title = $"受注詳細 - ORD-{data.OrderId:000000}";
-        _ = new RegistrationWindowPlacement(this, preferredWidth: 900, preferredHeight: 640, minimumWidth: 760, minimumHeight: 460);
+        _ = new RegistrationWindowPlacement(this, preferredWidth: 1100, preferredHeight: 630,
+            minimumWidth: 760, minimumHeight: 460, sizeToOwner: true);
         Loaded += async (_, _) =>
         {
             if (!AppSession.CanManageOrders)
@@ -148,16 +148,5 @@ public partial class F_OrderDetail : Window
             source = source is FrameworkContentElement content ? content.Parent : VisualTreeHelper.GetParent(source);
         }
         if (e.ButtonState == MouseButtonState.Pressed) DragMove();
-    }
-
-    private void InformationSizeChanged(object sender, SizeChangedEventArgs e)
-    {
-        var stacked = e.NewSize.Width < 620;
-        Grid.SetColumnSpan(OrderCard, stacked ? 2 : 1);
-        Grid.SetColumn(CustomerCard, stacked ? 0 : 1);
-        Grid.SetColumnSpan(CustomerCard, stacked ? 2 : 1);
-        Grid.SetRow(CustomerCard, stacked ? 1 : 0);
-        OrderCard.Margin = stacked ? new Thickness(0, 0, 0, 8) : new Thickness(0, 0, 6, 0);
-        CustomerCard.Margin = stacked ? new Thickness(0) : new Thickness(6, 0, 0, 0);
     }
 }

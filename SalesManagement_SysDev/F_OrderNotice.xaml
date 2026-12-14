@@ -42,7 +42,7 @@
                             <WrapPanel.Style>
                                 <Style TargetType="WrapPanel">
                                     <Style.Triggers>
-                                        <DataTrigger Binding="{Binding IsDeleteAllPrompt}" Value="True">
+                                        <DataTrigger Binding="{Binding IsDeletePrompt}" Value="True">
                                             <Setter Property="Visibility" Value="Collapsed" />
                                         </DataTrigger>
                                     </Style.Triggers>
@@ -55,7 +55,7 @@
                                     BorderBrush="{Binding ConfirmBackground}" FontSize="14" FontWeight="SemiBold" Margin="0,4" />
                         </WrapPanel>
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center"
-                                    Visibility="{Binding IsDeleteAllPrompt, Converter={StaticResource BooleanVisibility}}">
+                                    Visibility="{Binding IsDeletePrompt, Converter={StaticResource BooleanVisibility}}">
                             <Button Content="{Binding ConfirmLabel}" Command="{Binding ConfirmCommand}" Tag="{StaticResource IconTrash}"
                                     ContentTemplate="{StaticResource DraftNavigationIconLabel}" Background="{Binding ConfirmBackground}" Foreground="White"
                                     BorderBrush="{Binding ConfirmBackground}" MinWidth="124" Height="38" Padding="10,0" Margin="0,4,10,4" />

@@ -204,7 +204,7 @@ internal static partial class Program
         var saved=Sample(employeeId: 17); var source=new ControlledSource(); var lookups=new UpdateLookupSource();
         var allowCustomer=false; var confirmations=0; var completed=0;
         using var vm=new OrderUpdateViewModel(saved,success=>{if(success) completed++;},source,lookups,
-            _=>{confirmations++;return allowCustomer;});
+            _=>{confirmations++;return allowCustomer;}, confirmDeleteLine: _ => true);
         vm.Load();
         Check(vm.OrderDate==saved.OrderDate && vm.DeliveryDate==saved.DeliveryDate && vm.Detail.EmployeeName==saved.EmployeeName
             && vm.CustomerDisplay.Contains("C-0001") && !vm.HasUnsavedChanges,"update loads original customer, dates, employee and clean draft");
@@ -256,7 +256,9 @@ internal static partial class Program
         var original = Sample(3, employeeId: 17);
         var source = new ControlledSource();
         var confirm = false;
-        using var editor = new OrderUpdateViewModel(original, _ => { }, source, new UpdateLookupSource(), confirmDeleteAll: () => confirm);
+        var confirmLine = false;
+        using var editor = new OrderUpdateViewModel(original, _ => { }, source, new UpdateLookupSource(),
+            confirmDeleteAll: () => confirm, confirmDeleteLine: _ => confirmLine);
         editor.Load();
         var originalRows = editor.Lines.ToArray();
         Check(editor.RemoveAllLinesCommand.CanExecute(null) && !editor.UndoRemoveLineCommand.CanExecute(null),
@@ -265,6 +267,10 @@ internal static partial class Program
         editor.Remarks = "編集中の備考";
         editor.OrderDate = original.OrderDate.AddDays(1);
         editor.DeliveryDate = null;
+        editor.RemoveLineCommand.Execute(originalRows[1]);
+        Check(editor.Lines.SequenceEqual(originalRows) && !editor.HasUndo && source.Calls == 0,
+            "declining a single deletion preserves all update lines and the undo state");
+        confirmLine = true;
         editor.RemoveLineCommand.Execute(originalRows[1]);
         originalRows[0].Quantity = "3";
         editor.UndoRemoveLineCommand.Execute(null);
@@ -472,7 +478,7 @@ internal static partial class Program
             Render((FrameworkElement)shell.Content, "update-shell-desktop");
 
             var (deleteAll, undo) = DetailActionButtons((FrameworkElement)editor.FindName("DetailActions"));
-            Check(Descendants<TextBlock>(root).Count(text => text.IsVisible && text.Text == model.QuantitySummary) == 1,
+            Check(Descendants<TextBlock>(root).Count(text => text.IsVisible && text.Text == model.DetailHeading) == 1,
                 "the update editor displays its quantity summary once in the detail heading");
             foreach (var confirm in new[] { false, true })
             {
@@ -494,7 +500,9 @@ internal static partial class Program
             sidebarModel.ToggleSidebarCommand.Execute(null);
             shell.UpdateLayout(); FlushBindings();
             CheckUpdateFooter(editor, "minimum shell with collapsed sidebar");
-            model.RemoveLineCommand.Execute(model.Lines[0]);
+            var lineToDelete = model.Lines[0];
+            CheckSingleDeletePrompt(shell, () => model.RemoveLineCommand.Execute(lineToDelete),
+                lineToDelete.ProductName, lineToDelete.ProductCode, accept: true);
             foreach (var route in new[] { "Continue", "Escape", "Discard" })
             {
                 Exception? failure = null;
@@ -548,6 +556,28 @@ internal static partial class Program
         });
     }
 
+    private static void CheckSingleDeletePrompt(Window owner, Action invoke, string productName, string productCode, bool accept, bool escape = false)
+    {
+        InteractWithModal(owner, invoke, modal =>
+        {
+            modal.UpdateLayout(); FlushBindings();
+            var notice = (OrderNoticeViewModel)modal.DataContext;
+            var buttons = Descendants<Button>(modal).Where(button => button.IsVisible).ToArray();
+            var delete = buttons.Single(button => Equals(button.Content, "削除する"));
+            var cancel = buttons.Single(button => Equals(button.Content, "キャンセル"));
+            Check(notice.Title == "この明細を削除しますか？" && notice.Message.Contains(productName)
+                && notice.Message.Contains(productCode) && notice.Message.Contains("元に戻す")
+                && delete.TranslatePoint(new Point(delete.ActualWidth, 0), modal).X < cancel.TranslatePoint(new Point(), modal).X
+                && Equals(Descendants<LucideIcon>(delete).Single().Data, Application.Current.FindResource("IconTrash"))
+                && Equals(Descendants<LucideIcon>(cancel).Single().Data, Application.Current.FindResource("IconX"))
+                && cancel.IsDefault && cancel.IsCancel && !delete.IsDefault,
+                "single deletion identifies the product and uses the bulk deletion button layout");
+            if (accept) Render((FrameworkElement)modal.Content, "delete-line-confirmation");
+            if (escape) modal.InputBindings.OfType<KeyBinding>().Single(binding => binding.Key == Key.Escape).Command.Execute(null);
+            else (accept ? delete : cancel).Command.Execute(null);
+        });
+    }
+
     private static void CheckQuantityInputs()
     {
         var saveSource = new ControlledSource();
@@ -559,8 +589,21 @@ internal static partial class Program
             WindowStyle=WindowStyle.None, ShowInTaskbar=false, ShowActivated=false };
         host.Show(); host.UpdateLayout();
         var grid = (DataGrid)editor.FindName("ItemsGrid");
-        Check(grid.Columns.Select(column => column.Header).SequenceEqual(new[] { "商品コード・商品名", "単価", "数量", "小計", "操作" }),
-            "update uses the same five detail columns as registration");
+        var detailSearch = (SearchBarControl)editor.FindName("DetailSearch");
+        Check(grid.Columns.Select(column => column.Header).SequenceEqual(new[] { "No.", "商品コード・商品名", "単価", "数量", "小計", "操作" }),
+            "update numbers each detail row before the product information");
+        Check(grid.Columns[0] is DataGridTextColumn numberColumn && numberColumn.Binding is Binding numberBinding
+            && numberBinding.Path.Path == nameof(OrderUpdateLine.Number)
+            && vm.Lines.Select(line => line.Number).SequenceEqual(new[] { 1, 2 }),
+            "detail numbers bind to the current row order");
+        detailSearch.Text = "PR-0002"; FlushBindings();
+        Check(grid.Items.Count == 1 && ReferenceEquals(grid.Items[0], vm.Lines[1]) && vm.Lines.Count == 2
+            && vm.Lines[1].Number == 2 && !vm.HasUnsavedChanges && vm.Subtotal == 4936,
+            "detail search filters displayed rows only and preserves all order totals and row numbers");
+        detailSearch.Text = "一致しない商品"; FlushBindings();
+        Check(grid.Items.Count == 0 && vm.ShowNoDetailSearchResults && vm.Lines.Count == 2,
+            "detail search shows an empty result without removing order lines");
+        detailSearch.Clear(); FlushBindings();
         CheckManufacturerLayout(editor);
         var productInput = (OrderProductInput)editor.FindName("ProductInput");
         var maker = (RegistrationLookup)productInput.FindName("ManufacturerFilter");
@@ -661,7 +704,8 @@ internal static partial class Program
         var host = new Window { Width=1224, Height=626, Left=-30000, Top=-30000,
             WindowStyle=WindowStyle.None, ShowInTaskbar=false, ShowActivated=false };
         using var vm = new OrderRegistrationViewModel(() => { }, source: source,
-            confirmDeleteAll: () => F_OrderNotice.ConfirmDeleteAll(host));
+            confirmDeleteAll: () => F_OrderNotice.ConfirmDeleteAll(host),
+            confirmDeleteLine: line => F_OrderNotice.ConfirmDeleteLine(host, line.ProductName, line.ProductCode, line.Number));
         vm.Load();
         Check(source.StockBatches == 1 && source.StockSelections == 0
             && vm.Products[0].StockLabel == "在庫：5点" && vm.Products[1].StockLabel == "在庫：0点"
@@ -750,7 +794,7 @@ internal static partial class Program
         Check(!details.IsEnabled, "product details is disabled again after clearing selection");
         Check(vm.Lines.Single().Quantity==37 && vm.Lines.Single().UnitName=="個" && vm.Quantity=="1" && vm.SelectedProduct==null && vm.UnitPriceDisplay=="商品選択後に表示", "addition retains unit and resets only product input");
         Check(detailActions.IsVisible && deleteAll.IsVisible && deleteAll.IsEnabled && undo.IsVisible && !undo.IsEnabled
-            && Descendants<TextBlock>(root).Count(text => text.IsVisible && text.Text == vm.QuantitySummary) == 1,
+            && Descendants<TextBlock>(root).Count(text => text.IsVisible && text.Text == vm.DetailHeading) == 1,
             "adding the first product displays the detail actions and a single quantity summary in the heading");
         Check(vm.SelectedClient!=null && vm.Remarks=="入力内容を保持" && vm.CanRegister, "header and remarks retained; stock shortage can register");
         var addedLine = vm.Lines.Single();
@@ -765,9 +809,18 @@ internal static partial class Program
         Check(!vm.CanRegister && vm.Subtotal==6170, "invalid detail retains last valid preview and blocks saving");
         vm.Lines[0].QuantityText="5";
         var grid=(DataGrid)view.FindName("OrderItemsGrid"); host.UpdateLayout();
-        Check(grid.Columns.Select(column => column.Header).SequenceEqual(new[] { "商品コード・商品名", "単価", "数量", "小計", "操作" })
-            && grid.Columns[3] is DataGridTextColumn { Binding: Binding subtotalBinding } && subtotalBinding.Path.Path == nameof(RegistrationLine.Amount),
+        Check(grid.Columns.Select(column => column.Header).SequenceEqual(new[] { "No.", "商品コード・商品名", "単価", "数量", "小計", "操作" })
+            && grid.Columns[4] is DataGridTextColumn { Binding: Binding subtotalBinding } && subtotalBinding.Path.Path == nameof(RegistrationLine.Amount),
             "detail columns present a pre-tax subtotal using the existing line amount");
+        var detailSearch = (SearchBarControl)view.FindName("DetailSearch");
+        detailSearch.Text = "一致しない商品"; FlushBindings();
+        Check(grid.Items.Count == 0 && vm.Lines.Count == 1 && vm.Subtotal == 6170 && vm.CanRegister
+            && Descendants<TextBlock>(root).Any(text => text.IsVisible && text.Text == "検索条件に一致する受注明細はありません。"),
+            "registration search hides unmatched rows while retaining registration data and totals");
+        detailSearch.Text = addedLine.ProductCode; FlushBindings();
+        Check(grid.Items.Count == 1 && ReferenceEquals(grid.Items[0], addedLine) && addedLine.Number == 1,
+            "registration search matches the product code and keeps its line number");
+        detailSearch.Clear(); FlushBindings(); host.UpdateLayout();
         var row=(DataGridRow)grid.ItemContainerGenerator.ContainerFromItem(vm.Lines[0]);
         var rowEditor=Descendants<QuantityUpDown>(row).Single(); rowEditor.ApplyTemplate();
         CheckHorizontalStepper(rowEditor);
@@ -776,11 +829,19 @@ internal static partial class Program
         vm.SelectedProduct=source.LoadProducts()[0]; vm.Quantity="3"; vm.AddLineCommand.Execute(null);
         Check(vm.Lines.Count==1 && vm.Lines[0].Quantity==10, "duplicate addition merges quantity");
         var original=vm.Lines[0];
-        vm.RemoveLineCommand.Execute(original); FlushBindings();
+        var rowDelete = Descendants<Button>(row).Single(button => button.Command == vm.RemoveLineCommand);
+        void InvokeRowDelete() => rowDelete.Command.Execute(rowDelete.CommandParameter);
+        CheckSingleDeletePrompt(host, InvokeRowDelete, original.ProductName, original.ProductCode, accept: false);
+        CheckSingleDeletePrompt(host, InvokeRowDelete, original.ProductName, original.ProductCode, accept: false, escape: true);
+        Check(vm.Lines.Count == 1 && ReferenceEquals(vm.Lines[0], original) && vm.Subtotal == 12340 && !vm.HasUndo,
+            "Cancel and Escape preserve the selected registration line, totals and undo state");
+        CheckSingleDeletePrompt(host, InvokeRowDelete, original.ProductName, original.ProductCode, accept: true);
+        FlushBindings();
         Check(vm.HasUndo && vm.Lines.Count==0 && vm.Total==0 && !vm.CanRegister && vm.HasUnsavedChanges, "delete updates totals and unsaved tracking");
         vm.UndoRemoveLineCommand.Execute(null); FlushBindings();
         Check(vm.Lines.Single().Quantity==10 && vm.Lines[0].UnitPrice==1234 && !vm.HasUndo, "Undo restores quantity and original price");
-        vm.RemoveLineCommand.Execute(vm.Lines[0]);
+        CheckSingleDeletePrompt(host, () => vm.RemoveLineCommand.Execute(vm.Lines[0]),
+            original.ProductName, original.ProductCode, accept: true);
         vm.SelectedProduct=source.LoadProducts()[0]; vm.Quantity="2"; vm.AddLineCommand.Execute(null);
         vm.UndoRemoveLineCommand.Execute(null);
         Check(vm.Lines.Count==1 && vm.Lines[0].Quantity==12, "Undo after re-add merges without duplicate rows");
@@ -862,7 +923,8 @@ internal static partial class Program
         CheckRegistrationFooter(view, "420-DIP pane");
         Check(!((TextBlock)view.FindName("RegistrationFeedbackText")).IsVisible, "the passive helper yields space on a narrow pane");
         var detailScroll = Descendants<ScrollViewer>(grid).Single(scroll => scroll.Name == "DG_ScrollViewer");
-        Check(detailScroll.ScrollableWidth > 0 && grid.Columns[2].ActualWidth >= 108 && grid.Columns[4].ActualWidth >= 44,
+        Check(detailScroll.ScrollableWidth > 0 && grid.Columns.Single(column => Equals(column.Header, "数量")).ActualWidth >= 108
+            && grid.Columns.Single(column => Equals(column.Header, "操作")).ActualWidth >= 44,
             "the narrow detail table scrolls horizontally while preserving the quantity and remove control widths");
         var fixedFooter = (FrameworkElement)view.FindName("RegistrationFooter");
         var fixedTotals = (FrameworkElement)view.FindName("OrderTotalsCard");
@@ -1236,6 +1298,7 @@ internal static partial class Program
         }
         RenderLayout(1050, 720, "validation", true, invalid: true);
         RenderLayout(420, 400, "update-narrow-footer", true, embedded: true);
+        RenderLayout(1150, 760, "update-100-lines", true, count:100);
     }
 
     private static void CheckUpdateFooter(F_OrderUpdate editor, string layout)

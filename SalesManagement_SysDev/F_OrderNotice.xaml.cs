@@ -18,12 +18,12 @@ public sealed partial class F_OrderNotice : Window
     }
 
     private F_OrderNotice(string title, string message, OrderNoticeKind kind, string confirmLabel,
-        string cancelLabel, bool showCancel, bool allowDiscard, bool showConfirm = true, bool isDeleteAllPrompt = false)
+        string cancelLabel, bool showCancel, bool allowDiscard, bool showConfirm = true, bool isDeletePrompt = false)
     {
         InitializeComponent();
         DataContext = new OrderNoticeViewModel(title, message, kind, confirmLabel, cancelLabel, showCancel,
             result => { if (result.HasValue) DialogResult = result; else Close(); },
-            allowDiscard ? () => { discardSelected = true; DialogResult = false; } : null, showConfirm, isDeleteAllPrompt);
+            allowDiscard ? () => { discardSelected = true; DialogResult = false; } : null, showConfirm, isDeletePrompt);
         MaxWidth = Math.Max(320, SystemParameters.WorkArea.Width * .9);
         MaxHeight = Math.Max(220, SystemParameters.WorkArea.Height * .85);
         Width = Math.Min(allowDiscard ? 628 : 460, MaxWidth);
@@ -59,11 +59,23 @@ public sealed partial class F_OrderNotice : Window
 
     public static OrderDraftNavigationChoice ConfirmDraftNavigation(Window? owner) => ConfirmOrderNavigation(owner, canSaveDraft: true);
 
-    public static bool ConfirmDeleteAll(Window? owner)
+    public static bool ConfirmDeleteAll(Window? owner) =>
+        ConfirmDetailDeletion(owner, "すべての商品を削除しますか？",
+            "受注明細のすべての商品を削除します。受注情報や備考は削除されません。", "すべて削除");
+
+    public static bool ConfirmDeleteLine(Window? owner, string productName, string productCode, int lineNumber)
     {
-        var dialog = new F_OrderNotice("すべての商品を削除しますか？",
-            "受注明細のすべての商品を削除します。受注情報や備考は削除されません。",
-            OrderNoticeKind.Danger, "すべて削除", "キャンセル", showCancel: true, allowDiscard: false, isDeleteAllPrompt: true);
+        var reference = lineNumber > 0 ? $"No. {lineNumber}　" : "";
+        if (!string.IsNullOrWhiteSpace(productCode)) reference += $"商品コード：{productCode}";
+        var product = string.IsNullOrWhiteSpace(reference) ? productName : $"{productName}\n{reference.TrimEnd()}";
+        return ConfirmDetailDeletion(owner, "この明細を削除しますか？",
+            $"{product}\n\nこの行だけを削除します。\n削除直後は「元に戻す」で復元できます。", "削除する");
+    }
+
+    private static bool ConfirmDetailDeletion(Window? owner, string title, string message, string confirmLabel)
+    {
+        var dialog = new F_OrderNotice(title, message, OrderNoticeKind.Danger, confirmLabel, "キャンセル",
+            showCancel: true, allowDiscard: false, isDeletePrompt: true);
         AttachOwner(dialog, owner);
         if (owner == null) dialog.WindowStartupLocation = WindowStartupLocation.CenterScreen;
         return dialog.ShowDialog() == true;
@@ -136,7 +148,7 @@ public sealed class OrderNoticeViewModel
 {
     public OrderNoticeViewModel(string title, string message, OrderNoticeKind kind, string confirmLabel,
         string cancelLabel, bool showCancel, Action<bool?> complete, Action? discard = null, bool showConfirm = true,
-        bool isDeleteAllPrompt = false)
+        bool isDeletePrompt = false)
     {
         Title = title;
         Message = message;
@@ -145,7 +157,7 @@ public sealed class OrderNoticeViewModel
         CancelVisibility = showCancel ? Visibility.Visible : Visibility.Collapsed;
         HasDiscardAction = discard != null;
         HasConfirmAction = showConfirm;
-        IsDeleteAllPrompt = isDeleteAllPrompt;
+        IsDeletePrompt = isDeletePrompt;
         Glyph = kind switch
         {
             OrderNoticeKind.Success => "✓",
@@ -177,8 +189,8 @@ public sealed class OrderNoticeViewModel
     public Visibility CancelVisibility { get; }
     public bool HasDiscardAction { get; }
     public bool HasConfirmAction { get; }
-    public bool IsDeleteAllPrompt { get; }
-    public bool ConfirmIsDefault => !HasDiscardAction && !IsDeleteAllPrompt;
+    public bool IsDeletePrompt { get; }
+    public bool ConfirmIsDefault => !HasDiscardAction && !IsDeletePrompt;
     public Brush AccentBrush { get; }
     public Brush ConfirmBackground { get; }
     public RelayCommand ConfirmCommand { get; }
