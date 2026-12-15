@@ -2,6 +2,7 @@
 using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Documents;
 using System.Windows.Media;
 using System.Windows.Threading;
@@ -256,6 +257,54 @@ internal static class Program
             Check(!dateOnlyCanNavigate && dateOnlyPromptShown && requestedDateOnly.RequestedReceiptDate == requestedDate,
                 "leaving with requested receipt date alone shows unsaved confirmation and keeps the date");
             requestedDateHost.Close();
+
+            var uncommittedDateModel = (PurchaseOrderRegisterViewModel)New(typeof(PurchaseOrderRegisterViewModel), false);
+            typeof(PurchaseOrderRegisterViewModel).GetProperty(nameof(PurchaseOrderRegisterViewModel.SupportsRequestedReceiptDate))!
+                .SetValue(uncommittedDateModel, true);
+            var uncommittedDateForm = (F_HattyuRegister)New(typeof(F_HattyuRegister), uncommittedDateModel,
+                (Action)(() => { }), (Func<int, bool, Task>)((_, _) => Task.CompletedTask));
+            var uncommittedDateHost = new Window { Width = 1000, Height = 680, Content = uncommittedDateForm, ShowInTaskbar = false };
+            uncommittedDateHost.Show();
+            Pump();
+            var uncommittedDatePicker = (DatePicker)uncommittedDateForm.FindName("RequestedReceiptDateInput");
+            uncommittedDatePicker.ApplyTemplate();
+            var uncommittedDateTextBox = (DatePickerTextBox)uncommittedDatePicker.Template.FindName("PART_TextBox", uncommittedDatePicker)!;
+            var uncommittedDateText = requestedDate.ToString("yyyy/MM/dd");
+            uncommittedDateTextBox.SetCurrentValue(TextBox.TextProperty, uncommittedDateText);
+            Pump();
+            var uncommittedDatePromptShown = false;
+            var uncommittedDateTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(50) };
+            uncommittedDateTimer.Tick += (_, _) =>
+            {
+                var notice = app.Windows.OfType<F_OrderNotice>().FirstOrDefault();
+                if (notice == null) return;
+                uncommittedDateTimer.Stop();
+                uncommittedDatePromptShown = true;
+                notice.DialogResult = false;
+            };
+            uncommittedDateTimer.Start();
+            var uncommittedDateCanNavigate = uncommittedDateForm.TryApproveNavigation();
+            uncommittedDateTimer.Stop();
+            Pump();
+            Check(!uncommittedDateCanNavigate && uncommittedDatePromptShown
+                && uncommittedDateModel.RequestedReceiptDate == null
+                && uncommittedDatePicker.Text == uncommittedDateText,
+                "uncommitted requested receipt date shows discard confirmation and is preserved on return");
+
+            var validationProduct = new PurchaseProductOption(9, 9, "P-0009", "確認商品", "仕入先", 0, 0, 0);
+            typeof(PurchaseOrderRegisterViewModel).GetField("products", BindingFlags.Instance | BindingFlags.NonPublic)!
+                .SetValue(uncommittedDateModel, new[] { validationProduct });
+            uncommittedDateModel.SelectedMaker = new PurchaseMakerOption(9, "仕入先");
+            uncommittedDateModel.SelectedProduct = validationProduct;
+            uncommittedDateModel.AddSelectedLine();
+            uncommittedDateModel.HasRequestedReceiptDateInputError = false;
+            ((Button)uncommittedDateForm.FindName("RegisterButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Pump();
+            Check(uncommittedDateModel.HasRequestedReceiptDateInputError && !uncommittedDateModel.CanRegister
+                && uncommittedDateModel.ValidationMessage.Contains("入庫希望日を正しく入力"),
+                "registration rejects requested receipt date text that differs from the committed date");
+            uncommittedDateHost.Close();
+
             registerModel.RemoveLineCommand.Execute(registerModel.Lines[0]);
             registerModel.UndoRemoveCommand.Execute(null);
             Check(registerModel.Lines.Count == 1 && registerModel.TotalQuantity == 27, "Undo restores the same line and quantity");
