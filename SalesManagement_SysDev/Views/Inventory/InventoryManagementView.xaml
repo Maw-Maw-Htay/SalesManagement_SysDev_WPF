@@ -8,6 +8,7 @@
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
                 <ResourceDictionary Source="/SalesManagement_SysDev;component/Resources/OrderManagement.xaml" />
+                <ResourceDictionary Source="/SalesManagement_SysDev;component/Resources/Issue45Buttons.xaml" />
             </ResourceDictionary.MergedDictionaries>
             <Style x:Key="InventoryCell" TargetType="TextBlock" BasedOn="{StaticResource TableText}">
                 <Setter Property="Margin" Value="7,0" />
@@ -219,46 +220,46 @@
             <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
             <Menu Background="Transparent" Padding="0" IsMainMenu="False" AutomationProperties.Name="在庫状態">
                 <Menu.ItemsPanel><ItemsPanelTemplate><WrapPanel Orientation="Horizontal" /></ItemsPanelTemplate></Menu.ItemsPanel>
-                <MenuItem x:Name="AllTab" Style="{StaticResource StatusMenuItem}" Click="AllTab_Click">
+                <MenuItem x:Name="AllTab" Click="AllTab_Click" Style="{StaticResource Issue45StatusTab}">
                     <MenuItem.Header>
                         <StackPanel Orientation="Horizontal">
-                            <local:LucideIcon Data="{StaticResource IconInventory}" Width="15" Height="15" Tag="{StaticResource OrderHeader}" Style="{StaticResource StatusTabIcon}" Margin="0,0,6,0" />
-                            <TextBlock Text="すべて" Tag="{StaticResource OrderHeader}" Style="{StaticResource StatusTabColoredText}" VerticalAlignment="Center" />
-                            <Border Tag="{StaticResource OrderInput}" Style="{StaticResource StatusTabCountBadge}" CornerRadius="6" Padding="5,0" Margin="5,0,0,0" VerticalAlignment="Center">
-                                <TextBlock Text="{Binding TotalCount, StringFormat={}{0:N0}, TargetNullValue=—}" Tag="{StaticResource OrderHeader}" Style="{StaticResource StatusTabColoredText}" FontSize="11" />
+                            <local:LucideIcon Data="{StaticResource IconInventory}" Tag="{StaticResource OrderHeader}"  Width="16"  Height="16"  Margin="0,0,8,0"  Style="{StaticResource Issue45TabIcon}" />
+                            <TextBlock Text="すべて" Tag="{StaticResource OrderHeader}" VerticalAlignment="Center"  Style="{StaticResource Issue45TabText}" />
+                            <Border Tag="{StaticResource OrderInput}" Style="{StaticResource ManagementStatusCount}">
+                                <TextBlock Text="{Binding TotalCount, StringFormat={}{0:N0}, TargetNullValue=—}" Tag="{StaticResource OrderHeader}"  Style="{StaticResource ManagementStatusCountText}" />
                             </Border>
                         </StackPanel>
                     </MenuItem.Header>
                 </MenuItem>
-                <MenuItem x:Name="NormalTab" Style="{StaticResource StatusMenuItem}" Click="NormalTab_Click">
+                <MenuItem x:Name="NormalTab" Click="NormalTab_Click" Style="{StaticResource Issue45StatusTab}">
                     <MenuItem.Header>
                         <StackPanel Orientation="Horizontal">
-                            <local:LucideIcon Data="{StaticResource IconCheckCircle}" Width="15" Height="15" Tag="{StaticResource OrderGreen}" Style="{StaticResource StatusTabIcon}" Margin="0,0,6,0" />
-                            <TextBlock Text="正常" Tag="{StaticResource OrderGreen}" Style="{StaticResource StatusTabColoredText}" VerticalAlignment="Center" />
-                            <Border Tag="{StaticResource OrderGreenSurface}" Style="{StaticResource StatusTabCountBadge}" CornerRadius="6" Padding="5,0" Margin="5,0,0,0" VerticalAlignment="Center">
-                                <TextBlock Text="{Binding NormalCount, StringFormat={}{0:N0}, TargetNullValue=—}" Tag="{StaticResource OrderGreen}" Style="{StaticResource StatusTabColoredText}" FontSize="11" />
+                            <local:LucideIcon Data="{StaticResource IconCheckCircle}" Tag="{StaticResource OrderGreen}"  Width="16"  Height="16"  Margin="0,0,8,0"  Style="{StaticResource Issue45TabIcon}" />
+                            <TextBlock Text="正常" Tag="{StaticResource OrderGreen}" VerticalAlignment="Center"  Style="{StaticResource Issue45TabText}" />
+                            <Border Tag="{StaticResource OrderGreenSurface}" Style="{StaticResource ManagementStatusCount}">
+                                <TextBlock Text="{Binding NormalCount, StringFormat={}{0:N0}, TargetNullValue=—}" Tag="{StaticResource OrderGreen}"  Style="{StaticResource ManagementStatusCountText}" />
                             </Border>
                         </StackPanel>
                     </MenuItem.Header>
                 </MenuItem>
-                <MenuItem x:Name="LowTab" Style="{StaticResource StatusMenuItem}" Click="LowTab_Click">
+                <MenuItem x:Name="LowTab" Click="LowTab_Click" Style="{StaticResource Issue45StatusTab}">
                     <MenuItem.Header>
                         <StackPanel Orientation="Horizontal">
-                            <local:LucideIcon Data="{StaticResource IconPending}" Width="15" Height="15" Tag="{StaticResource OrderOrange}" Style="{StaticResource StatusTabIcon}" Margin="0,0,6,0" />
-                            <TextBlock Text="在庫不足" Tag="{StaticResource OrderOrange}" Style="{StaticResource StatusTabColoredText}" VerticalAlignment="Center" />
-                            <Border Tag="{StaticResource OrderOrangeSurface}" Style="{StaticResource StatusTabCountBadge}" CornerRadius="6" Padding="5,0" Margin="5,0,0,0" VerticalAlignment="Center">
-                                <TextBlock Text="{Binding LowCount, StringFormat={}{0:N0}, TargetNullValue=—}" Tag="{StaticResource OrderOrange}" Style="{StaticResource StatusTabColoredText}" FontSize="11" />
+                            <local:LucideIcon Data="{StaticResource IconPending}" Tag="{StaticResource OrderOrange}"  Width="16"  Height="16"  Margin="0,0,8,0"  Style="{StaticResource Issue45TabIcon}" />
+                            <TextBlock Text="在庫不足" Tag="{StaticResource OrderOrange}" VerticalAlignment="Center"  Style="{StaticResource Issue45TabText}" />
+                            <Border Tag="{StaticResource OrderOrangeSurface}" Style="{StaticResource ManagementStatusCount}">
+                                <TextBlock Text="{Binding LowCount, StringFormat={}{0:N0}, TargetNullValue=—}" Tag="{StaticResource OrderOrange}"  Style="{StaticResource ManagementStatusCountText}" />
                             </Border>
                         </StackPanel>
                     </MenuItem.Header>
                 </MenuItem>
-                <MenuItem x:Name="EmptyTab" Style="{StaticResource StatusMenuItem}" Click="EmptyTab_Click">
+                <MenuItem x:Name="EmptyTab" Click="EmptyTab_Click" Style="{StaticResource Issue45StatusTab}">
                     <MenuItem.Header>
                         <StackPanel Orientation="Horizontal">
-                            <local:LucideIcon Data="{StaticResource IconHidden}" Width="15" Height="15" Tag="{StaticResource OrderDanger}" Style="{StaticResource StatusTabIcon}" Margin="0,0,6,0" />
-                            <TextBlock Text="在庫切れ" Tag="{StaticResource OrderDanger}" Style="{StaticResource StatusTabColoredText}" VerticalAlignment="Center" />
-                            <Border Tag="{StaticResource OrderDangerSurface}" Style="{StaticResource StatusTabCountBadge}" CornerRadius="6" Padding="5,0" Margin="5,0,0,0" VerticalAlignment="Center">
-                                <TextBlock Text="{Binding EmptyCount, StringFormat={}{0:N0}, TargetNullValue=—}" Tag="{StaticResource OrderDanger}" Style="{StaticResource StatusTabColoredText}" FontSize="11" />
+                            <local:LucideIcon Data="{StaticResource IconHidden}" Tag="{StaticResource OrderDanger}"  Width="16"  Height="16"  Margin="0,0,8,0"  Style="{StaticResource Issue45TabIcon}" />
+                            <TextBlock Text="在庫切れ" Tag="{StaticResource OrderDanger}" VerticalAlignment="Center"  Style="{StaticResource Issue45TabText}" />
+                            <Border Tag="{StaticResource OrderDangerSurface}" Style="{StaticResource ManagementStatusCount}">
+                                <TextBlock Text="{Binding EmptyCount, StringFormat={}{0:N0}, TargetNullValue=—}" Tag="{StaticResource OrderDanger}"  Style="{StaticResource ManagementStatusCountText}" />
                             </Border>
                         </StackPanel>
                     </MenuItem.Header>

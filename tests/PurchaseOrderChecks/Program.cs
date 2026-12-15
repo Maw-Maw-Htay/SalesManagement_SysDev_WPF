@@ -1,4 +1,4 @@
-﻿using System.IO;
+using System.IO;
 using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
@@ -188,7 +188,7 @@ internal static class Program
             Pump();
             Check(model.Page == 1 && model.Rows.Count == 17 && model.ExportRows.Count == 17
                 && model.Rows.All(r => r.Data.ReceiptStatus == PurchaseReceiptStatus.Partial), "Receipt tabs reset paging and export the filtered result");
-            Check(((SolidColorBrush)tab.Background).Color == Color.FromRgb(6, 26, 61)
+            Check(((SolidColorBrush)tab.Background).Color == System.Windows.Media.Color.FromRgb(11, 35, 74)
                 && Descendants<TextBlock>(tab).All(t => ((SolidColorBrush)t.Foreground).Color == Colors.White)
                 && ((SolidColorBrush)Descendants<LucideIcon>(tab).Single().Stroke).Color == Colors.White, "Selected tab has navy background and white label, count and icon");
             model.OrderCode = "PO-000001";

@@ -43,6 +43,77 @@
             </DataTrigger>
         </Style.Triggers>
     </Style>
+    <Style x:Key="ManagementStatusCount" TargetType="Border" BasedOn="{StaticResource Issue45TabCount}">
+        <Setter Property="CornerRadius" Value="3" />
+        <Setter Property="Padding" Value="5,0" />
+        <Setter Property="Margin" Value="6,0,0,0" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style x:Key="ManagementStatusCountText" TargetType="TextBlock" BasedOn="{StaticResource Issue45TabText}">
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="FontWeight" Value="{StaticResource TypographyMedium}" />
+    </Style>
+    <Style x:Key="ManagementStatusButton" TargetType="Button">
+        <Setter Property="Height" Value="36" />
+        <Setter Property="MinWidth" Value="0" />
+        <Setter Property="Width" Value="Auto" />
+        <Setter Property="Margin" Value="0,0,8,4" />
+        <Setter Property="Padding" Value="10,0" />
+        <Setter Property="FontSize" Value="13" />
+        <Setter Property="FontWeight" Value="{StaticResource TypographyRegular}" />
+        <Setter Property="Background" Value="#E6F0FF" />
+        <Setter Property="Foreground" Value="#0B234A" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="1" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                        <ContentPresenter VerticalAlignment="Center" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True"><Setter Property="BorderBrush" Value="#6685AD" /></Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True"><Setter Property="BorderBrush" Value="#6685AD" /></Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+        <Style.Triggers>
+            <Trigger Property="Tag" Value="StatusActive">
+                <Setter Property="Background" Value="#0B234A" />
+                <Setter Property="Foreground" Value="White" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+    <Style x:Key="ManagementStatusButtonIcon" TargetType="local:LucideIcon" BasedOn="{StaticResource {x:Type local:LucideIcon}}">
+        <Setter Property="Width" Value="16" />
+        <Setter Property="Height" Value="16" />
+        <Setter Property="Margin" Value="0,0,8,0" />
+        <Setter Property="Stroke" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+    </Style>
+    <local:StatusFilterCaptionPart x:Key="StatusFilterCaptionPart" />
+    <Style x:Key="ManagementStatusCaption" TargetType="local:StatusFilterCaption">
+        <Setter Property="Foreground" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="local:StatusFilterCaption">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding Text, RelativeSource={RelativeSource TemplatedParent}, Converter={StaticResource StatusFilterCaptionPart}}"
+                                   Foreground="{TemplateBinding Foreground}" VerticalAlignment="Center" />
+                        <Border x:Name="badge" Background="#CFE1FA" CornerRadius="3" Padding="5,0" Margin="6,0,0,0" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding Text, RelativeSource={RelativeSource TemplatedParent}, Converter={StaticResource StatusFilterCaptionPart}, ConverterParameter=Count}"
+                                       Foreground="{TemplateBinding Foreground}" FontSize="12" FontWeight="{StaticResource TypographyMedium}" />
+                        </Border>
+                    </StackPanel>
+                    <ControlTemplate.Triggers>
+                        <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=Button}}" Value="StatusActive">
+                            <Setter TargetName="badge" Property="Background" Value="#29476F" />
+                        </DataTrigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
     <Style x:Key="Issue45HideButton" TargetType="Button" BasedOn="{StaticResource ThemeButton}">
         <Setter Property="Background" Value="#DC2626" />
         <Setter Property="Foreground" Value="White" />

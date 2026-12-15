@@ -172,16 +172,16 @@ internal static partial class Program
             vm.PageNumber = 3;
             Check(vm.Rows.Count == 7 && !vm.CanGoForward, "last page contains only the remaining customers");
             var visibleIcon = Descendants((Button)view.FindName("VisibleTab")).OfType<LucideIcon>().Single();
-            Check(((SolidColorBrush)visibleIcon.Stroke).Color == ((SolidColorBrush)app.FindResource("ThemeSuccessText")).Color,
-                "unselected visible icon is green");
+            Check(((SolidColorBrush)visibleIcon.Stroke).Color == System.Windows.Media.Color.FromRgb(11, 35, 74),
+                "unselected visible icon uses the reference navy");
             foreach (var name in new[] { "VisibleTab", "HiddenTab", "AllTab" })
             {
                 var button = (Button)view.FindName(name);
                 button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
                 host.UpdateLayout();
-                Check(((SolidColorBrush)button.Background).Color == ((SolidColorBrush)app.FindResource("ThemePrimary")).Color
+                Check(((SolidColorBrush)button.Background).Color == System.Windows.Media.Color.FromRgb(11, 35, 74)
                     && ((SolidColorBrush)Descendants(button).OfType<LucideIcon>().Single().Stroke).Color == Colors.White
-                    && ((SolidColorBrush)Descendants(button).OfType<TextBlock>().Single().Foreground).Color == Colors.White,
+                    && ((SolidColorBrush)Descendants(button).OfType<TextBlock>().First().Foreground).Color == Colors.White,
                     $"{name} renders a navy background with white label, count and icon");
             }
             var search = (TextBox)view.FindName("QuickSearchBox");

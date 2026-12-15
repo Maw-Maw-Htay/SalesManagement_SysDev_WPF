@@ -7,6 +7,7 @@
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
                 <ResourceDictionary Source="/SalesManagement_SysDev;component/Resources/OrderManagement.xaml"/>
+                <ResourceDictionary Source="/SalesManagement_SysDev;component/Resources/Issue45Buttons.xaml" />
             </ResourceDictionary.MergedDictionaries>
         <Style x:Key="EmployeeCell" TargetType="TextBlock" BasedOn="{StaticResource TableText}">
             <Setter Property="Margin" Value="8,0"/>
@@ -172,22 +173,22 @@
             <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
             <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
             <StackPanel Orientation="Horizontal">
-            <Button x:Name="AllTab" Style="{StaticResource StatusFilterButton}" Click="AllTab_Click" Margin="0,0,8,0">
+            <Button x:Name="AllTab" Style="{StaticResource ManagementStatusButton}" Click="AllTab_Click">
                 <StackPanel Orientation="Horizontal">
-                    <local:LucideIcon Data="{StaticResource IconGrid}" Width="15" Height="15" Margin="0,0,7,0" Style="{StaticResource StatusFilterTabIcon}"/>
-                    <TextBlock Text="{Binding AllTabText}" VerticalAlignment="Center"/>
+                    <local:LucideIcon Data="{StaticResource IconGrid}" Style="{StaticResource ManagementStatusButtonIcon}"/>
+                    <local:StatusFilterCaption Text="{Binding AllTabText}" Style="{StaticResource ManagementStatusCaption}" VerticalAlignment="Center" />
                 </StackPanel>
             </Button>
-            <Button x:Name="VisibleTab" Style="{StaticResource StatusFilterButton}" Click="VisibleTab_Click" Margin="0,0,8,0">
+            <Button x:Name="VisibleTab" Style="{StaticResource ManagementStatusButton}" Click="VisibleTab_Click">
                 <StackPanel Orientation="Horizontal">
-                    <local:LucideIcon Data="{StaticResource IconEye}" Width="15" Height="15" Margin="0,0,7,0" Style="{StaticResource StatusFilterTabIcon}"/>
-                    <TextBlock Text="{Binding VisibleTabText}" VerticalAlignment="Center"/>
+                    <local:LucideIcon Data="{StaticResource IconEye}" Style="{StaticResource ManagementStatusButtonIcon}"/>
+                    <local:StatusFilterCaption Text="{Binding VisibleTabText}" Style="{StaticResource ManagementStatusCaption}" VerticalAlignment="Center" />
                 </StackPanel>
             </Button>
-            <Button x:Name="HiddenTab" Style="{StaticResource StatusFilterButton}" Click="HiddenTab_Click" Margin="0,0,8,0">
+            <Button x:Name="HiddenTab" Style="{StaticResource ManagementStatusButton}" Click="HiddenTab_Click">
                 <StackPanel Orientation="Horizontal">
-                    <local:LucideIcon Data="{StaticResource IconEyeOff}" Width="15" Height="15" Margin="0,0,7,0" Style="{StaticResource StatusFilterTabIcon}"/>
-                    <TextBlock Text="{Binding HiddenTabText}" VerticalAlignment="Center"/>
+                    <local:LucideIcon Data="{StaticResource IconEyeOff}" Style="{StaticResource ManagementStatusButtonIcon}"/>
+                    <local:StatusFilterCaption Text="{Binding HiddenTabText}" Style="{StaticResource ManagementStatusCaption}" VerticalAlignment="Center" />
                 </StackPanel>
             </Button>
             </StackPanel>
