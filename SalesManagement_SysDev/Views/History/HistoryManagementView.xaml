@@ -148,6 +148,7 @@
         </Border>
 
         <DockPanel Grid.Row="3" Margin="0,0,0,8">
+            <Button DockPanel.Dock="Right" Click="HiddenHistory_Click" Content="非表示一覧" Margin="8,0,0,0" Style="{StaticResource OrderToolbarButton}" />
             <Button DockPanel.Dock="Right" x:Name="BusinessHistoryButton" Click="BusinessHistory_Click" Content="業務履歴" Margin="8,0,0,0" Style="{StaticResource OrderToolbarButton}" />
             <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" PanningMode="HorizontalOnly">
                 <Menu x:Name="ModuleTabs" Background="Transparent" IsMainMenu="False" AutomationProperties.Name="対象の業務区分" />

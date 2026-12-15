@@ -153,6 +153,9 @@ public static class WarehousingService
                 .SingleOrDefault(x => x.HaId == receipt.HaId && (x.HaFlag == ActiveFlag || x.HaFlag == HiddenFlag)
                     && (actor!.IsAdministrator || x.RegisteredOfficeId == actor.OfficeId));
             if (purchase == null) return Denied("関連する発注情報を確認できません。");
+            if (purchase.RegisteredOfficeId is not int transactionOfficeId
+                || !db.MSalesOffices.Any(x => x.SoId == transactionOfficeId))
+                return Denied("発注の取引営業所を確認できません。営業所が登録された発注を選択してください。");
             var incoming = db.TWarehousingDetails.AsNoTracking().Where(x => x.WaId == warehousingId)
                 .Select(x => new WarehouseMovementLineInput(x.PrId, x.WaQuantity)).ToList();
             if (WarehouseMovementRules.ValidateLines(incoming) is { } linesError) return Denied(linesError);
@@ -174,6 +177,7 @@ public static class WarehousingService
 
             var quantities = incoming.GroupBy(x => x.ProductId)
                 .ToDictionary(x => x.Key, x => x.Sum(line => (long)line.Quantity));
+            var movements = new Dictionary<int, (int Before, int After)>();
             foreach (var productId in productIds)
             {
                 var stockRows = db.TStocks.FromSqlInterpolated(
@@ -193,8 +197,13 @@ public static class WarehousingService
                 var nextQuantity = (long)stock.StQuantity + quantities[productId];
                 if (stock.StQuantity < 0 || nextQuantity > int.MaxValue)
                     return Denied("在庫数量が保存可能な範囲を超えるため棚入れできません。");
+                var before = stock.StQuantity;
                 stock.StQuantity = (int)nextQuantity;
+                movements[productId] = (before, stock.StQuantity);
             }
+
+            InventoryService.RecordStockMovement(db, actor!.EmployeeId, transactionOfficeId, movements,
+                InventoryActivityKind.Receipt, receipt.WaId);
 
             receipt.WaShelfFlag = ConfirmedState;
             receipt.WaDate = receiptDate;

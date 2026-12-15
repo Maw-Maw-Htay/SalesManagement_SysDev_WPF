@@ -90,6 +90,17 @@ public partial class SalesManagementContext : DbContext
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         MapInventorySettings(modelBuilder);
+        modelBuilder.Entity<InventoryActivity>(entity =>
+        {
+            entity.ToTable("T_InventoryActivity");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Id).HasColumnName("Id");
+            entity.Property(x => x.ProductId).HasColumnName("ProductId");
+            entity.Property(x => x.ProductName).HasMaxLength(100);
+            entity.Property(x => x.Kind).HasConversion<int>();
+            entity.Property(x => x.Reason).HasMaxLength(240);
+            entity.Property(x => x.ActorName).HasMaxLength(100);
+        });
         modelBuilder.Entity<MClient>(entity =>
         {
             entity.HasKey(e => e.ClId).HasName("PK__M_Client__B1FCF8D58C35E4D2");

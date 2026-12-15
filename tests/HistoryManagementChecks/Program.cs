@@ -60,6 +60,10 @@ internal static class Program
             "sales history exposes authorized module choices, including modules without an audit source");
         Check(!modules.Items.Contains(HistoryManagementService.EmployeesModule),
             "employee history is hidden from sales employees");
+        Check(!modules.Items.Contains("非表示データ")
+            && HiddenHistoryService.GetModules("物流").SequenceEqual(new[] { "商品管理" })
+            && HiddenHistoryService.GetModules("営業").Contains("受注管理"),
+            "hidden records use the dedicated window and logistics sees only its permitted product list");
         Check(!operations.Items.Contains(HistoryManagementService.EmployeeOperations[0]),
             "sales employees cannot filter for employee operation types");
         Check(operations.Items.Contains(OrderHistoryOperations.Baseline),
@@ -82,6 +86,7 @@ internal static class Program
             && model.MenuItems[systemCategoryIndex].HasSeparator,
             "history is grouped beneath the system management divider after master management");
         Check(entry.IconName == "History", "history navigation reuses the existing history icon");
+        Check(entry.IsVisible, "history navigation is available to sales for the shared and hidden history entries");
         Check(!entry.ShowUnreadBadge, "history unread badge is hidden when no unread count is available");
         CheckSidebarRendering(fMain, model, entry);
         HistoryNotificationService.RecordNewManagementEdit();
@@ -248,6 +253,14 @@ internal static class Program
             && ((TextBox)employeeHistory.FindName("SearchBox")!).Text == "E-0123"
             && entry.IsActive, "employee detail deep-links to the same history page with an employee number");
         fMain.Close();
+
+        AppSession.Employee = Employee("物流");
+        var logisticsShell = new F_Main();
+        var logisticsMenu = (SidebarViewModel)((FrameworkElement)logisticsShell.FindName("mainSidebar")!).DataContext;
+        Check(logisticsMenu.MenuItems.Any(x => x.Label == "履歴管理")
+            && HiddenHistoryService.GetModules("物流").SequenceEqual(new[] { "商品管理" }),
+            "logistics history entry opens only its permitted hidden-record module");
+        logisticsShell.Close();
     }
 
     private static void CheckRecordedProductComparison()
