@@ -461,8 +461,27 @@
             </DockPanel>
         </Border>
         <DockPanel Grid.Column="1">
-            <Border x:Name="mainHeader" DockPanel.Dock="Top" Height="64" Background="{StaticResource ThemeSurface}"
-                    BorderBrush="{StaticResource ThemeBorder}" BorderThickness="0,0,0,1" Padding="24,0">
+            <Border x:Name="mainHeader" DockPanel.Dock="Top" Background="{StaticResource ThemeSurface}"
+                    BorderBrush="{StaticResource ThemeBorder}" ClipToBounds="True">
+                <Border.Style>
+                    <Style TargetType="Border">
+                        <Setter Property="Height" Value="64" />
+                        <Setter Property="BorderThickness" Value="0,0,0,1" />
+                        <Setter Property="Padding" Value="24,0" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding Title, RelativeSource={RelativeSource AncestorType=Window}}" Value="受注管理">
+                                <Setter Property="Height" Value="0" />
+                                <Setter Property="BorderThickness" Value="0" />
+                                <Setter Property="Padding" Value="0" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding Title, RelativeSource={RelativeSource AncestorType=Window}}" Value="受注履歴">
+                                <Setter Property="Height" Value="0" />
+                                <Setter Property="BorderThickness" Value="0" />
+                                <Setter Property="Padding" Value="0" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Border.Style>
                 <Grid VerticalAlignment="Center">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto" />
@@ -481,14 +500,6 @@
                         <Button x:Name="purchaseHeaderRegisterButton" DockPanel.Dock="Right" Click="OpenPurchaseRegistration_Click"
                                 Style="{StaticResource OrderHeaderRegisterButton}" Margin="16,0,0,0" Visibility="Collapsed"
                                 Content="＋ 発注登録" AutomationProperties.Name="発注登録" />
-                        <Button x:Name="orderHeaderRegisterButton" DockPanel.Dock="Right" Click="OpenOrderRegistration_Click"
-                                Style="{StaticResource OrderHeaderRegisterButton}" Margin="16,0,0,0" Visibility="Collapsed"
-                                AutomationProperties.Name="受注登録">
-                            <StackPanel Orientation="Horizontal">
-                                <local:LucideIcon Data="{StaticResource IconPlus}" Width="15" Height="15" Stroke="{StaticResource ThemeSurface}" Margin="0,0,7,0" />
-                                <TextBlock Text="受注登録" VerticalAlignment="Center" />
-                            </StackPanel>
-                        </Button>
                         <TextBlock x:Name="orderHeaderSystemTitle" Text="販売・在庫管理システム" Foreground="White" Margin="24,0,0,0" VerticalAlignment="Center" FontSize="14" FontWeight="{StaticResource TypographyMedium}" Visibility="Collapsed" />
                         <ContentPresenter x:Name="orderEntrySession" DockPanel.Dock="Right" Visibility="Collapsed" VerticalAlignment="Center"
                                           ContentTemplate="{DynamicResource OrderEntrySessionHeader}">
@@ -609,6 +620,14 @@
                         </StackPanel>
                     </Grid>
                 </ScrollViewer>
+                <Button x:Name="orderHeaderRegisterButton" Click="OpenOrderRegistration_Click"
+                        Style="{StaticResource OrderHeaderRegisterButton}" Margin="0,12,124,0" Height="40" Width="132" HorizontalAlignment="Right" VerticalAlignment="Top" Panel.ZIndex="1" Visibility="Collapsed"
+                        AutomationProperties.Name="受注登録">
+                    <StackPanel Orientation="Horizontal">
+                        <local:LucideIcon Data="{StaticResource IconPlus}" Width="15" Height="15" Stroke="{StaticResource ThemeSurface}" Margin="0,0,7,0" />
+                        <TextBlock Text="受注登録" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
             </Grid>
         </DockPanel>
       </Grid>

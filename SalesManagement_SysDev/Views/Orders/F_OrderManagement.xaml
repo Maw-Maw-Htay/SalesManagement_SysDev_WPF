@@ -88,7 +88,7 @@
                                             ToolTip="受注番号、顧客ID、顧客名などで検索。入力後に自動で更新します。" />
                 </Border>
                 <StackPanel x:Name="searchActions" Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="8,0,0,0">
-                    <Button x:Name="collapseButton" Command="{Binding ToggleFiltersCommand}" Style="{StaticResource OrderToolbarButton}" Height="36"
+                    <Button x:Name="collapseButton" Command="{Binding ToggleFiltersCommand}" Style="{StaticResource OrderToolbarButton}" Height="40"
                             ToolTip="{Binding FiltersToggleLabel}" AutomationProperties.Name="{Binding FiltersToggleLabel}">
                         <StackPanel Orientation="Horizontal">
                             <local:LucideIcon Data="{StaticResource IconOrderFilter}" Width="15" Height="15" Stroke="{StaticResource OrderText}" Margin="0,0,6,0" />
@@ -107,7 +107,7 @@
                             </local:LucideIcon>
                         </StackPanel>
                     </Button>
-                    <Button x:Name="orderFileButton" Style="{StaticResource ThemePrimaryButton}" Height="38" Padding="12,3" Margin="8,0,0,0"
+                    <Button x:Name="orderFileButton" Style="{StaticResource ThemePrimaryButton}" Height="40" Width="104" Padding="12,3" Margin="148,0,0,0"
                             Click="OpenOrderFileMenu" ToolTip="CSV取込、印刷、保存" AutomationProperties.Name="ファイル">
                         <Button.ContextMenu>
                             <ContextMenu Style="{StaticResource OrderRowActionMenu}" Placement="Bottom"
@@ -129,7 +129,7 @@
                     </Button>
                 </StackPanel>
             </Grid>
-            <Border x:Name="filtersCard" Grid.Row="1" Background="{StaticResource OrderSurface}" BorderBrush="{StaticResource OrderDivider}" BorderThickness="1" CornerRadius="8" Padding="12" Margin="0,0,0,8"
+            <Border x:Name="filtersCard" Grid.Row="2" Background="{StaticResource OrderSurface}" BorderBrush="{StaticResource OrderDivider}" BorderThickness="1" CornerRadius="8" Padding="12" Margin="0,0,0,8"
                     Visibility="{Binding IsFiltersExpanded, Converter={StaticResource OrderBooleanVisibility}}">
                 <ScrollViewer x:Name="filterScroller" MaxHeight="260" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" PanningMode="VerticalOnly">
                     <StackPanel>
@@ -296,7 +296,7 @@
                 </ScrollViewer>
             </Border>
 
-            <Border Grid.Row="2" BorderBrush="{StaticResource OrderTableDivider}" BorderThickness="0,0,0,1" Margin="0,0,0,6">
+            <Border Grid.Row="1" BorderBrush="{StaticResource OrderTableDivider}" BorderThickness="0,0,0,1" Margin="0,0,0,6">
                 <Grid>
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                     <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
