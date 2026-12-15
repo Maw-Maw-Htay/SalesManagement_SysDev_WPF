@@ -479,6 +479,31 @@
                                 <Setter Property="BorderThickness" Value="0" />
                                 <Setter Property="Padding" Value="0" />
                             </DataTrigger>
+                            <DataTrigger Binding="{Binding Title, RelativeSource={RelativeSource AncestorType=Window}}" Value="注文管理">
+                                <Setter Property="Height" Value="0" />
+                                <Setter Property="BorderThickness" Value="0" />
+                                <Setter Property="Padding" Value="0" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding Title, RelativeSource={RelativeSource AncestorType=Window}}" Value="入庫管理">
+                                <Setter Property="Height" Value="0" />
+                                <Setter Property="BorderThickness" Value="0" />
+                                <Setter Property="Padding" Value="0" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding Title, RelativeSource={RelativeSource AncestorType=Window}}" Value="出庫管理">
+                                <Setter Property="Height" Value="0" />
+                                <Setter Property="BorderThickness" Value="0" />
+                                <Setter Property="Padding" Value="0" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding Title, RelativeSource={RelativeSource AncestorType=Window}}" Value="入荷管理">
+                                <Setter Property="Height" Value="0" />
+                                <Setter Property="BorderThickness" Value="0" />
+                                <Setter Property="Padding" Value="0" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding Title, RelativeSource={RelativeSource AncestorType=Window}}" Value="出荷管理">
+                                <Setter Property="Height" Value="0" />
+                                <Setter Property="BorderThickness" Value="0" />
+                                <Setter Property="Padding" Value="0" />
+                            </DataTrigger>
                         </Style.Triggers>
                     </Style>
                 </Border.Style>

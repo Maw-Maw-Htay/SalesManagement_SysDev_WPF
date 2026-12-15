@@ -24,7 +24,7 @@ public partial class OrderManagementView : UserControl
         InitializeComponent();
         DataContext = model;
         model.PropertyChanged += ViewModel_PropertyChanged;
-        UpdateTabVisuals(0);
+        UpdateTabVisuals(model.ActiveTab);
         UpdateSortHeaders();
         UpdateQuickRangeButtons(isDelivery: false);
         UpdateQuickRangeButtons(isDelivery: true);

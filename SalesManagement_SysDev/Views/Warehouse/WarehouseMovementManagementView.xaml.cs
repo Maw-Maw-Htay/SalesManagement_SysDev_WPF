@@ -12,7 +12,7 @@ public partial class WarehouseMovementManagementView : UserControl
 {
     private readonly WarehouseMovementViewModel viewModel;
     private bool isOpeningDetail;
-    private WarehouseBusinessStatusFilter statusTab;
+    private WarehouseBusinessStatusFilter statusTab = WarehouseBusinessStatusFilter.Unconfirmed;
 
     public WarehouseMovementManagementView(WarehouseMovementKind kind) : this(new WarehouseMovementViewModel(kind)) { }
 

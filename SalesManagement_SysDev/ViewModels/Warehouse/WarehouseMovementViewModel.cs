@@ -64,7 +64,7 @@ public sealed class WarehouseMovementViewModel : ViewModelBase, IDisposable
     private DateTime? startDate, endDate;
     private int primarySelection, employeeSelection, searchRevision;
     private bool filtersExpanded = true, isLoading, isDisposed;
-    private WarehouseBusinessStatusFilter tabStatus;
+    private WarehouseBusinessStatusFilter tabStatus = WarehouseBusinessStatusFilter.Unconfirmed;
     private IReadOnlyList<WarehouseMovementRecord> filtered = [];
     private int page = 1, pageSize = 20;
     private string outboundCode = "", relatedCode = "", customer = "", product = "", dateError = "";

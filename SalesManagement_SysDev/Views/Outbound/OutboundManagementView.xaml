@@ -5,7 +5,8 @@
              Background="{StaticResource ThemeCanvas}" SizeChanged="View_SizeChanged">
     <UserControl.Resources>
         <ResourceDictionary>
-            <ResourceDictionary.MergedDictionaries><ResourceDictionary Source="/SalesManagement_SysDev;component/Resources/OrderManagement.xaml" /></ResourceDictionary.MergedDictionaries>
+            <ResourceDictionary.MergedDictionaries><ResourceDictionary Source="/SalesManagement_SysDev;component/Resources/OrderManagement.xaml" />
+                <ResourceDictionary Source="/SalesManagement_SysDev;component/Resources/Issue45Buttons.xaml" /></ResourceDictionary.MergedDictionaries>
             <Style x:Key="OutboundButton" TargetType="Button" BasedOn="{StaticResource OrderToolbarButton}">
                 <Setter Property="Height" Value="34" /><Setter Property="Padding" Value="9,0" /><Setter Property="Margin" Value="6,0,0,0" />
             </Style>
@@ -92,7 +93,7 @@
             </StackPanel>
         </Grid>
 
-        <Border Grid.Row="1" Background="{StaticResource OrderSurface}" BorderBrush="{StaticResource OrderDivider}" BorderThickness="1"
+        <Border Grid.Row="2" Background="{StaticResource OrderSurface}" BorderBrush="{StaticResource OrderDivider}" BorderThickness="1"
                 CornerRadius="8" Padding="8" Margin="0,0,0,8" Visibility="{Binding IsFiltersExpanded, Converter={StaticResource OrderBooleanVisibility}}">
             <DockPanel>
                 <Button Content="条件クリア" Click="ClearConditions_Click" Style="{StaticResource OutboundButton}" DockPanel.Dock="Bottom" HorizontalAlignment="Right" Height="28" IsEnabled="{Binding HasConditions}" />
@@ -143,7 +144,7 @@
             </DockPanel>
         </Border>
 
-        <UniformGrid x:Name="SummaryCards" Grid.Row="2" Columns="4" Margin="0,0,-7,0">
+        <UniformGrid x:Name="SummaryCards" Grid.Row="3" Columns="4" Margin="0,0,-7,0">
             <UniformGrid.Style><Style TargetType="UniformGrid"><Style.Triggers>
                 <DataTrigger Binding="{Binding ShowingOutboundHistory}" Value="True"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger>
             </Style.Triggers></Style></UniformGrid.Style>
@@ -185,7 +186,7 @@
             </Border>
         </UniformGrid>
 
-        <Grid x:Name="StatusRow" Grid.Row="3" Margin="0,0,0,7" SizeChanged="StatusRow_SizeChanged">
+        <Grid x:Name="StatusRow" Grid.Row="1" Margin="0,0,0,7" SizeChanged="StatusRow_SizeChanged">
             <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
             <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
             <Menu x:Name="StatusTabs" Background="Transparent" Padding="0" IsMainMenu="False" AutomationProperties.Name="出庫状態">
@@ -193,46 +194,46 @@
                     <DataTrigger Binding="{Binding ShowingOutboundHistory}" Value="True"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger>
                 </Style.Triggers></Style></Menu.Style>
                 <Menu.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></Menu.ItemsPanel>
-                <MenuItem x:Name="AllTab" Click="AllTab_Click" Style="{StaticResource StatusMenuItem}" >
+                <MenuItem x:Name="PendingTab" Click="PendingTab_Click" Style="{StaticResource Issue45StatusTab}" >
                     <MenuItem.Header>
                         <StackPanel Orientation="Horizontal">
-                            <local:LucideIcon Data="{StaticResource IconOutbound}" Width="15" Height="15" Tag="{StaticResource OrderHeader}" Style="{StaticResource StatusTabIcon}" Margin="0,0,6,0" />
-                            <TextBlock Text="すべて" Tag="{StaticResource OrderHeader}" Style="{StaticResource StatusTabColoredText}" VerticalAlignment="Center" />
-                            <Border Tag="{StaticResource OrderInput}" Style="{StaticResource StatusTabCountBadge}" CornerRadius="5" Padding="5,0" Margin="5,0,0,0" VerticalAlignment="Center">
-                                <TextBlock Text="{Binding VisibleCount, StringFormat={}{0:N0}}" Tag="{StaticResource OrderHeader}" Style="{StaticResource StatusTabColoredText}" FontSize="11" />
+                            <local:LucideIcon Data="{StaticResource IconPending}" Width="15" Height="15" Tag="{StaticResource OrderOrange}" Style="{StaticResource Issue45TabIcon}" Margin="0,0,6,0" />
+                            <TextBlock Text="未確定" Tag="{StaticResource OrderOrange}" Style="{StaticResource Issue45TabText}" VerticalAlignment="Center" />
+                            <Border Tag="{StaticResource OrderInput}" Style="{StaticResource Issue45TabCount}" CornerRadius="5" Padding="5,0" Margin="5,0,0,0" VerticalAlignment="Center">
+                                <TextBlock Text="{Binding PendingCount, StringFormat={}{0:N0}}" Tag="{StaticResource OrderOrange}" Style="{StaticResource Issue45TabText}" FontSize="11" />
                             </Border>
                         </StackPanel>
                     </MenuItem.Header>
                 </MenuItem>
-                <MenuItem x:Name="PendingTab" Click="PendingTab_Click" Style="{StaticResource StatusMenuItem}" >
+            <MenuItem x:Name="ConfirmedTab" Click="ConfirmedTab_Click" Style="{StaticResource Issue45StatusTab}" >
                     <MenuItem.Header>
                         <StackPanel Orientation="Horizontal">
-                            <local:LucideIcon Data="{StaticResource IconPending}" Width="15" Height="15" Tag="{StaticResource OrderOrange}" Style="{StaticResource StatusTabIcon}" Margin="0,0,6,0" />
-                            <TextBlock Text="未確定" Tag="{StaticResource OrderOrange}" Style="{StaticResource StatusTabColoredText}" VerticalAlignment="Center" />
-                            <Border Tag="{StaticResource OrderInput}" Style="{StaticResource StatusTabCountBadge}" CornerRadius="5" Padding="5,0" Margin="5,0,0,0" VerticalAlignment="Center">
-                                <TextBlock Text="{Binding PendingCount, StringFormat={}{0:N0}}" Tag="{StaticResource OrderOrange}" Style="{StaticResource StatusTabColoredText}" FontSize="11" />
+                            <local:LucideIcon Data="{StaticResource IconCheckCircle}" Width="15" Height="15" Tag="{StaticResource OrderGreen}" Style="{StaticResource Issue45TabIcon}" Margin="0,0,6,0" />
+                            <TextBlock Text="確定済み" Tag="{StaticResource OrderGreen}" Style="{StaticResource Issue45TabText}" VerticalAlignment="Center" />
+                            <Border Tag="{StaticResource OrderInput}" Style="{StaticResource Issue45TabCount}" CornerRadius="5" Padding="5,0" Margin="5,0,0,0" VerticalAlignment="Center">
+                                <TextBlock Text="{Binding ConfirmedCount, StringFormat={}{0:N0}}" Tag="{StaticResource OrderGreen}" Style="{StaticResource Issue45TabText}" FontSize="11" />
                             </Border>
                         </StackPanel>
                     </MenuItem.Header>
                 </MenuItem>
-                <MenuItem x:Name="ConfirmedTab" Click="ConfirmedTab_Click" Style="{StaticResource StatusMenuItem}" >
+            <MenuItem x:Name="AllTab" Click="AllTab_Click" Style="{StaticResource Issue45StatusTab}" >
                     <MenuItem.Header>
                         <StackPanel Orientation="Horizontal">
-                            <local:LucideIcon Data="{StaticResource IconCheckCircle}" Width="15" Height="15" Tag="{StaticResource OrderGreen}" Style="{StaticResource StatusTabIcon}" Margin="0,0,6,0" />
-                            <TextBlock Text="確定済み" Tag="{StaticResource OrderGreen}" Style="{StaticResource StatusTabColoredText}" VerticalAlignment="Center" />
-                            <Border Tag="{StaticResource OrderInput}" Style="{StaticResource StatusTabCountBadge}" CornerRadius="5" Padding="5,0" Margin="5,0,0,0" VerticalAlignment="Center">
-                                <TextBlock Text="{Binding ConfirmedCount, StringFormat={}{0:N0}}" Tag="{StaticResource OrderGreen}" Style="{StaticResource StatusTabColoredText}" FontSize="11" />
+                            <local:LucideIcon Data="{StaticResource IconOutbound}" Width="15" Height="15" Tag="{StaticResource OrderHeader}" Style="{StaticResource Issue45TabIcon}" Margin="0,0,6,0" />
+                            <TextBlock Text="すべて" Tag="{StaticResource OrderHeader}" Style="{StaticResource Issue45TabText}" VerticalAlignment="Center" />
+                            <Border Tag="{StaticResource OrderInput}" Style="{StaticResource Issue45TabCount}" CornerRadius="5" Padding="5,0" Margin="5,0,0,0" VerticalAlignment="Center">
+                                <TextBlock Text="{Binding VisibleCount, StringFormat={}{0:N0}}" Tag="{StaticResource OrderHeader}" Style="{StaticResource Issue45TabText}" FontSize="11" />
                             </Border>
                         </StackPanel>
                     </MenuItem.Header>
                 </MenuItem>
-                <MenuItem x:Name="HiddenTab" Click="HiddenTab_Click" Style="{StaticResource StatusMenuItem}" Visibility="{Binding CanViewHidden, Converter={StaticResource OrderBooleanVisibility}}">
+            <MenuItem x:Name="HiddenTab" Click="HiddenTab_Click" Style="{StaticResource Issue45StatusTab}" Visibility="{Binding CanViewHidden, Converter={StaticResource OrderBooleanVisibility}}">
                     <MenuItem.Header>
                         <StackPanel Orientation="Horizontal">
-                            <local:LucideIcon Data="{StaticResource IconHidden}" Width="15" Height="15" Tag="{StaticResource OrderDanger}" Style="{StaticResource StatusTabIcon}" Margin="0,0,6,0" />
-                            <TextBlock Text="非表示" Tag="{StaticResource OrderDanger}" Style="{StaticResource StatusTabColoredText}" VerticalAlignment="Center" />
-                            <Border Tag="{StaticResource OrderInput}" Style="{StaticResource StatusTabCountBadge}" CornerRadius="5" Padding="5,0" Margin="5,0,0,0" VerticalAlignment="Center">
-                                <TextBlock Text="{Binding HiddenCount, StringFormat={}{0:N0}}" Tag="{StaticResource OrderDanger}" Style="{StaticResource StatusTabColoredText}" FontSize="11" />
+                            <local:LucideIcon Data="{StaticResource IconHidden}" Width="15" Height="15" Tag="{StaticResource OrderDanger}" Style="{StaticResource Issue45TabIcon}" Margin="0,0,6,0" />
+                            <TextBlock Text="非表示" Tag="{StaticResource OrderDanger}" Style="{StaticResource Issue45TabText}" VerticalAlignment="Center" />
+                            <Border Tag="{StaticResource OrderInput}" Style="{StaticResource Issue45TabCount}" CornerRadius="5" Padding="5,0" Margin="5,0,0,0" VerticalAlignment="Center">
+                                <TextBlock Text="{Binding HiddenCount, StringFormat={}{0:N0}}" Tag="{StaticResource OrderDanger}" Style="{StaticResource Issue45TabText}" FontSize="11" />
                             </Border>
                         </StackPanel>
                     </MenuItem.Header>

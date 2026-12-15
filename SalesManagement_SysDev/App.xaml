@@ -11,6 +11,7 @@
                 <ResourceDictionary Source="Resources/IconResources.xaml" />
                 <ResourceDictionary Source="Resources/Layouts.xaml" />
                 <ResourceDictionary Source="Resources/Search.xaml" />
+                <ResourceDictionary Source="Resources/Issue45Buttons.xaml" />
             </ResourceDictionary.MergedDictionaries>
         </ResourceDictionary>
     </Application.Resources>

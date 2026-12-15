@@ -200,7 +200,7 @@ internal static partial class Program
     {
         AppSession.Employee = Employee("管理者");
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
-        foreach (var name in new[] { "Colors", "Typography", "Controls", "IconResources", "Layouts" })
+        foreach (var name in new[] { "Colors", "Typography", "Controls", "IconResources", "Layouts" , "Issue45Buttons" })
             app.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri($"/SalesManagement_SysDev;component/Resources/{name}.xaml", UriKind.Relative) });
         var rows = Enumerable.Range(1, 41).Select(i => Record(WarehouseMovementKind.Outbound, i, i % 2, 0) with
         {
@@ -217,9 +217,12 @@ internal static partial class Program
             Pump();
             var grid = (DataGrid)view.FindName("MovementsGrid");
             Check(!model.IsFiltersExpanded && grid.Columns.Count(x => x.Visibility == Visibility.Visible) == 11
-                && model.Rows.Count == 20 && model.PageCount == 3, "Outbound starts collapsed with eleven columns and twenty records per page");
+                && model.Rows.Count == 20 && model.PageCount == 1 && model.Rows.All(x => x.Data.IsUnconfirmed), "Outbound starts with unconfirmed records and collapsed filters");
             Check(model.VisibleCount == 41 && model.PendingCount == 20 && model.ConfirmedCount == 21 && model.ArrivalPendingCount == 21
                 && model.HiddenCount == 1, "Summary separates active, confirmed, receipt-pending and hidden records");
+            ((MenuItem)view.FindName("AllTab")).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            Pump();
+            Check(model.PageCount == 3, "All tab includes both unconfirmed and confirmed records");
             var scroll = Visuals<ScrollViewer>(grid).First();
             Check(scroll.ScrollableHeight > 0 && scroll.ScrollableWidth < 2, "Grid scrolls vertically and fits its normal viewport");
             model.SetPage(2);
@@ -228,7 +231,7 @@ internal static partial class Program
             tab.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
             Pump();
             Check(model.Page == 1 && model.Rows.All(row => row.Data.IsConfirmed)
-                && ((SolidColorBrush)tab.Background).Color == Color.FromRgb(6, 26, 61)
+                && ((SolidColorBrush)tab.Background).Color == Color.FromRgb(11, 35, 74)
                 && Visuals<TextBlock>(tab).All(t => ((SolidColorBrush)t.Foreground).Color == Colors.White)
                 && ((SolidColorBrush)Visuals<LucideIcon>(tab).Single().Stroke).Color == Colors.White,
                 "Selected confirmed tab filters data and draws all text and icons in white");

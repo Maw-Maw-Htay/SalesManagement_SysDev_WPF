@@ -52,7 +52,7 @@ public sealed class ShipmentManagementViewModel : ViewModelBase, IDisposable
     private IReadOnlyList<ShipmentRecord> source = [];
     private ShipmentSummary summary = new(0, 0, 0);
     private ShipmentManagementTab activeTab = ShipmentManagementTab.Visible;
-    private ShipmentStateFilter selectedState;
+    private ShipmentStateFilter selectedState = ShipmentStateFilter.Unconfirmed;
     private string keyword = "", feedback = "", searchError = "";
     private DateTime? startDate, endDate;
     private int searchRevision;
@@ -78,6 +78,10 @@ public sealed class ShipmentManagementViewModel : ViewModelBase, IDisposable
     public bool IsLoading { get => isLoading; private set { if (Set(ref isLoading, value)) Notify(nameof(CanReload)); } }
     public bool CanReload => !IsLoading;
     public bool CanViewHidden => ShipmentService.CanViewHidden;
+    public int PendingStateCount => CountState(ShipmentStateFilter.Unconfirmed);
+    public int ConfirmedStateCount => CountState(ShipmentStateFilter.Confirmed);
+    public int AllStateCount => CountState(ShipmentStateFilter.All);
+    private int CountState(ShipmentStateFilter state) => source.Count(x => ShipmentFilter.Matches(x, new("", null, null, state), ActiveTab, CanViewHidden));
     public int TotalCount => source.Count;
     public int VisibleCount => source.Count(x => x.ManagementFlag == ShipmentService.ActiveFlag);
     public int HiddenCount => CanViewHidden ? source.Count(x => x.ManagementFlag == ShipmentService.HiddenFlag) : 0;
@@ -150,7 +154,7 @@ public sealed class ShipmentManagementViewModel : ViewModelBase, IDisposable
 
     public void ClearConditions()
     {
-        Keyword = ""; StartDate = null; EndDate = null; SelectedState = ShipmentStateFilter.All;
+        Keyword = ""; StartDate = null; EndDate = null;
         debounce.Stop();
         _ = ApplyFiltersAsync();
     }
@@ -183,6 +187,7 @@ public sealed class ShipmentManagementViewModel : ViewModelBase, IDisposable
 
     private void NotifyTabCounts()
     {
+        Notify(nameof(PendingStateCount)); Notify(nameof(ConfirmedStateCount)); Notify(nameof(AllStateCount));
         Notify(nameof(TotalCount)); Notify(nameof(VisibleCount)); Notify(nameof(HiddenCount));
         Notify(nameof(AllTabText)); Notify(nameof(VisibleTabText)); Notify(nameof(HiddenTabText));
         Notify(nameof(CountText)); Notify(nameof(CanViewHidden)); NotifyEmptyState();

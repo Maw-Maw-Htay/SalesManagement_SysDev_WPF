@@ -226,6 +226,7 @@ public sealed partial class F_OrderManagement
     {
         CloseRowMenu();
         var wrapQuickSearch = e.NewSize.Width < 560;
+        if (NavigationOwner is F_Main shell) shell.SetOrderRegisterToolbarWrapped(wrapQuickSearch);
         Grid.SetRow(searchActions, wrapQuickSearch ? 1 : 0);
         Grid.SetColumn(searchActions, wrapQuickSearch ? 0 : 1);
         Grid.SetColumnSpan(searchActions, wrapQuickSearch ? 2 : 1);

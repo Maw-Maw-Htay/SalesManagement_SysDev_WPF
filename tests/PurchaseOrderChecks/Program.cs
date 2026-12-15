@@ -323,6 +323,11 @@ internal static class Program
             registerHost.Show();
             Pump();
             Check(Descendants<DataGrid>(register).Single().IsReadOnly, "Registration entry loads with a controlled line template");
+            var entryTitles = Descendants<TextBlock>(register).Where(t => Equals(t.Text, "発注情報") || Equals(t.Text, "発注明細")).ToArray();
+            var registerButton = (Button)register.FindName("RegisterButton");
+            var dateInput = (DatePicker)register.FindName("RequestedReceiptDateInput");
+            Check(entryTitles.Length == 2 && entryTitles.All(t => t.IsVisible && t.TranslatePoint(new Point(), register).Y < registerButton.TranslatePoint(new Point(), register).Y)
+                && dateInput.IsVisible, "Purchase information, lines and requested receipt date appear above the footer");
             registerModel.RemoveAllLinesCommand.Execute(null);
             registerModel.QuantityText = "12";
             registerModel.OrderDate = DateTime.Today.AddDays(-1);
@@ -403,7 +408,7 @@ internal static class Program
     private static Application CreateApplication()
     {
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
-        foreach (var name in new[] { "Colors", "Typography", "Controls", "IconResources", "Layouts", "Search" })
+        foreach (var name in new[] { "Colors", "Typography", "Controls", "IconResources", "Layouts", "Search" , "Issue45Buttons" })
             app.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri($"/SalesManagement_SysDev;component/Resources/{name}.xaml", UriKind.Relative) });
         return app;
     }

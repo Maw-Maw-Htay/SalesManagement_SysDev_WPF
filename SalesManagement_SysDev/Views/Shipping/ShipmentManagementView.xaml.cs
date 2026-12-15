@@ -20,6 +20,11 @@ public partial class ShipmentManagementView : UserControl
         viewModel = new ShipmentManagementViewModel();
         viewModel.IsFiltersExpanded = false;
         DataContext = viewModel;
+        viewModel.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(ShipmentManagementViewModel.SelectedState)) UpdateStateTabs();
+        };
+        UpdateStateTabs();
         UpdateTabs(viewModel.ActiveTab);
         Unloaded += (_, _) => viewModel.Dispose();
     }
@@ -28,6 +33,15 @@ public partial class ShipmentManagementView : UserControl
     private void ToggleFilters_Click(object sender, RoutedEventArgs e) => viewModel.ToggleFilters();
     private void ClearConditions_Click(object sender, RoutedEventArgs e) => viewModel.ClearConditions();
     private void ClearQuickSearch_Click(object sender, RoutedEventArgs e) { viewModel.Keyword = ""; QuickSearch.Focus(); }
+    private void StatePending_Click(object sender, RoutedEventArgs e) { viewModel.SelectedState = ShipmentStateFilter.Unconfirmed; UpdateStateTabs(); }
+    private void StateConfirmed_Click(object sender, RoutedEventArgs e) { viewModel.SelectedState = ShipmentStateFilter.Confirmed; UpdateStateTabs(); }
+    private void StateAll_Click(object sender, RoutedEventArgs e) { viewModel.SelectedState = ShipmentStateFilter.All; UpdateStateTabs(); }
+    private void UpdateStateTabs()
+    {
+        StatePendingTab.IsChecked = viewModel.SelectedState == ShipmentStateFilter.Unconfirmed;
+        StateConfirmedTab.IsChecked = viewModel.SelectedState == ShipmentStateFilter.Confirmed;
+        StateAllTab.IsChecked = viewModel.SelectedState == ShipmentStateFilter.All;
+    }
     private void AllTab_Click(object sender, RoutedEventArgs e) => SelectTab(ShipmentManagementTab.All);
     private void VisibleTab_Click(object sender, RoutedEventArgs e) => SelectTab(ShipmentManagementTab.Visible);
     private void HiddenTab_Click(object sender, RoutedEventArgs e) => SelectTab(ShipmentManagementTab.Hidden);
@@ -51,7 +65,7 @@ public partial class ShipmentManagementView : UserControl
     private void StatusFiltersRow_SizeChanged(object sender, SizeChangedEventArgs e)
     {
         var wrapActions = e.NewSize.Width < 820;
-        Grid.SetRow(StatusActions, wrapActions ? 1 : 0);
+        Grid.SetRow(StatusActions, wrapActions ? 2 : 1);
         Grid.SetColumn(StatusActions, wrapActions ? 0 : 1);
         Grid.SetColumnSpan(StatusActions, wrapActions ? 2 : 1);
         StatusActions.Margin = new Thickness(0, wrapActions ? 6 : 0, 0, 0);

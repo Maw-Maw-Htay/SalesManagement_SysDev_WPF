@@ -52,7 +52,7 @@ public sealed class ArrivalManagementViewModel : ViewModelBase, IDisposable
     private IReadOnlyList<ArrivalEmployeeOption> employees = [];
     private ArrivalSummary summary = new(0, 0, 0);
     private ArrivalManagementTab activeTab = ArrivalManagementTab.Visible;
-    private ArrivalStateFilter selectedState;
+    private ArrivalStateFilter selectedState = ArrivalStateFilter.Unconfirmed;
     private string keyword = "", feedback = "", searchError = "";
     private DateTime? startDate, endDate;
     private int officeSelection, employeeSelection, searchRevision;
@@ -83,6 +83,10 @@ public sealed class ArrivalManagementViewModel : ViewModelBase, IDisposable
     public bool IsLoading { get => isLoading; private set { if (Set(ref isLoading, value)) NotifyActions(); } }
     public bool CanReload => !IsLoading;
     public bool CanViewHidden => ArrivalService.CanViewHidden;
+    public int PendingStateCount => CountState(ArrivalStateFilter.Unconfirmed);
+    public int ConfirmedStateCount => CountState(ArrivalStateFilter.Confirmed);
+    public int AllStateCount => CountState(ArrivalStateFilter.All);
+    private int CountState(ArrivalStateFilter state) => source.Count(x => ArrivalFilter.Matches(x, new("", null, null, null, null, state), ActiveTab, CanViewHidden));
     public int TotalCount => source.Count;
     public int VisibleCount => source.Count(x => x.ManagementFlag == ArrivalService.ActiveFlag);
     public int HiddenCount => CanViewHidden ? source.Count(x => x.ManagementFlag == ArrivalService.HiddenFlag) : 0;
@@ -159,7 +163,6 @@ public sealed class ArrivalManagementViewModel : ViewModelBase, IDisposable
     public void ClearConditions()
     {
         Keyword = ""; StartDate = null; EndDate = null; OfficeSelection = 0; EmployeeSelection = 0;
-        SelectedState = ArrivalStateFilter.All;
         debounce.Stop();
         _ = ApplyFiltersAsync();
     }
@@ -199,6 +202,7 @@ public sealed class ArrivalManagementViewModel : ViewModelBase, IDisposable
 
     private void NotifyTabCounts()
     {
+        Notify(nameof(PendingStateCount)); Notify(nameof(ConfirmedStateCount)); Notify(nameof(AllStateCount));
         Notify(nameof(TotalCount)); Notify(nameof(VisibleCount)); Notify(nameof(HiddenCount));
         Notify(nameof(AllTabText)); Notify(nameof(VisibleTabText)); Notify(nameof(HiddenTabText));
         Notify(nameof(CountText)); Notify(nameof(CanViewHidden)); NotifyEmptyState();

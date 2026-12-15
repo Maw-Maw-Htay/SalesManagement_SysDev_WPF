@@ -16,6 +16,7 @@
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
                 <ResourceDictionary Source="/SalesManagement_SysDev;component/Resources/OrderManagement.xaml" />
+                <ResourceDictionary Source="/SalesManagement_SysDev;component/Resources/Issue45Buttons.xaml" />
                 <ResourceDictionary Source="/SalesManagement_SysDev;component/Resources/OrderList.xaml" />
             </ResourceDictionary.MergedDictionaries>
             <Style x:Key="OrderCompactClearSelection" TargetType="Button" BasedOn="{StaticResource ThemeIconButton}">
@@ -302,72 +303,72 @@
                     <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
                 <Menu x:Name="statusMenu" Background="Transparent" Padding="0" IsMainMenu="False" AutomationProperties.Name="受注状態メニュー">
                     <Menu.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></Menu.ItemsPanel>
-                    <MenuItem x:Name="allOrdersMenuItem" Style="{StaticResource OrderListTab}" Click="StatusTabClick" Tag="{x:Static local:OrderStatusTab.All}"
+                    <MenuItem x:Name="pendingMenuItem" Style="{StaticResource Issue45StatusTab}" Click="StatusTabClick" Tag="{x:Static local:OrderStatusTab.Pending}"
+                              ToolTip="未確定の受注を表示" AutomationProperties.Name="未確定">
+                        <MenuItem.Header>
+                            <StackPanel Orientation="Horizontal">
+                                <local:LucideIcon Data="{StaticResource IconOrderClock3}" Width="15" Height="15" Margin="0,0,6,0"
+                                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=MenuItem}}" />
+                                <TextBlock Text="未確定" VerticalAlignment="Center" />
+                                <Border x:Name="pendingBadge" Style="{StaticResource Issue45TabCount}">
+                                    <TextBlock x:Name="pendingCount" Text="—" FontSize="11" FontWeight="{StaticResource TypographyMedium}" />
+                                </Border>
+                            </StackPanel>
+                        </MenuItem.Header>
+                    </MenuItem>
+                    <MenuItem x:Name="confirmedMenuItem" Style="{StaticResource Issue45StatusTab}" Click="StatusTabClick" Tag="{x:Static local:OrderStatusTab.Confirmed}"
+                              ToolTip="確定済みの受注を表示" AutomationProperties.Name="確定済み">
+                        <MenuItem.Header>
+                            <StackPanel Orientation="Horizontal">
+                                <local:LucideIcon Data="{StaticResource IconCheckCircle}" Width="15" Height="15" Margin="0,0,6,0"
+                                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=MenuItem}}" />
+                                <TextBlock Text="確定済み" VerticalAlignment="Center" />
+                                <Border x:Name="confirmedBadge" Style="{StaticResource Issue45TabCount}">
+                                    <TextBlock x:Name="confirmedCount" Text="—" FontSize="11" FontWeight="{StaticResource TypographyMedium}" />
+                                </Border>
+                            </StackPanel>
+                        </MenuItem.Header>
+                    </MenuItem>
+                    <MenuItem x:Name="allOrdersMenuItem" Style="{StaticResource Issue45StatusTab}" Click="StatusTabClick" Tag="{x:Static local:OrderStatusTab.All}"
                               ToolTip="表示中の未確定と確定済み受注を表示" AutomationProperties.Name="すべて">
                         <MenuItem.Header>
                             <StackPanel Orientation="Horizontal">
                                 <local:LucideIcon Data="{StaticResource IconOrder}" Width="15" Height="15" Margin="0,0,6,0"
                                                   Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=MenuItem}}" />
                                 <TextBlock Text="すべて" VerticalAlignment="Center" />
-                                <Border x:Name="allBadge" Style="{StaticResource OrderListTabCount}">
+                                <Border x:Name="allBadge" Style="{StaticResource Issue45TabCount}">
                                     <TextBlock x:Name="allCount" Text="—" FontSize="11" FontWeight="{StaticResource TypographyMedium}" />
                                 </Border>
                             </StackPanel>
                         </MenuItem.Header>
                     </MenuItem>
-                    <MenuItem x:Name="pendingMenuItem" Style="{StaticResource OrderListTab}" Click="StatusTabClick" Tag="{x:Static local:OrderStatusTab.Pending}"
-                              ToolTip="未確定の受注を表示" AutomationProperties.Name="未確定">
-                        <MenuItem.Header>
-                            <StackPanel Orientation="Horizontal">
-                                <local:LucideIcon Data="{StaticResource IconOrderClock3}" Width="15" Height="15" Margin="0,0,6,0"
-                                                  Stroke="{StaticResource OrderPendingIconBrush}" />
-                                <TextBlock Text="未確定" VerticalAlignment="Center" />
-                                <Border x:Name="pendingBadge" Style="{StaticResource OrderListTabCount}">
-                                    <TextBlock x:Name="pendingCount" Text="—" FontSize="11" FontWeight="{StaticResource TypographyMedium}" />
-                                </Border>
-                            </StackPanel>
-                        </MenuItem.Header>
-                    </MenuItem>
-                    <MenuItem x:Name="confirmedMenuItem" Style="{StaticResource OrderListTab}" Click="StatusTabClick" Tag="{x:Static local:OrderStatusTab.Confirmed}"
-                              ToolTip="確定済みの受注を表示" AutomationProperties.Name="確定済み">
-                        <MenuItem.Header>
-                            <StackPanel Orientation="Horizontal">
-                                <local:LucideIcon Data="{StaticResource IconCheckCircle}" Width="15" Height="15" Margin="0,0,6,0"
-                                                  Stroke="{StaticResource OrderConfirmedIconBrush}" />
-                                <TextBlock Text="確定済み" VerticalAlignment="Center" />
-                                <Border x:Name="confirmedBadge" Style="{StaticResource OrderListTabCount}">
-                                    <TextBlock x:Name="confirmedCount" Text="—" FontSize="11" FontWeight="{StaticResource TypographyMedium}" />
-                                </Border>
-                            </StackPanel>
-                        </MenuItem.Header>
-                    </MenuItem>
-                    <MenuItem x:Name="draftsMenuItem" Style="{StaticResource OrderListTab}" Click="StatusTabClick" Tag="{x:Static local:OrderStatusTab.Draft}"
+                    <MenuItem x:Name="draftsMenuItem" Style="{StaticResource Issue45StatusTab}" Click="StatusTabClick" Tag="{x:Static local:OrderStatusTab.Draft}"
                               ToolTip="一時保存した自分の下書きを表示" AutomationProperties.Name="下書き">
                         <MenuItem.Header>
                             <StackPanel Orientation="Horizontal">
                                 <local:LucideIcon Data="{StaticResource IconOrderDraft}" Width="15" Height="15" Margin="0,0,6,0"
                                                   Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=MenuItem}}" />
                                 <TextBlock Text="下書き" VerticalAlignment="Center" />
-                                <Border x:Name="draftsBadge" Style="{StaticResource OrderListTabCount}">
+                                <Border x:Name="draftsBadge" Style="{StaticResource Issue45TabCount}">
                                     <TextBlock x:Name="draftCount" Text="—" FontSize="11" FontWeight="{StaticResource TypographyMedium}" />
                                 </Border>
                             </StackPanel>
                         </MenuItem.Header>
                     </MenuItem>
-                    <MenuItem x:Name="hiddenMenuItem" Style="{StaticResource OrderListTab}" Click="StatusTabClick" Tag="{x:Static local:OrderStatusTab.Hidden}"
+                    <MenuItem x:Name="hiddenMenuItem" Style="{StaticResource Issue45StatusTab}" Click="StatusTabClick" Tag="{x:Static local:OrderStatusTab.Hidden}"
                               ToolTip="非表示の受注を表示" AutomationProperties.Name="非表示">
                         <MenuItem.Header>
                             <StackPanel Orientation="Horizontal">
                                 <local:LucideIcon Data="{StaticResource IconEyeOff}" Width="15" Height="15" Margin="0,0,6,0"
                                                   Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=MenuItem}}" />
                                 <TextBlock Text="非表示" VerticalAlignment="Center" />
-                                <Border x:Name="hiddenBadge" Style="{StaticResource OrderListTabCount}">
+                                <Border x:Name="hiddenBadge" Style="{StaticResource Issue45TabCount}">
                                     <TextBlock x:Name="hiddenCount" Text="—" FontSize="11" FontWeight="{StaticResource TypographyMedium}" />
                                 </Border>
                             </StackPanel>
                         </MenuItem.Header>
                     </MenuItem>
-                    <MenuItem x:Name="historyMenuItem" Style="{StaticResource OrderListTab}" Click="StatusTabClick" Tag="{x:Static local:OrderStatusTab.History}"
+                    <MenuItem x:Name="historyMenuItem" Style="{StaticResource Issue45StatusTab}" Click="StatusTabClick" Tag="{x:Static local:OrderStatusTab.History}"
                               ToolTip="受注の操作履歴を表示" AutomationProperties.Name="受注履歴">
                         <MenuItem.Header>
                             <StackPanel Orientation="Horizontal">

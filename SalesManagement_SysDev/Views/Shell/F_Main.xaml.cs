@@ -202,6 +202,8 @@ public partial class F_Main : Window
             {
                 Title = title;
                 mainHeaderTitle.Text = title;
+                orderHeaderRegisterButton.Visibility = title == "受注管理" && AppSession.CanManageOrders
+                    ? Visibility.Visible : Visibility.Collapsed;
             };
             ordersView = activeOrdersWindow.DetachView();
         }
@@ -214,7 +216,7 @@ public partial class F_Main : Window
         else if (hidden) activeOrdersWindow.NavigateToHiddenOrders();
         else if (state == 0) activeOrdersWindow.NavigateToPendingOrders();
         else if (state == 1) activeOrdersWindow.NavigateToConfirmedOrders();
-        else activeOrdersWindow.NavigateToAllOrders();
+        else activeOrdersWindow.NavigateToPendingOrders();
     }
 
     private void ShowListPage(Func<ManagementListPage> createPage)
@@ -393,6 +395,9 @@ public partial class F_Main : Window
         orderEntrySession.Visibility = Visibility.Collapsed;
         orderEntrySession.Content = null;
     }
+
+    internal void SetOrderRegisterToolbarWrapped(bool wrapped) =>
+        orderHeaderRegisterButton.Margin = new Thickness(0, wrapped ? 58 : 12, 124, 0);
 
     private void OpenOrderRegistration_Click(object sender, RoutedEventArgs e)
     {

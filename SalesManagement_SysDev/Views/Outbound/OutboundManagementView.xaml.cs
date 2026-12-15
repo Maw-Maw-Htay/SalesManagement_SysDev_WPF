@@ -23,7 +23,7 @@ public partial class OutboundManagementView : UserControl
         this.viewModel = viewModel;
         viewModel.IsFiltersExpanded = false;
         DataContext = viewModel;
-        SelectTab(AllTab, WarehouseManagementTab.Visible);
+        SelectTab(PendingTab, WarehouseManagementTab.Visible, WarehouseBusinessStatusFilter.Unconfirmed);
         viewModel.Rows.CollectionChanged += (_, e) =>
         {
             if (e.Action == NotifyCollectionChangedAction.Add && e.NewStartingIndex == 0)
