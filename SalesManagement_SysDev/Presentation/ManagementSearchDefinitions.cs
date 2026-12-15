@@ -80,3 +80,22 @@ public sealed partial class ProductManagementViewModel
         SearchCondition.Choice("管理状態", () => VisibilitySelection >= 0,
             () => VisibilityOptions.FirstOrDefault(option => option.Id == VisibilitySelection)?.Name, () => VisibilitySelection = -1));
 }
+
+public sealed partial class EmployeeManagementViewModel
+{
+    protected override ManagementSearchState CreateSearchUi() => new(() => QuickSearch, ClearConditions, BatchSearchUpdates,
+        SearchCondition.Text("社員番号", () => IdFilter, () => IdFilter = ""),
+        SearchCondition.Text("社員名", () => NameFilter, () => NameFilter = ""),
+        SearchCondition.Choice("所属営業所", () => OfficeFilter.HasValue,
+            () => OfficeOptions.FirstOrDefault(option => option.Value == OfficeFilter)?.Label ?? OfficeFilter?.ToString(),
+            () => OfficeFilter = null),
+        SearchCondition.Choice("権限ロール", () => RoleFilter.HasValue,
+            () => RoleOptions.FirstOrDefault(option => option.Value == RoleFilter)?.Label ?? RoleFilter?.ToString(),
+            () => RoleFilter = null),
+        SearchCondition.Choice("管理状態", () => ManagementFilter.HasValue,
+            () => ManagementOptions.FirstOrDefault(option => option.Value == ManagementFilter)?.Label, () => ManagementFilter = null),
+        SearchCondition.Choice("ログイン状態", () => LoginFilter.HasValue,
+            () => LoginOptions.FirstOrDefault(option => option.Value == LoginFilter)?.Label, () => LoginFilter = null),
+        SearchCondition.Dates("入社日", () => HiredFrom, () => HiredTo, ClearHireFilter),
+        SearchCondition.Text("電話番号", () => PhoneFilter, () => PhoneFilter = ""));
+}
