@@ -32,8 +32,15 @@ internal static partial class Program
             "title bar shows the current page and logged-in employee details");
 
         var showPage = typeof(F_Main).GetMethod("ShowBusinessView", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        showPage.Invoke(shell, ["受注履歴", new Grid()]);
+        Check(title.Text == "受注履歴", "title bar shows the order history page name");
         showPage.Invoke(shell, ["注文管理", new Grid()]);
-        Check(title.Text == "注文管理", "title bar page name updates when the active view changes");
+        Check(title.Text == "注文管理", "title bar updates to another active view");
+
+        ((Button)shell.FindName("homeButton")!).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        FlushBindings();
+        Check(title.Text == "ホーム" && shell.Title == "ホーム",
+            "returning home updates the title bar and window title");
 
         ((Button)shell.FindName("minimizeWindowButton")!).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         FlushBindings();

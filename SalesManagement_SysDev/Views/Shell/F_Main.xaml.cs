@@ -198,6 +198,11 @@ public partial class F_Main : Window
         if (activeOrdersWindow == null)
         {
             activeOrdersWindow = new F_OrderManagement(showHistory, navigationOwner: this);
+            activeOrdersWindow.PageTitleChanged += title =>
+            {
+                Title = title;
+                mainHeaderTitle.Text = title;
+            };
             ordersView = activeOrdersWindow.DetachView();
         }
 
@@ -313,7 +318,7 @@ public partial class F_Main : Window
         Title = title;
         var isOrderPage = title is "受注管理" or "受注履歴";
         var isOrderEntryPage = title == "受注登録";
-        mainHeaderTitle.Text = isOrderPage ? "受注管理" : title;
+        mainHeaderTitle.Text = title;
         ApplyStandardHeaderStyle();
         if (view is F_Product { Content: ProductManagementView product } && ProductService.CanEdit)
         {
@@ -715,8 +720,8 @@ public partial class F_Main : Window
         if (!await TryApprovePageLeaveAsync()) return;
         DisposeOrderRegistrationIfLeaving(homeView);
         SetActiveNavigation(homeButton);
-        Title = "販売管理システム";
-        mainHeaderTitle.Text = "販売管理システム";
+        Title = "ホーム";
+        mainHeaderTitle.Text = "ホーム";
         ApplyStandardHeaderStyle();
         mainHeader.Visibility = Visibility.Collapsed;
         mainSidebar.Visibility = Visibility.Visible;
