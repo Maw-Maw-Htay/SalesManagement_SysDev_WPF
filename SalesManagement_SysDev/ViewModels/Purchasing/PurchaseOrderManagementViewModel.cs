@@ -229,7 +229,10 @@ public sealed partial class PurchaseOrderManagementViewModel : ViewModelBase, ID
         SearchCondition.Choice("仕入先", () => MakerSelection > 0,
             () => makers.FirstOrDefault(option => option.Id == MakerSelection)?.Name, () => MakerSelection = 0),
         SearchCondition.Choice("担当社員", () => EmployeeSelection > 0,
-            () => employees.FirstOrDefault(option => option.Id == EmployeeSelection)?.Name, () => EmployeeSelection = 0));
+            () => employees.FirstOrDefault(option => option.Id == EmployeeSelection)?.Name, () => EmployeeSelection = 0),
+        SearchCondition.Choice("入庫状況", () => SelectedProgress != PurchaseProgressFilter.All,
+            () => ProgressOptions.FirstOrDefault(option => option.Value == SelectedProgress)?.Name,
+            () => SelectedProgress = PurchaseProgressFilter.All));
 
     public void SetDateInputError(string message)
     {

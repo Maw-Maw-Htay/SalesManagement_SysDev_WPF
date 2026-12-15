@@ -1,3 +1,4 @@
+using System.Reflection;
 using SalesManagement_SysDev;
 
 internal static partial class Program
@@ -85,6 +86,17 @@ internal static partial class Program
             .RemoveCommand.Execute(null);
         Check(purchase.StartDate == null && purchase.EndDate == null,
             "removing purchase date chip clears both date inputs");
+        var selectedProgressTab = typeof(PurchaseOrderManagementViewModel)
+            .GetField("progressTab", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        purchase.SearchUi.Chips.Single(chip => chip.Text == "入庫状況：一部入庫")
+            .RemoveCommand.Execute(null);
+        Check(purchase.SelectedProgress == PurchaseProgressFilter.All
+            && purchase.ActiveTab == PurchaseManagementTab.Visible
+            && selectedProgressTab.GetValue(purchase) is PurchaseProgressFilter.Waiting
+            && purchase.EmployeeSelection == 8 && purchase.Keyword == "発注キーワード",
+            "removing purchase progress chip clears the detail filter and preserves the waiting tab and other conditions");
+        Check(purchase.SearchUi.Chips.All(chip => !chip.Text.StartsWith("入庫状況：", StringComparison.Ordinal)),
+            "purchase progress chip disappears after clearing the detail filter");
         purchase.Dispose();
     }
 }
