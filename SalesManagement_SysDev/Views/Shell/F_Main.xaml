@@ -319,7 +319,7 @@
             <ColumnDefinition Width="Auto" />
             <ColumnDefinition Width="*" />
         </Grid.ColumnDefinitions>
-        <Border x:Name="mainSidebar" ClipToBounds="True">
+        <Border x:Name="mainSidebar">
             <Border.DataContext>
                 <local:SidebarViewModel />
             </Border.DataContext>
@@ -335,28 +335,7 @@
                             <Setter Property="Background" Value="{DynamicResource ThemeOrderEntryNavy}" />
                         </DataTrigger>
                         <DataTrigger Binding="{Binding IsSidebarExpanded}" Value="False">
-                            <DataTrigger.EnterActions>
-                                <BeginStoryboard>
-                                    <Storyboard>
-                                        <DoubleAnimation Storyboard.TargetProperty="Width" To="56" Duration="0:0:0.18">
-                                            <DoubleAnimation.EasingFunction>
-                                                <CubicEase EasingMode="EaseInOut" />
-                                            </DoubleAnimation.EasingFunction>
-                                        </DoubleAnimation>
-                                    </Storyboard>
-                                </BeginStoryboard>
-                            </DataTrigger.EnterActions>
-                            <DataTrigger.ExitActions>
-                                <BeginStoryboard>
-                                    <Storyboard>
-                                        <DoubleAnimation Storyboard.TargetProperty="Width" To="220" Duration="0:0:0.18">
-                                            <DoubleAnimation.EasingFunction>
-                                                <CubicEase EasingMode="EaseInOut" />
-                                            </DoubleAnimation.EasingFunction>
-                                        </DoubleAnimation>
-                                    </Storyboard>
-                                </BeginStoryboard>
-                            </DataTrigger.ExitActions>
+                            <Setter Property="Width" Value="56" />
                         </DataTrigger>
                     </Style.Triggers>
                 </Style>

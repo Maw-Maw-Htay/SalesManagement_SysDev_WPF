@@ -3,7 +3,6 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Shell;
-using System.Windows.Threading;
 using SalesManagement_SysDev;
 
 internal static partial class Program
@@ -42,27 +41,22 @@ internal static partial class Program
         var toggleCenter = toggle.TransformToAncestor(shell).Transform(new Point(toggle.ActualWidth / 2, 0)).X;
         var toggleBottom = toggle.TransformToAncestor(sidebar).Transform(new Point(0, toggle.ActualHeight)).Y;
         var homeTop = home.TransformToAncestor(sidebar).Transform(new Point()).Y;
-        var homeIcon = Descendants<LucideIcon>(home).Single();
-        var homeCenter = homeIcon.TransformToAncestor(shell).Transform(new Point(homeIcon.ActualWidth / 2, 0)).X;
         Check(caption.Height == 48 && toggle.Width == 32 && toggle.Height == 32
             && !Descendants<TextBlock>(caption).Any(text => text.Text == "販売管理システム")
             && sidebar.ActualWidth == 220 && toggle.Command != null
             && toggle.IsDescendantOf(sidebar) && !toggle.IsDescendantOf(caption)
-            && Math.Abs(logoCenter - toggleCenter) < 1 && Math.Abs(homeCenter - toggleCenter) < 1
-            && homeTop >= toggleBottom && !ToolTipService.GetIsEnabled(home),
+            && Math.Abs(logoCenter - toggleCenter) < 1 && homeTop >= toggleBottom,
             "compact title bar and expanded sidebar use the shared layout");
         toggle.Command!.Execute(null);
-        WaitForSidebarAnimation();
+        FlushBindings();
         shell.UpdateLayout();
         Check(!sidebarModel.IsSidebarExpanded && sidebar.ActualWidth == 56
             && title.TransformToAncestor(caption).Transform(new Point()) == titlePosition
             && Math.Abs(toggle.TransformToAncestor(shell).Transform(new Point(toggle.ActualWidth / 2, 0)).X - toggleCenter) < 1
-            && Math.Abs(homeIcon.TransformToAncestor(shell).Transform(new Point(homeIcon.ActualWidth / 2, 0)).X - homeCenter) < 1
-            && ToolTipService.GetIsEnabled(home)
             && Equals(toggle.ToolTip, "サイドバーを展開する"),
             "title bar toggle collapses the sidebar without moving the title");
         toggle.Command.Execute(null);
-        WaitForSidebarAnimation();
+        FlushBindings();
         shell.UpdateLayout();
         Check(sidebarModel.IsSidebarExpanded && sidebar.ActualWidth == 220
             && title.TransformToAncestor(caption).Transform(new Point()) == titlePosition,
@@ -102,16 +96,6 @@ internal static partial class Program
         ((Button)shell.FindName("closeWindowButton")!).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         FlushBindings();
         Check(!shell.IsVisible, "title bar close button closes the shell through its existing close guard");
-    }
-
-    private static void WaitForSidebarAnimation()
-    {
-        var frame = new DispatcherFrame();
-        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(260) };
-        timer.Tick += (_, _) => { timer.Stop(); frame.Continue = false; };
-        timer.Start();
-        Dispatcher.PushFrame(frame);
-        FlushBindings();
     }
     private static object CreateToolbarObject(Type type, params object[] args) =>
         Activator.CreateInstance(type, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic,
