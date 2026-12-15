@@ -40,6 +40,9 @@ public partial class PurchaseOrderManagementView : UserControl
     }
 
     private async void Reload_Click(object sender, RoutedEventArgs e) => await viewModel.LoadAsync();
+    private void QuickSearchRow_SizeChanged(object sender, SizeChangedEventArgs e) =>
+        ManagementToolbarLayout.Reflow(QuickSearchRow, QuickSearchField, SearchActions);
+
     private void ToggleFilters_Click(object sender, RoutedEventArgs e) => viewModel.ToggleFilters();
     private void ClearConditions_Click(object sender, RoutedEventArgs e)
     {
@@ -117,15 +120,6 @@ public partial class PurchaseOrderManagementView : UserControl
     {
         FilterFields.Columns = e.NewSize.Width < 610 ? 2 : 4;
         FilterScroll.MaxHeight = Math.Clamp(e.NewSize.Height - 410, 48, 132);
-    }
-
-    private void QuickSearchRow_SizeChanged(object sender, SizeChangedEventArgs e)
-    {
-        var wrapActions = e.NewSize.Width < 410;
-        Grid.SetRow(SearchActions, wrapActions ? 1 : 0);
-        Grid.SetColumn(SearchActions, wrapActions ? 0 : 1);
-        Grid.SetColumnSpan(QuickSearchField, wrapActions ? 2 : 1);
-        SearchActions.Margin = new Thickness(0, wrapActions ? 6 : 0, 0, 0);
     }
 
     private void StatusFiltersRow_SizeChanged(object sender, SizeChangedEventArgs e)

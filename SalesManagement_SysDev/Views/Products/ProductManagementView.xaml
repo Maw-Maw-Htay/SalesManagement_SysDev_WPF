@@ -36,9 +36,10 @@
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/>
         </Grid.RowDefinitions>
-        <Grid Margin="0,0,0,8">
+        <Grid Margin="0,0,0,8" x:Name="QuickSearchRow" SizeChanged="QuickSearchRow_SizeChanged">
+            <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
             <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-            <Border Style="{StaticResource ManagementSearchFrame}">
+            <Border Style="{StaticResource ManagementSearchFrame}" x:Name="QuickSearchField">
                 <Grid>
                     <TextBox x:Name="QuickSearchBox" Text="{Binding QuickSearch, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource FilterInput}" AutomationProperties.Name="商品コード・商品名・カテゴリで検索" Height="38" Padding="38,4,36,4" FontSize="13" BorderThickness="0" Background="Transparent" />
                     <local:LucideIcon Data="{StaticResource IconSearch}" HorizontalAlignment="Left" Margin="12,0,0,0"
@@ -67,7 +68,7 @@
                     </Button>
                 </Grid>
             </Border>
-            <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="8,0,0,0" VerticalAlignment="Center">
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="8,0,0,0" VerticalAlignment="Center" x:Name="SearchActions" HorizontalAlignment="Right">
                 <Button Click="ToggleFilters_Click" Style="{StaticResource OrderToolbarButton}" ToolTip="{Binding FiltersToggleLabel}"
                         AutomationProperties.Name="詳細条件" Margin="0,0,8,0" Height="40" FontSize="13">
                     <StackPanel Orientation="Horizontal">
@@ -95,6 +96,7 @@
                         <TextBlock Text="再読込" VerticalAlignment="Center"/>
                     </StackPanel>
                 </Button>
+                <ContentControl x:Name="RegistrationActionHost" Style="{StaticResource ManagementToolbarRegistrationHost}" />
             </StackPanel>
         </Grid>
         <Border Grid.Row="1" Background="{StaticResource OrderSurface}" BorderBrush="{StaticResource OrderDivider}" BorderThickness="1"

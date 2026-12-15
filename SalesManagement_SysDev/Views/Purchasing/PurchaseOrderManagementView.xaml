@@ -59,8 +59,8 @@
                     </Button>
                 </Grid>
             </Border>
-            <WrapPanel x:Name="SearchActions" Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center">
-                <Button Click="ToggleFilters_Click" Style="{StaticResource PurchaseButton}" ToolTip="{Binding FiltersToggleLabel}" Height="40" FontSize="13">
+            <WrapPanel x:Name="SearchActions" Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="8,0,0,0">
+                <Button Click="ToggleFilters_Click" Style="{StaticResource OrderToolbarButton}" Margin="0,0,8,0" ToolTip="{Binding FiltersToggleLabel}" Height="40" FontSize="13">
                     <StackPanel Orientation="Horizontal">
                         <local:LucideIcon Width="15" Height="15" Data="{StaticResource IconOrderFilter}" Margin="0,0,6,0" />
                         <TextBlock Text="詳細条件" />
@@ -72,7 +72,8 @@
                         </local:LucideIcon>
                     </StackPanel>
                 </Button>
-                <Button Content="再読込" Click="Reload_Click" Style="{StaticResource PurchaseButton}" IsEnabled="{Binding CanReload}"  Height="40" FontSize="13" />
+                <Button Content="再読込" Click="Reload_Click" Style="{StaticResource OrderToolbarButton}" IsEnabled="{Binding CanReload}"  Height="40" FontSize="13" />
+                <ContentControl x:Name="RegistrationActionHost" Style="{StaticResource ManagementToolbarRegistrationHost}" />
             </WrapPanel>
         </Grid>
 

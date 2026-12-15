@@ -32,6 +32,7 @@ internal static partial class Program
             "title bar shows the current page and logged-in employee details");
 
         var showPage = typeof(F_Main).GetMethod("ShowBusinessView", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        CheckRegistrationToolbars(shell, showPage);
         showPage.Invoke(shell, ["受注履歴", new Grid()]);
         Check(title.Text == "受注履歴", "title bar shows the order history page name");
         showPage.Invoke(shell, ["注文管理", new Grid()]);
@@ -64,4 +65,99 @@ internal static partial class Program
         FlushBindings();
         Check(!shell.IsVisible, "title bar close button closes the shell through its existing close guard");
     }
+    private static object CreateToolbarObject(Type type, params object[] args) =>
+        Activator.CreateInstance(type, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic,
+            null, args, null)!;
+
+    private static void CheckRegistrationToolbars(F_Main shell, MethodInfo showPage)
+    {
+        var employee = (EmployeeManagementViewModel)CreateToolbarObject(typeof(EmployeeManagementViewModel),
+            (Func<EmployeeDirectory>)(() => new EmployeeDirectory([], [], [])));
+        var customer = (CustomerManagementViewModel)CreateToolbarObject(typeof(CustomerManagementViewModel),
+            (Func<(IReadOnlyList<CustomerRecord>, IReadOnlyList<CustomerOffice>)>)(() => ([], [])));
+        var product = (ProductManagementViewModel)CreateToolbarObject(typeof(ProductManagementViewModel),
+            (Func<ProductCatalog>)(() => new ProductCatalog([], [], [])));
+        var purchase = (PurchaseOrderManagementViewModel)CreateToolbarObject(typeof(PurchaseOrderManagementViewModel), false);
+        var cases = new (string Title, string Button, Func<ManagementListPage> Page, UserControl View)[]
+        {
+            ("社員管理", "employeeHeaderRegisterButton", () => new F_Employee(),
+                (UserControl)CreateToolbarObject(typeof(EmployeeManagementView), employee)),
+            ("顧客管理", "customerHeaderRegisterButton", () => new F_Client(),
+                (UserControl)CreateToolbarObject(typeof(CustomerManagementView), customer)),
+            ("商品管理", "productHeaderRegisterButton", () => new F_Product(),
+                (UserControl)CreateToolbarObject(typeof(ProductManagementView), product)),
+            ("発注管理", "purchaseHeaderRegisterButton", () => new F_Hattyu(),
+                (UserControl)CreateToolbarObject(typeof(PurchaseOrderManagementView), purchase))
+        };
+        foreach (var item in cases)
+        {
+            // Create the wrapper without starting its default database loader.
+            var session = AppSession.Employee;
+            AppSession.Employee = null;
+            var page = item.Page();
+            AppSession.Employee = session;
+            page.Content = item.View;
+            showPage.Invoke(shell, [item.Title, page]);
+            var button = (Button)shell.FindName(item.Button);
+            var host = (ContentControl)item.View.FindName("RegistrationActionHost");
+            var toolbar = (Grid)item.View.FindName("QuickSearchRow");
+            var actions = (FrameworkElement)item.View.FindName("SearchActions");
+            var search = (FrameworkElement)item.View.FindName("QuickSearchField");
+            Check(ReferenceEquals(host.Content, button) && button.Visibility == Visibility.Visible,
+                $"{item.Title} hosts the existing authorized registration button in its toolbar");
+            foreach (var width in new[] { 1000d, 760d })
+            {
+                shell.Width = width;
+                shell.UpdateLayout();
+                FlushBindings();
+                shell.UpdateLayout();
+                var searchBounds = search.TransformToAncestor(toolbar).TransformBounds(new Rect(search.RenderSize));
+                var actionsBounds = actions.TransformToAncestor(toolbar).TransformBounds(new Rect(actions.RenderSize));
+                var buttonBounds = button.TransformToAncestor(toolbar).TransformBounds(new Rect(button.RenderSize));
+                Check(((Border)shell.FindName("mainHeader")).ActualHeight == 0 && button.ActualHeight == 40,
+                    $"{item.Title} removes the separate registration row at width {width}");
+                Check(buttonBounds.Right <= toolbar.ActualWidth + 1
+                    && (Grid.GetRow(actions) == 1 ? searchBounds.Bottom <= actionsBounds.Top + 1
+                        : searchBounds.Right <= actionsBounds.Left + 1),
+                    $"{item.Title} keeps search and right-aligned actions separate at width {width}");
+                Render(item.View, $"toolbar-{item.Button}-{(int)width}");
+                var children = ((Panel)actions).Children.Cast<FrameworkElement>().ToArray();
+                Check(ReferenceEquals(children[^1], host),
+                    $"{item.Title} places registration after secondary actions at width {width}");
+            }
+            showPage.Invoke(shell, ["注文管理", new Grid()]);
+            Check(host.Content == null && button.Parent is Panel && button.Visibility == Visibility.Collapsed,
+                $"{item.Title} releases its registration button when navigating away");
+            page.Dispose();
+        }
+        var orderSession = AppSession.Employee;
+        AppSession.Employee = null;
+        var orderWindow = new F_OrderManagement(false, shell);
+        AppSession.Employee = orderSession;
+        typeof(F_Main).GetField("activeOrdersWindow", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(shell, orderWindow);
+        var orderContent = orderWindow.DetachView();
+        showPage.Invoke(shell, ["受注管理", orderContent]);
+        var primary = (Button)shell.FindName("orderHeaderRegisterButton");
+        var file = (Button)orderWindow.FindName("orderFileButton");
+        var orderToolbar = (Grid)orderWindow.FindName("quickSearchRow");
+        foreach (var width in new[] { 1000d, 760d })
+        {
+            shell.Width = width;
+            shell.UpdateLayout();
+            FlushBindings();
+            shell.UpdateLayout();
+            var primaryBounds = primary.TransformToAncestor(orderToolbar).TransformBounds(new Rect(primary.RenderSize));
+            var fileBounds = file.TransformToAncestor(orderToolbar).TransformBounds(new Rect(file.RenderSize));
+            Render((FrameworkElement)orderContent, $"toolbar-orders-{(int)width}");
+            Check(primaryBounds.Left >= fileBounds.Right + 7 && primaryBounds.Right <= orderToolbar.ActualWidth + 1,
+                $"order registration follows file actions and stays inside the toolbar at width {width}");
+        }
+        showPage.Invoke(shell, ["注文管理", new Grid()]);
+        Check(primary.Parent is Panel && primary.Visibility == Visibility.Collapsed,
+            "order registration returns to the shell when leaving the order list");
+        typeof(F_Main).GetField("activeOrdersWindow", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(shell, null);
+        orderWindow.Close();
+        shell.Width = 1000;
+    }
+
 }
