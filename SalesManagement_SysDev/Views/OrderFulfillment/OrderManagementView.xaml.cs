@@ -101,6 +101,7 @@ public partial class OrderManagementView : UserControl
     private void ToggleFilters_Click(object sender, RoutedEventArgs e) => ViewModel.IsFiltersExpanded = !ViewModel.IsFiltersExpanded;
     private void ClearFilters_Click(object sender, RoutedEventArgs e)
     {
+        foreach (var picker in invalidDateInputs.ToArray()) ViewModel.SearchUi.SetInvalidDate(picker, false);
         invalidDateInputs.Clear();
         UpdateDateInputError();
         ViewModel.ClearConditions();
@@ -109,7 +110,11 @@ public partial class OrderManagementView : UserControl
     private void FilterDateValidationError(object sender, DatePickerDateValidationErrorEventArgs e)
     {
         e.ThrowException = false;
-        if (sender is DatePicker picker) invalidDateInputs.Add(picker);
+        if (sender is DatePicker picker)
+        {
+            invalidDateInputs.Add(picker);
+            ViewModel.SearchUi.SetInvalidDate(picker, true);
+        }
         UpdateDateInputError();
     }
 
@@ -212,7 +217,11 @@ public partial class OrderManagementView : UserControl
 
     private void ClearDateInputError(object sender)
     {
-        if (sender is DatePicker picker && invalidDateInputs.Remove(picker)) UpdateDateInputError();
+        if (sender is DatePicker picker && invalidDateInputs.Remove(picker))
+        {
+            ViewModel.SearchUi.SetInvalidDate(picker, false);
+            UpdateDateInputError();
+        }
     }
 
     private void UpdateDateInputError()

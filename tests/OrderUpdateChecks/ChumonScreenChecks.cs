@@ -181,6 +181,7 @@ internal static partial class Program
             "manually entered delivery date updates the bound search condition");
         Check(deliveryButtons.All(button => button.IsChecked != true),
             "manual delivery dates clear only the delivery preset highlight");
+
         ClickQuickDate(deliveryButtons, "All");
         Check(model.DeliveryFrom == null && model.DeliveryTo == null
             && model.FromDate == orderFromBeforeDeliveryQuickDate && model.ToDate == orderToBeforeDeliveryQuickDate
@@ -195,6 +196,28 @@ internal static partial class Program
         Check(OrderManagementView.IdentifyQuickRangePreset(firstOfMonth, seventhOfMonth, seventhOfMonth, "Month") == "Month"
             && OrderManagementView.IdentifyQuickRangePreset(firstOfMonth, seventhOfMonth, seventhOfMonth, "SevenDays") == "SevenDays",
             "the clicked Month or SevenDays preset remains selected when both ranges are seven days");
+
+        model.OfficeFilter = 1;
+        model.FromDate = today.AddDays(-6);
+        model.ToDate = today;
+        model.QuickSearchText = "顧客1";
+        model.SelectTab(1);
+        model.SortBy(nameof(OrderManagementRow.State), System.ComponentModel.ListSortDirection.Descending);
+        var sortBeforeChipRemoval = (model.SortColumn, model.SortDirection);
+        var officeChip = model.SearchUi.Chips.Single(chip => chip.Text.StartsWith("営業所：", StringComparison.Ordinal));
+        officeChip.RemoveCommand.Execute(null);
+        Check(model.OfficeFilter == -1 && model.FromDate?.Date == today.AddDays(-6) && model.ToDate?.Date == today,
+            "removing only the chumon office chip retains its date filter");
+        Check(model.SortColumn == sortBeforeChipRemoval.SortColumn && model.SortDirection == sortBeforeChipRemoval.SortDirection
+            && model.ActiveTab == 1 && model.QuickSearchText == "顧客1",
+            "removing chumon office preserves sort, status tab, and keyword");
+        Check(model.SearchUi.Chips.Any(chip => chip.Text.StartsWith("注文期間：", StringComparison.Ordinal)),
+            "remaining chumon date condition stays visible as a chip");
+        model.SearchUi.ClearCommand.Execute(null);
+        Check(model.FromDate == null && model.ToDate == null && model.QuickSearchText == ""
+            && model.ActiveTab == 1 && model.SortColumn == sortBeforeChipRemoval.SortColumn
+            && model.SortDirection == sortBeforeChipRemoval.SortDirection,
+            "clear all removes chumon search conditions while preserving status tab and sort");
         model.SelectTab(0);
         model.ClearConditions();
         host.Close();

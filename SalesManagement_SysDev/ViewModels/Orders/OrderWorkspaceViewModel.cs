@@ -8,7 +8,7 @@ public sealed record OrderPageLink(int Number, bool IsCurrent)
 }
 
 /// <summary>Presentation state shared by the existing 受注管理 window and its code-behind workflow.</summary>
-public sealed class OrderManagementViewModel : ViewModelBase
+public sealed partial class OrderManagementViewModel : ViewModelBase
 {
     private bool isFiltersExpanded;
     private bool isBusy;

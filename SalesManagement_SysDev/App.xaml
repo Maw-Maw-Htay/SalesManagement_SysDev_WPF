@@ -10,6 +10,7 @@
                 <ResourceDictionary Source="Resources/Controls.xaml" />
                 <ResourceDictionary Source="Resources/IconResources.xaml" />
                 <ResourceDictionary Source="Resources/Layouts.xaml" />
+                <ResourceDictionary Source="Resources/Search.xaml" />
             </ResourceDictionary.MergedDictionaries>
         </ResourceDictionary>
     </Application.Resources>

@@ -36,6 +36,7 @@ public sealed partial class F_OrderManagement
             ids => _ = ChangeOrderVisibilityAsync(ids, restore: true),
             tokens => _ = DeleteDraftsAsync(tokens), showHistory, ImportCsv, PrintFilteredOrders,
             page => _ = LoadRowsAsync(page), SaveOrders, () => appliedOrderRequest != null && !isHistoryView && orderExportDialog == null);
+        viewModel.ApplySearchEdit = ApplySearchChipEdit;
         orderRoot.DataContext = viewModel;
         orderRoot.Unloaded += (_, _) =>
         {
