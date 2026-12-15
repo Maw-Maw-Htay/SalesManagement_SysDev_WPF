@@ -67,7 +67,7 @@ public sealed class SalesHideDialogViewModel : ViewModelBase
     }
 }
 
-public sealed class SalesManagementViewModel : ViewModelBase, IDisposable
+public sealed partial class SalesManagementViewModel : ViewModelBase, IDisposable
 {
     private readonly DispatcherTimer debounce = new() { Interval = TimeSpan.FromMilliseconds(280) };
     private List<SalesRow> sourceRows = [];
@@ -135,6 +135,15 @@ public sealed class SalesManagementViewModel : ViewModelBase, IDisposable
     public string SummaryAverageText => FormatCurrency(summary.AverageAmount);
 
     public IReadOnlyList<SalesRecord> GetAnalyticsSalesSnapshot() => sourceRows.Select(x => x.Data).ToArray();
+
+    protected override ManagementSearchState CreateSearchUi() => new(() => Keyword, ClearConditions, BatchSearchUpdates,
+        SearchCondition.Dates("売上日", () => StartDate, () => EndDate, () => { StartDate = EndDate = null; }),
+        SearchCondition.Choice("担当社員", () => EmployeeSelection > 0,
+            () => employeeOptions.FirstOrDefault(option => option.Id == EmployeeSelection)?.Name, () => EmployeeSelection = 0),
+        SearchCondition.Choice("営業所", () => OfficeSelection > 0,
+            () => officeOptions.FirstOrDefault(option => option.Id == OfficeSelection)?.Name, () => OfficeSelection = 0),
+        SearchCondition.Text("売上金額（最小）", () => MinimumAmount, () => MinimumAmount = ""),
+        SearchCondition.Text("売上金額（最大）", () => MaximumAmount, () => MaximumAmount = ""));
 
     public bool TryGetExportCriteria(out SalesSearchCriteria criteria, out SalesStatusTab tab, out string error)
     {
@@ -250,6 +259,7 @@ public sealed class SalesManagementViewModel : ViewModelBase, IDisposable
 
     private void ScheduleSearch()
     {
+        if (DeferSearch(ScheduleSearch)) return;
         Notify(nameof(HasConditions));
         debounce.Stop();
         if (!isDisposed) debounce.Start();
