@@ -58,7 +58,7 @@ public sealed class PurchaseOrderRow : ViewModelBase
     public PurchaseOrderRow(PurchaseOrderRecord data) => Data = data;
 }
 
-public sealed class PurchaseOrderManagementViewModel : ViewModelBase, IDisposable
+public sealed partial class PurchaseOrderManagementViewModel : ViewModelBase, IDisposable
 {
     private readonly DispatcherTimer debounce = new() { Interval = TimeSpan.FromMilliseconds(300) };
     private IReadOnlyList<PurchaseOrderRecord> source = [];
@@ -222,6 +222,18 @@ public sealed class PurchaseOrderManagementViewModel : ViewModelBase, IDisposabl
         _ = ApplyFiltersAsync();
     }
 
+    protected override ManagementSearchState CreateSearchUi() => new(() => Keyword, ClearConditions, BatchSearchUpdates,
+        SearchCondition.Text("発注番号", () => OrderCode, () => OrderCode = ""),
+        SearchCondition.Text("商品", () => ProductFilter, () => ProductFilter = ""),
+        SearchCondition.Dates("発注日", () => StartDate, () => EndDate, () => { StartDate = EndDate = null; }),
+        SearchCondition.Choice("仕入先", () => MakerSelection > 0,
+            () => makers.FirstOrDefault(option => option.Id == MakerSelection)?.Name, () => MakerSelection = 0),
+        SearchCondition.Choice("担当社員", () => EmployeeSelection > 0,
+            () => employees.FirstOrDefault(option => option.Id == EmployeeSelection)?.Name, () => EmployeeSelection = 0),
+        SearchCondition.Choice("入庫状況", () => SelectedProgress != PurchaseProgressFilter.All,
+            () => ProgressOptions.FirstOrDefault(option => option.Value == SelectedProgress)?.Name,
+            () => SelectedProgress = PurchaseProgressFilter.All));
+
     public void SetDateInputError(string message)
     {
         dateInputError = message;
@@ -263,6 +275,7 @@ public sealed class PurchaseOrderManagementViewModel : ViewModelBase, IDisposabl
 
     private void ScheduleSearch()
     {
+        if (DeferSearch(ScheduleSearch)) return;
         Interlocked.Increment(ref searchRevision);
         searchPending = true;
         Notify(nameof(HasConditions));

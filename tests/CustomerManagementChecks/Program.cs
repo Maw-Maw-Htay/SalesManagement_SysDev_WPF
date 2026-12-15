@@ -148,7 +148,7 @@ internal static partial class Program
         try
         {
             var assembly = typeof(F_Main).Assembly;
-            foreach (var dictionary in new[] { "Colors", "Typography", "Controls", "IconResources", "Layouts" })
+            foreach (var dictionary in new[] { "Colors", "Typography", "Controls", "IconResources", "Layouts", "Search" })
                 app.Resources.MergedDictionaries.Add(new ResourceDictionary
                 { Source = new Uri($"/{assembly.GetName().Name};component/Resources/{dictionary}.xaml", UriKind.Relative) });
             var rows = Enumerable.Range(1, 47).Select(id => new CustomerRecord(id, id % 2 + 4, "試験営業所",

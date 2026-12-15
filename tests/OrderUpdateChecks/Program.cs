@@ -65,6 +65,7 @@ internal static partial class Program
             }
             CheckSavedOrderPolicy();
             CheckSearchFilterChips();
+            CheckExtendedSearchFilterChips();
             CheckChumonStockDisplay();
             CheckChumonListSelection();
             if (args.Contains("--skip-database")) CheckShellWindowChrome();

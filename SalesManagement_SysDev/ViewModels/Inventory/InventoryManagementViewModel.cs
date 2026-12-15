@@ -3,7 +3,7 @@ using System.Windows.Threading;
 
 namespace SalesManagement_SysDev;
 
-public sealed class InventoryManagementViewModel : ViewModelBase
+public sealed partial class InventoryManagementViewModel : ViewModelBase
 {
     private readonly DispatcherTimer debounce = new() { Interval = TimeSpan.FromMilliseconds(280) };
     private readonly Func<InventoryFilters, int, int, bool, CancellationToken, Task<InventoryPage>> loadPage;
@@ -108,6 +108,15 @@ public sealed class InventoryManagementViewModel : ViewModelBase
         return RefreshAsync(1);
     }
 
+    protected override ManagementSearchState CreateSearchUi() => new(() => QuickSearch,
+        () => _ = ClearConditionsAsync(), BatchSearchUpdates,
+        SearchCondition.Text("商品コード", () => CodeFilter, () => CodeFilter = ""),
+        SearchCondition.Text("商品名", () => NameFilter, () => NameFilter = ""),
+        SearchCondition.Text("メーカー", () => MakerFilter, () => MakerFilter = ""),
+        SearchCondition.Text("カテゴリ", () => ClassificationFilter, () => ClassificationFilter = ""),
+        SearchCondition.Text("在庫数（最小）", () => MinQuantity, () => MinQuantity = ""),
+        SearchCondition.Text("在庫数（最大）", () => MaxQuantity, () => MaxQuantity = ""));
+
     public void StopRequests()
     {
         debounce.Stop();
@@ -119,6 +128,7 @@ public sealed class InventoryManagementViewModel : ViewModelBase
 
     private void ScheduleSearch()
     {
+        if (DeferSearch(ScheduleSearch)) return;
         request?.Cancel();
         queryPending = true;
         debounce.Stop();
