@@ -16,6 +16,11 @@ public partial class EmployeeManagementView : UserControl
     internal EmployeeManagementView(EmployeeManagementViewModel viewModel)
     {
         InitializeComponent(); DataContext = viewModel; UpdateTabs(viewModel.ActiveTab);
+        viewModel.SearchUi.Cleared += () =>
+        {
+            HireDateFrom.SetCurrentValue(DatePicker.TextProperty, "");
+            HireDateTo.SetCurrentValue(DatePicker.TextProperty, "");
+        };
     }
 
     private void AllTab_Click(object sender, RoutedEventArgs e) => SetTab(EmployeeStatusTab.All);
@@ -39,7 +44,6 @@ public partial class EmployeeManagementView : UserControl
         Grid.SetColumn(EmployeeTools, stack ? 0 : 1);
         EmployeeTools.Margin = stack ? new Thickness(0, 6, 0, 0) : new Thickness(8, 0, 0, 0);
     }
-    private void ClearConditions_Click(object sender, RoutedEventArgs e) => ViewModel.ClearConditions();
     private void ClearQuickSearch_Click(object sender, RoutedEventArgs e)
     {
         ViewModel.QuickSearch = "";
@@ -48,7 +52,20 @@ public partial class EmployeeManagementView : UserControl
     private void HireDate_ValidationError(object sender, DatePickerDateValidationErrorEventArgs e)
     {
         e.ThrowException = false;
-        ViewModel.ReportInvalidDate();
+        if (DataContext is EmployeeManagementViewModel model) model.ReportInvalidDate(sender);
+    }
+    private void HireDate_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (DataContext is EmployeeManagementViewModel model) model.ClearInvalidDate(sender);
+    }
+    private void HireDate_Editing(object sender, TextCompositionEventArgs e)
+    {
+        if (DataContext is EmployeeManagementViewModel model) model.ClearInvalidDate(sender);
+    }
+    private void HireDate_LostFocus(object sender, KeyboardFocusChangedEventArgs e)
+    {
+        if (sender is DatePicker picker && (string.IsNullOrWhiteSpace(picker.Text) || DateTime.TryParse(picker.Text, out _))
+            && DataContext is EmployeeManagementViewModel model) model.ClearInvalidDate(sender);
     }
     private async void Reload_Click(object sender, RoutedEventArgs e) => await ViewModel.LoadAsync();
     private void PreviousPage_Click(object sender, RoutedEventArgs e) => ViewModel.PageNumber--;

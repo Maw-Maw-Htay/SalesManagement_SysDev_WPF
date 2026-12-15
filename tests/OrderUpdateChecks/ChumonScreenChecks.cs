@@ -26,6 +26,7 @@ internal static partial class Program
         var viewConstructor = typeof(OrderManagementView).GetConstructor(
             BindingFlags.Instance | BindingFlags.NonPublic, null, [typeof(ChumonManagementViewModel)], null)!;
         var view = (OrderManagementView)viewConstructor.Invoke([model]);
+        model.IsFiltersExpanded = true;
         var host = new Window { Content = view, Width = 1180, Height = 700, Left = -30000, Top = -30000,
             WindowStyle = WindowStyle.None, ShowInTaskbar = false, ShowActivated = false };
         host.Show();
@@ -108,6 +109,117 @@ internal static partial class Program
         model.ClearConditions();
         Check(model.PageNumber == 1 && model.ResultCount == 25 && !model.HasSelection,
             "changing order conditions resets paging and selection");
+        var orderButtons = Descendants<System.Windows.Controls.WrapPanel>(view)
+            .Single(panel => panel.Name == "OrderQuickRanges").Children.OfType<System.Windows.Controls.Primitives.ToggleButton>().ToArray();
+        var deliveryButtons = Descendants<System.Windows.Controls.WrapPanel>(view)
+            .Single(panel => panel.Name == "DeliveryQuickRanges").Children.OfType<System.Windows.Controls.Primitives.ToggleButton>().ToArray();
+        var today = DateTime.Today;
+        void ClickQuickDate(System.Windows.Controls.Primitives.ToggleButton[] buttons, string tag) =>
+            buttons.Single(button => Equals(button.Tag, tag)).RaiseEvent(
+                new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+        var tabBeforeOrderQuickDate = model.ActiveTab;
+        Check(orderButtons.Select(button => button.Content).SequenceEqual(["今日", "直近7日", "今月", "全期間"])
+            && deliveryButtons.Select(button => button.Content).SequenceEqual(["今日", "直近7日", "今月", "全期間"]),
+            "order date and delivery each show the four quick date buttons");
+        ClickQuickDate(orderButtons, "Today");
+        Check(model.FromDate?.Date == today && model.ToDate?.Date == today
+            && orderButtons.Single(button => Equals(button.Tag, "Today")).IsChecked == true,
+            "order date Today sets both endpoints to today");
+        ClickQuickDate(orderButtons, "SevenDays");
+        Check(model.FromDate?.Date == today.AddDays(-6) && model.ToDate?.Date == today
+            && orderButtons.Single(button => Equals(button.Tag, "SevenDays")).IsChecked == true,
+            "order date SevenDays sets the trailing seven-day range");
+        ClickQuickDate(orderButtons, "Month");
+        Check(model.FromDate?.Date == new DateTime(today.Year, today.Month, 1) && model.ToDate?.Date == today,
+            "order date Month sets the first day of this month through today");
+        Check(orderButtons.Single(button => Equals(button.Tag, "Month")).IsChecked == true,
+            "the selected quick date button is highlighted");
+        Check(model.ActiveTab == tabBeforeOrderQuickDate,
+            "order date presets leave the selected status tab unchanged");
+        ClickQuickDate(orderButtons, "All");
+        Check(model.FromDate == null && model.ToDate == null
+            && orderButtons.Single(button => Equals(button.Tag, "All")).IsChecked == true,
+            "order date All clears only the order date range");
+
+        var manualDate = today.AddDays(-14);
+        var orderDateFrom = Descendants<System.Windows.Controls.DatePicker>(view)
+            .Single(picker => System.Windows.Automation.AutomationProperties.GetName(picker) == "注文日（開始）");
+        var orderDateTo = Descendants<System.Windows.Controls.DatePicker>(view)
+            .Single(picker => System.Windows.Automation.AutomationProperties.GetName(picker) == "注文日（終了）");
+        orderDateFrom.Text = manualDate.ToString("yyyy/MM/dd");
+        System.Windows.Input.Keyboard.Focus(orderDateTo);
+        FlushBindings();
+        Check(model.FromDate?.Date == manualDate,
+            "manually entered order date updates the bound search condition");
+        Check(orderButtons.All(button => button.IsChecked != true) && model.ActiveTab == tabBeforeOrderQuickDate,
+            "manual order dates clear the preset highlight without changing the status tab");
+
+        model.SelectTab(1);
+        var orderFromBeforeDeliveryQuickDate = model.FromDate;
+        var orderToBeforeDeliveryQuickDate = model.ToDate;
+        var activeTabBeforeDeliveryQuickDate = model.ActiveTab;
+        ClickQuickDate(deliveryButtons, "Month");
+        Check(model.DeliveryFrom?.Date == new DateTime(today.Year, today.Month, 1) && model.DeliveryTo?.Date == today
+            && model.FromDate == orderFromBeforeDeliveryQuickDate && model.ToDate == orderToBeforeDeliveryQuickDate
+            && model.ActiveTab == activeTabBeforeDeliveryQuickDate
+            && deliveryButtons.Single(button => Equals(button.Tag, "Month")).IsChecked == true,
+            "delivery Month leaves order dates and the selected status tab unchanged");
+        ClickQuickDate(deliveryButtons, "Today");
+        Check(model.DeliveryFrom?.Date == today && model.DeliveryTo?.Date == today
+            && deliveryButtons.Single(button => Equals(button.Tag, "Today")).IsChecked == true,
+            "delivery Today sets both endpoints to today");
+        ClickQuickDate(deliveryButtons, "SevenDays");
+        Check(model.DeliveryFrom?.Date == today.AddDays(-6) && model.DeliveryTo?.Date == today
+            && deliveryButtons.Single(button => Equals(button.Tag, "SevenDays")).IsChecked == true,
+            "delivery SevenDays sets the trailing seven-day range");
+        var deliveryDateTo = Descendants<System.Windows.Controls.DatePicker>(view)
+            .Single(picker => System.Windows.Automation.AutomationProperties.GetName(picker) == "納期（終了）");
+        var manualDeliveryDate = today.AddDays(-1);
+        deliveryDateTo.Text = manualDeliveryDate.ToString("yyyy/MM/dd");
+        FlushBindings();
+        Check(model.DeliveryFrom?.Date == today.AddDays(-6) && model.DeliveryTo?.Date == manualDeliveryDate,
+            "manually entered delivery date updates the bound search condition");
+        Check(deliveryButtons.All(button => button.IsChecked != true),
+            "manual delivery dates clear only the delivery preset highlight");
+
+        ClickQuickDate(deliveryButtons, "All");
+        Check(model.DeliveryFrom == null && model.DeliveryTo == null
+            && model.FromDate == orderFromBeforeDeliveryQuickDate && model.ToDate == orderToBeforeDeliveryQuickDate
+            && model.ActiveTab == activeTabBeforeDeliveryQuickDate
+            && deliveryButtons.Single(button => Equals(button.Tag, "All")).IsChecked == true,
+            "delivery All clears only delivery dates and preserves order dates and status tab");
+        var firstOfMonth = new DateTime(2026, 12, 1);
+        var seventhOfMonth = new DateTime(2026, 12, 7);
+        Check(OrderManagementView.IdentifyQuickRangePreset(firstOfMonth, firstOfMonth, firstOfMonth, "Month") == "Month"
+            && OrderManagementView.IdentifyQuickRangePreset(firstOfMonth, firstOfMonth, firstOfMonth, "Today") == "Today",
+            "the clicked Today or Month preset remains selected when both ranges are one day");
+        Check(OrderManagementView.IdentifyQuickRangePreset(firstOfMonth, seventhOfMonth, seventhOfMonth, "Month") == "Month"
+            && OrderManagementView.IdentifyQuickRangePreset(firstOfMonth, seventhOfMonth, seventhOfMonth, "SevenDays") == "SevenDays",
+            "the clicked Month or SevenDays preset remains selected when both ranges are seven days");
+
+        model.OfficeFilter = 1;
+        model.FromDate = today.AddDays(-6);
+        model.ToDate = today;
+        model.QuickSearchText = "顧客1";
+        model.SelectTab(1);
+        model.SortBy(nameof(OrderManagementRow.State), System.ComponentModel.ListSortDirection.Descending);
+        var sortBeforeChipRemoval = (model.SortColumn, model.SortDirection);
+        var officeChip = model.SearchUi.Chips.Single(chip => chip.Text.StartsWith("営業所：", StringComparison.Ordinal));
+        officeChip.RemoveCommand.Execute(null);
+        Check(model.OfficeFilter == -1 && model.FromDate?.Date == today.AddDays(-6) && model.ToDate?.Date == today,
+            "removing only the chumon office chip retains its date filter");
+        Check(model.SortColumn == sortBeforeChipRemoval.SortColumn && model.SortDirection == sortBeforeChipRemoval.SortDirection
+            && model.ActiveTab == 1 && model.QuickSearchText == "顧客1",
+            "removing chumon office preserves sort, status tab, and keyword");
+        Check(model.SearchUi.Chips.Any(chip => chip.Text.StartsWith("注文期間：", StringComparison.Ordinal)),
+            "remaining chumon date condition stays visible as a chip");
+        model.SearchUi.ClearCommand.Execute(null);
+        Check(model.FromDate == null && model.ToDate == null && model.QuickSearchText == ""
+            && model.ActiveTab == 1 && model.SortColumn == sortBeforeChipRemoval.SortColumn
+            && model.SortDirection == sortBeforeChipRemoval.SortDirection,
+            "clear all removes chumon search conditions while preserving status tab and sort");
+        model.SelectTab(0);
+        model.ClearConditions();
         host.Close();
         var productStyle = (Style)assembly.GetType("SalesManagement_SysDev.OrderDetailDialog")!.GetMethod("ProductCellStyle",
             BindingFlags.Static | BindingFlags.NonPublic)!.Invoke(null, null)!;

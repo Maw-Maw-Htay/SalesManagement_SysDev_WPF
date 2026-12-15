@@ -66,7 +66,7 @@ public sealed class OrderManagementRow : ViewModelBase
     internal Action? SelectionChanged { get; set; }
 }
 
-public sealed class ChumonManagementViewModel : ViewModelBase
+public sealed partial class ChumonManagementViewModel : ViewModelBase
 {
     private const int NoFilter = -1;
     private static readonly ChumonFilterOption Any = new(NoFilter, "すべて");
@@ -96,13 +96,13 @@ public sealed class ChumonManagementViewModel : ViewModelBase
     public string QuickSearchText { get => quickSearchText; set { if (Set(ref quickSearchText, value)) ScheduleTextSearch(); } }
     public string OrderFilter { get => orderFilter; set { if (Set(ref orderFilter, value)) ScheduleTextSearch(); } }
     public string CustomerFilter { get => customerFilter; set { if (Set(ref customerFilter, value)) ScheduleTextSearch(); } }
-    public DateTime? FromDate { get => fromDate; set { if (Set(ref fromDate, value)) Refresh(); } }
-    public DateTime? ToDate { get => toDate; set { if (Set(ref toDate, value)) Refresh(); } }
-    public DateTime? DeliveryFrom { get => deliveryFrom; set { if (Set(ref deliveryFrom, value)) Refresh(); } }
-    public DateTime? DeliveryTo { get => deliveryTo; set { if (Set(ref deliveryTo, value)) Refresh(); } }
-    public int OfficeFilter { get => officeFilter; set { if (Set(ref officeFilter, value)) Refresh(); } }
-    public int StateFilter { get => stateFilter; set { if (Set(ref stateFilter, value)) Refresh(); } }
-    public int ManagementFilter { get => managementFilter; set { if (Set(ref managementFilter, value)) Refresh(); } }
+    public DateTime? FromDate { get => fromDate; set { if (Set(ref fromDate, value)) RefreshAfterConditionChange(); } }
+    public DateTime? ToDate { get => toDate; set { if (Set(ref toDate, value)) RefreshAfterConditionChange(); } }
+    public DateTime? DeliveryFrom { get => deliveryFrom; set { if (Set(ref deliveryFrom, value)) RefreshAfterConditionChange(); } }
+    public DateTime? DeliveryTo { get => deliveryTo; set { if (Set(ref deliveryTo, value)) RefreshAfterConditionChange(); } }
+    public int OfficeFilter { get => officeFilter; set { if (Set(ref officeFilter, value)) RefreshAfterConditionChange(); } }
+    public int StateFilter { get => stateFilter; set { if (Set(ref stateFilter, value)) RefreshAfterConditionChange(); } }
+    public int ManagementFilter { get => managementFilter; set { if (Set(ref managementFilter, value)) RefreshAfterConditionChange(); } }
     public IReadOnlyList<ChumonFilterOption> OfficeOptions { get; private set; } = [Any];
     public IReadOnlyList<ChumonFilterOption> StateOptions { get; } = [Any, new(0, "未確定"), new(1, "確定済み")];
     public IReadOnlyList<ChumonFilterOption> ManagementOptions { get; } = [Any, new(0, "通常表示"), new(2, "非表示")];
@@ -510,7 +510,13 @@ public sealed class ChumonManagementViewModel : ViewModelBase
     private void ScheduleTextSearch()
     {
         Notify(nameof(HasConditions));
+        if (DeferSearch(() => { searchTimer.Stop(); Refresh(); })) return;
         searchTimer.Stop(); searchTimer.Start();
+    }
+
+    private void RefreshAfterConditionChange()
+    {
+        if (!DeferSearch(() => Refresh())) Refresh();
     }
 
     private void NotifyCanOperate()

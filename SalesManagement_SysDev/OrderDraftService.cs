@@ -47,19 +47,14 @@ public sealed class OrderDraftService : IOrderDraftStore
             checkedOffPage.Select(row => row.ToListRow()).ToArray(), count, page);
     }
 
-    internal static async Task<IQueryable<OrderExportRow>?> ReadExportQueryAsync(SalesManagementContext db,
-        OrderListRequest request, int employeeId, int? officeScope, IReadOnlyList<Guid> selectedIds, CancellationToken token)
+    internal static async Task<IQueryable<OrderDraftListEntry>?> ReadExportQueryAsync(SalesManagementContext db,
+        OrderListRequest request, int employeeId, int? officeScope, IReadOnlyList<Guid>? selectedIds, CancellationToken token)
     {
         var filtered = await ReadFilteredListAsync(db, request, employeeId, officeScope, token).ConfigureAwait(false);
-        if (filtered == null) return null;
-        if (selectedIds.Count > 0)
-        {
-            var ids = db.Database.SqlQuery<Guid>(
-                $"SELECT [Value] FROM OPENJSON({JsonSerializer.Serialize(selectedIds)}) WITH ([Value] uniqueidentifier '$')");
-            filtered = filtered.Where(row => ids.Contains(row.DraftId));
-        }
-        return OrderDraftListQuery.Sort(filtered, request).Select(row => new OrderExportRow(null, row.OrderDate, row.DeliveryDate,
-            row.CustomerName, row.LineCount, row.EmployeeName, row.OfficeName, row.Subtotal, "下書き"));
+        if (filtered == null || selectedIds == null) return filtered;
+        var ids = db.Database.SqlQuery<Guid>(
+            $"SELECT [Value] FROM OPENJSON({JsonSerializer.Serialize(selectedIds)}) WITH ([Value] uniqueidentifier '$')");
+        return filtered.Where(row => ids.Contains(row.DraftId));
     }
 
     private static async Task<IQueryable<OrderDraftListEntry>?> ReadFilteredListAsync(SalesManagementContext db,

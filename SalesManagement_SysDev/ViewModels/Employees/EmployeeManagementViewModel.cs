@@ -46,7 +46,7 @@ public sealed class EmployeeRow : ViewModelBase
     public EmployeeRow(EmployeeRecord data) => Data = data;
 }
 
-public sealed class EmployeeManagementViewModel : ViewModelBase
+public sealed partial class EmployeeManagementViewModel : ViewModelBase
 {
     private readonly Func<EmployeeDirectory> loadDirectory;
     private readonly DispatcherTimer debounce = new() { Interval = TimeSpan.FromMilliseconds(280) };
@@ -171,10 +171,24 @@ public sealed class EmployeeManagementViewModel : ViewModelBase
         ActiveTab = tab; ApplyFilters(resetPage: true);
     }
     public void ToggleFilters() => IsFiltersExpanded = !IsFiltersExpanded;
-    public void ReportInvalidDate()
+    public void ReportInvalidDate(object source)
     {
+        SearchUi.SetInvalidDate(source, true);
         FilterError = "有効な入社日を指定してください。無効な入力は適用されません。";
         Notify(nameof(ShowEmptyState));
+    }
+
+    public void ClearInvalidDate(object source)
+    {
+        if (!SearchUi.HasInvalidDates) return;
+        SearchUi.SetInvalidDate(source, false);
+        debounce.Stop(); debounce.Start();
+    }
+
+    internal void ClearHireFilter()
+    {
+        SearchUi.ClearInvalidDates();
+        HiredFrom = HiredTo = null;
     }
     public void ClearSelection()
     {
@@ -194,6 +208,7 @@ public sealed class EmployeeManagementViewModel : ViewModelBase
 
     public void ClearConditions()
     {
+        SearchUi.ClearInvalidDates();
         QuickSearch = IdFilter = NameFilter = PhoneFilter = "";
         OfficeFilter = RoleFilter = ManagementFilter = null;
         LoginFilter = null;
@@ -262,7 +277,8 @@ public sealed class EmployeeManagementViewModel : ViewModelBase
     private void ApplyFilters(bool resetPage = false)
     {
         debounce.Stop();
-        FilterError = criteria.IsDateRangeValid ? "" : "入社日の開始日は終了日以前を指定してください。";
+        FilterError = SearchUi.HasInvalidDates ? "有効な入社日を指定してください。無効な入力は適用されません。"
+            : criteria.IsDateRangeValid ? "" : "入社日の開始日は終了日以前を指定してください。";
         var flag = ActiveTab switch { EmployeeStatusTab.Visible => EmployeeService.ActiveFlag, EmployeeStatusTab.Hidden => EmployeeService.HiddenFlag, _ => (int?)null };
         var matches = sourceRows.Where(x => (!flag.HasValue || x.Data.ManagementFlag == flag) && criteria.Matches(x.Data));
         Func<EmployeeRow, IComparable> key = sortColumn switch

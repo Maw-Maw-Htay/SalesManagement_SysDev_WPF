@@ -101,8 +101,9 @@ public sealed partial class BusinessService
                 return false;
             }
 
-            var order = db.TChumons.Include(x => x.TChumonDetails)
-                .FirstOrDefault(x => x.ChId == id && x.ChFlag == 0);
+            var order = db.TChumons.FromSqlInterpolated(
+                    $"SELECT * FROM dbo.T_Chumon WITH (UPDLOCK, HOLDLOCK) WHERE ChID = {id}")
+                .Include(x => x.TChumonDetails).FirstOrDefault(x => x.ChFlag == 0);
             if (order == null) { message = "対象の注文は通常表示ではないか、存在しません。"; return false; }
             if ((order.ChStateFlag ?? 0) != 0) { message = "すでに確定済みの注文です。"; return false; }
             if (actor.Role != "管理者" && order.SoId != actor.SoId)
@@ -115,16 +116,24 @@ public sealed partial class BusinessService
             // Aggregate repeated product rows so the stock check and decrement use the full order quantity.
             var quantities = order.TChumonDetails.GroupBy(x => x.PrId)
                 .ToDictionary(g => g.Key, g => g.Sum(x => x.ChQuantity));
-            var stocks = db.TStocks.Where(x => x.StFlag == 0 && quantities.Keys.Contains(x.PrId)).ToList();
+            var stocks = quantities.Keys.Order().SelectMany(productId => db.TStocks.FromSqlInterpolated(
+                $"SELECT * FROM dbo.T_Stock WITH (UPDLOCK, HOLDLOCK) WHERE PrID = {productId}")
+                .Where(x => x.StFlag == 0).ToList()).ToList();
             if (stocks.GroupBy(x => x.PrId).Any(g => g.Count() != 1))
             { message = "商品在庫の登録状態を確認してください。"; return false; }
+            var movements = new Dictionary<int, (int Before, int After)>();
             foreach (var (productId, quantity) in quantities)
             {
                 var stock = stocks.SingleOrDefault(x => x.PrId == productId);
                 if (stock == null || stock.StQuantity < quantity)
                 { message = "在庫が不足しているため確定できません。"; return false; }
+                var before = stock.StQuantity;
                 stock.StQuantity -= quantity;
+                movements[productId] = (before, stock.StQuantity);
             }
+
+            InventoryService.RecordStockMovement(db, employeeId, order.SoId, movements,
+                InventoryActivityKind.OrderConfirmation, order.ChId);
 
             var outbound = new TSyukko
             {

@@ -20,6 +20,7 @@ public sealed partial class F_OrderManagement : Window
     private bool isListDragging;
     private readonly HashSet<ScrollViewer> configuredScrollViewers = new();
     private bool filterEventsEnabled;
+    private bool applyingSearchChipEdit;
     private CancellationTokenSource? activeOrderQuery;
     private long orderQueryVersion;
     private OrderListRequest? appliedOrderRequest;
@@ -139,7 +140,7 @@ public sealed partial class F_OrderManagement : Window
 
     private void FilterDateChanged(object? sender, SelectionChangedEventArgs e)
     {
-        if (sender is DatePicker picker) invalidDateInputs.Remove(picker);
+        if (sender is DatePicker picker && invalidDateInputs.Remove(picker)) viewModel.SearchUi.SetInvalidDate(picker, false);
         UpdateClearFiltersButton();
         if (filterEventsEnabled) LoadRows();
     }
@@ -147,7 +148,11 @@ public sealed partial class F_OrderManagement : Window
     private void FilterDateValidationError(object? sender, DatePickerDateValidationErrorEventArgs e)
     {
         e.ThrowException = false;
-        if (sender is DatePicker picker) invalidDateInputs.Add(picker);
+        if (sender is DatePicker picker)
+        {
+            invalidDateInputs.Add(picker);
+            viewModel.SearchUi.SetInvalidDate(picker, true);
+        }
         UpdateClearFiltersButton();
         if (filterEventsEnabled) LoadRows();
     }
@@ -159,6 +164,7 @@ public sealed partial class F_OrderManagement : Window
                 || DateTime.TryParse(picker.Text, CultureInfo.CurrentCulture, DateTimeStyles.None, out _)))
         {
             invalidDateInputs.Remove(picker);
+            viewModel.SearchUi.SetInvalidDate(picker, false);
             UpdateClearFiltersButton();
             if (filterEventsEnabled) LoadRows();
         }
@@ -215,6 +221,23 @@ public sealed partial class F_OrderManagement : Window
         UpdateStatusMenuSelection();
     }
 
+    private void ApplySearchChipEdit(Action edit)
+    {
+        var wasEnabled = filterEventsEnabled;
+        filterEventsEnabled = false;
+        applyingSearchChipEdit = true;
+        keywordRefreshTimer.Stop();
+        try { edit(); }
+        finally
+        {
+            filterEventsEnabled = wasEnabled;
+            applyingSearchChipEdit = false;
+        }
+        UpdateClearFiltersButton();
+        UpdateActiveFilterSummary();
+        LoadRows();
+    }
+
     private bool HasSearchConditions() => !string.IsNullOrWhiteSpace(viewModel.QuickSearchText)
             || !string.IsNullOrWhiteSpace(viewModel.OrderNumberFilter)
             || !string.IsNullOrWhiteSpace(viewModel.CustomerFilter)
@@ -232,7 +255,9 @@ public sealed partial class F_OrderManagement : Window
     }
     private void UpdateActiveFilterSummary()
     {
-        var summary = GetActiveFilterSummary();
+        var summary = !isHistoryView && viewModel.ActiveSearchChipCount > 0
+            ? string.IsNullOrWhiteSpace(viewModel.QuickSearchText) ? "" : $"キーワード：{viewModel.QuickSearchText.Trim()}"
+            : GetActiveFilterSummary();
         activeFilterSummary.Text = summary;
         activeFilterSummary.Visibility = summary.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
     }
@@ -647,6 +672,7 @@ public sealed partial class F_OrderManagement : Window
                 new FilterItem(employee.EmId, employee.EmName, $"{employee.EmName}（ID: {employee.EmId}）")).ToList();
             officeFilter.ItemsSource = new[] { new FilterItem(-1, "すべて") }
                 .Concat(officeRows.Select(office => new FilterItem(office.SoId, office.SoName, null))).ToList();
+            viewModel.SetSearchOfficeOptions(officeRows.Select(office => new ManagementSearchOption(office.SoId, office.SoName)));
             viewModel.SelectedOfficeId = officeRows.Any(office => office.SoId == officeId) ? officeId : -1;
         }
         catch (Exception ex)
@@ -661,10 +687,12 @@ public sealed partial class F_OrderManagement : Window
     }
     private void ClearFilters(object? sender, RoutedEventArgs e)
     {
+        var wasEnabled = filterEventsEnabled;
         filterEventsEnabled = false;
         keywordRefreshTimer.Stop();
         try
         {
+            foreach (var picker in invalidDateInputs.ToArray()) viewModel.SearchUi.SetInvalidDate(picker, false);
             invalidDateInputs.Clear();
             viewModel.QuickSearchText = "";
             viewModel.OrderNumberFilter = "";
@@ -690,10 +718,10 @@ public sealed partial class F_OrderManagement : Window
         }
         finally
         {
-            filterEventsEnabled = true;
+            filterEventsEnabled = wasEnabled;
             UpdateClearFiltersButton();
         }
-        LoadRows();
+        if (!applyingSearchChipEdit) LoadRows();
     }
     private void ConfirmSelected(object? sender, RoutedEventArgs e)
     {
