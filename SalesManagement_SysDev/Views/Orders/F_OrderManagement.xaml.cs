@@ -11,6 +11,7 @@ public sealed partial class F_OrderManagement
     private bool isHistoryView;
     private readonly OrderManagementViewModel viewModel;
     public Window? NavigationOwner { get; }
+    public event Action<string>? PageTitleChanged;
 
     public F_OrderManagement() : this(showHistory: false, navigationOwner: null)
     {
@@ -184,6 +185,7 @@ public sealed partial class F_OrderManagement
         }
         isHistoryView = tab == OrderStatusTab.History;
         viewModel.SelectTab(tab);
+        PageTitleChanged?.Invoke(isHistoryView ? "受注履歴" : "受注管理");
 
         UpdateClearFiltersButton();
         LoadRows();
