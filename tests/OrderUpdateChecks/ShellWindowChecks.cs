@@ -33,17 +33,26 @@ internal static partial class Program
 
         var toggle = (Button)shell.FindName("sidebarToggleButton")!;
         var sidebar = (FrameworkElement)shell.FindName("mainSidebar")!;
+        var logo = (FrameworkElement)shell.FindName("shellLogo")!;
+        var home = (Button)shell.FindName("homeButton")!;
         var sidebarModel = (SidebarViewModel)sidebar.DataContext;
         var titlePosition = title.TransformToAncestor(caption).Transform(new Point());
+        var logoCenter = logo.TransformToAncestor(shell).Transform(new Point(logo.ActualWidth / 2, 0)).X;
+        var toggleCenter = toggle.TransformToAncestor(shell).Transform(new Point(toggle.ActualWidth / 2, 0)).X;
+        var toggleBottom = toggle.TransformToAncestor(sidebar).Transform(new Point(0, toggle.ActualHeight)).Y;
+        var homeTop = home.TransformToAncestor(sidebar).Transform(new Point()).Y;
         Check(caption.Height == 48 && toggle.Width == 32 && toggle.Height == 32
             && !Descendants<TextBlock>(caption).Any(text => text.Text == "販売管理システム")
-            && sidebar.ActualWidth == 220 && toggle.Command != null,
+            && sidebar.ActualWidth == 220 && toggle.Command != null
+            && toggle.IsDescendantOf(sidebar) && !toggle.IsDescendantOf(caption)
+            && Math.Abs(logoCenter - toggleCenter) < 1 && homeTop >= toggleBottom,
             "compact title bar and expanded sidebar use the shared layout");
         toggle.Command!.Execute(null);
         FlushBindings();
         shell.UpdateLayout();
         Check(!sidebarModel.IsSidebarExpanded && sidebar.ActualWidth == 56
             && title.TransformToAncestor(caption).Transform(new Point()) == titlePosition
+            && Math.Abs(toggle.TransformToAncestor(shell).Transform(new Point(toggle.ActualWidth / 2, 0)).X - toggleCenter) < 1
             && Equals(toggle.ToolTip, "サイドバーを展開する"),
             "title bar toggle collapses the sidebar without moving the title");
         toggle.Command.Execute(null);

@@ -93,7 +93,7 @@
             <Setter Property="Width" Value="32" />
             <Setter Property="Height" Value="32" />
             <Setter Property="Background" Value="Transparent" />
-            <Setter Property="Foreground" Value="{StaticResource ThemePrimary}" />
+            <Setter Property="Foreground" Value="{StaticResource ThemeSidebarForeground}" />
             <Setter Property="BorderThickness" Value="0" />
             <Setter Property="HorizontalAlignment" Value="Left" />
             <Setter Property="VerticalAlignment" Value="Center" />
@@ -106,7 +106,7 @@
                         <Setter Property="Template">
                             <Setter.Value>
                                 <ControlTemplate TargetType="Control">
-                                    <Border Margin="-2" CornerRadius="6" BorderBrush="{StaticResource ThemePrimary}" BorderThickness="1" />
+                                    <Border Margin="-2" CornerRadius="6" BorderBrush="{StaticResource ThemeIconSidebar}" BorderThickness="1" />
                                 </ControlTemplate>
                             </Setter.Value>
                         </Setter>
@@ -122,10 +122,10 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="toggleBorder" Property="Background" Value="{StaticResource ThemeSubtle}" />
+                                <Setter TargetName="toggleBorder" Property="Background" Value="{StaticResource ThemeSidebarHover}" />
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="toggleBorder" Property="Background" Value="{StaticResource ThemeBorder}" />
+                                <Setter TargetName="toggleBorder" Property="Background" Value="{StaticResource ThemeSidebarActive}" />
                             </Trigger>
                             <DataTrigger Binding="{Binding IsSidebarExpanded}" Value="False">
                                 <Setter TargetName="toggleIcon" Property="Data" Value="{StaticResource SidebarChevronRight}" />
@@ -272,12 +272,8 @@
         <Grid x:Name="captionHeader" Grid.Row="0" Background="{StaticResource ThemeSurface}"
               Height="48" Panel.ZIndex="2" TextElement.Foreground="{StaticResource ThemeText}">
             <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-            <DockPanel VerticalAlignment="Center" Margin="8,0,0,0" LastChildFill="True">
-                <Button x:Name="sidebarToggleButton" DockPanel.Dock="Left" Margin="0,0,8,0"
-                        DataContext="{Binding DataContext, ElementName=mainSidebar}"
-                        shell:WindowChrome.IsHitTestVisibleInChrome="True"
-                        Command="{Binding ToggleSidebarCommand}" Style="{StaticResource SidebarToggleButton}" />
-                <Image DockPanel.Dock="Left" Width="24" Height="24" Margin="0,0,10,0"
+            <DockPanel VerticalAlignment="Center" Margin="16,0,0,0" LastChildFill="True">
+                <Image x:Name="shellLogo" DockPanel.Dock="Left" Width="24" Height="24" Margin="0,0,10,0"
                        Source="{Binding Icon, RelativeSource={RelativeSource AncestorType=Window}}" />
                 <TextBlock x:Name="mainHeaderTitle" Text="ホーム" FontSize="18" FontWeight="{StaticResource TypographySemiBold}"
                            VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
@@ -347,6 +343,8 @@
             </Border.Style>
             <DockPanel>
                 <StackPanel DockPanel.Dock="Top" Margin="0,4,0,0">
+                    <Button x:Name="sidebarToggleButton" Margin="12,0,0,4"
+                            Command="{Binding ToggleSidebarCommand}" Style="{StaticResource SidebarToggleButton}" />
                     <Button x:Name="homeButton" Click="Home_Click" Style="{StaticResource NavigationButton}" ToolTip="ホーム" AutomationProperties.Name="ホーム" Tag="Active">
                         <StackPanel Orientation="Horizontal">
                             <local:LucideIcon Data="{StaticResource IconHome}" Width="20" Height="20" Style="{StaticResource SidebarIcon}" />
