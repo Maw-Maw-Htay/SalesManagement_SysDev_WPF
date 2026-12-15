@@ -107,8 +107,7 @@
             </ScrollViewer>
             <Border Grid.Row="2" BorderBrush="{StaticResource ThemeBorder}" BorderThickness="0,1,0,0" Padding="20,0">
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Right">
-                    <Button Content="非表示にする" Click="Hide_Click" IsEnabled="{Binding CanHide}" Visibility="{Binding CanHide, Converter={StaticResource BooleanVisibility}}"
-                            Background="{StaticResource ThemeDanger}" Foreground="White" BorderBrush="{StaticResource ThemeDanger}" Height="38" Margin="0,0,8,0" />
+                    <Button Style="{StaticResource Issue45HideButton}" Content="非表示にする" Click="Hide_Click" IsEnabled="{Binding CanHide}" Visibility="{Binding CanHide, Converter={StaticResource BooleanVisibility}}" Height="38" Margin="0,0,8,0" />
                     <Button Content="発注を復元" Click="Restore_Click" Height="38" Margin="0,0,8,0"
                             Visibility="{Binding CanRestore, Converter={StaticResource BooleanVisibility}}" />
                     <Button Content="発注書印刷" Click="Print_Click" Height="38" Margin="0,0,8,0" />
