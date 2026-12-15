@@ -71,6 +71,12 @@ public sealed class ManagementSearchState : INotifyPropertyChanged
         Refresh();
     }
 
+    public void ClearInvalidDates()
+    {
+        invalidRanges.Clear();
+        Refresh();
+    }
+
     public void Refresh()
     {
         var next = conditions.Select(condition => (Condition: condition, Value: condition.DisplayValue()))

@@ -59,3 +59,24 @@ public sealed partial class CustomerManagementViewModel
             () => VisibilityOptions.FirstOrDefault(option => option.Id == VisibilitySelection)?.Name,
             () => VisibilitySelection = -1));
 }
+
+public sealed partial class ProductManagementViewModel
+{
+    protected override ManagementSearchState CreateSearchUi() => new(() => QuickSearch, ClearConditions, BatchSearchUpdates,
+        SearchCondition.Text("商品コード", () => CodeFilter, () => CodeFilter = ""),
+        SearchCondition.Text("商品名", () => NameFilter, () => NameFilter = ""),
+        SearchCondition.Choice("カテゴリ", () => ClassificationFilter.HasValue,
+            () => Classifications.FirstOrDefault(option => option.Id == ClassificationFilter)?.Name ?? ClassificationFilter?.ToString(),
+            () => ClassificationFilter = null),
+        SearchCondition.Text("販売単価（下限）", () => MinimumPrice, () => MinimumPrice = ""),
+        SearchCondition.Text("販売単価（上限）", () => MaximumPrice, () => MaximumPrice = ""),
+        SearchCondition.Choice("在庫状態", () => StockSelection >= 0,
+            () => StockOptions.FirstOrDefault(option => option.Id == StockSelection)?.Name, () => StockSelection = -1),
+        SearchCondition.Choice("メーカー", () => MakerFilter.HasValue,
+            () => Makers.FirstOrDefault(option => option.Id == MakerFilter)?.Name ?? MakerFilter?.ToString(), () => MakerFilter = null),
+        SearchCondition.Text("JANコード", () => JanFilter, () => JanFilter = ""),
+        SearchCondition.Text("型番", () => ModelFilter, () => ModelFilter = ""),
+        SearchCondition.Dates("発売日", () => ReleaseFrom, () => ReleaseTo, ClearReleaseFilter),
+        SearchCondition.Choice("管理状態", () => VisibilitySelection >= 0,
+            () => VisibilityOptions.FirstOrDefault(option => option.Id == VisibilitySelection)?.Name, () => VisibilitySelection = -1));
+}

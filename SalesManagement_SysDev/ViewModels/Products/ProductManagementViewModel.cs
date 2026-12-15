@@ -28,7 +28,7 @@ public sealed class ProductRow : ViewModelBase
     public ProductRow(ProductRowData data) => Data = data;
 }
 
-public sealed class ProductManagementViewModel : ViewModelBase
+public sealed partial class ProductManagementViewModel : ViewModelBase
 {
     private readonly DispatcherTimer debounce = new() { Interval = TimeSpan.FromMilliseconds(280) };
     private readonly Func<ProductCatalog> loadCatalog;
@@ -185,16 +185,32 @@ public sealed class ProductManagementViewModel : ViewModelBase
 
     public void ClearConditions()
     {
+        SearchUi.ClearInvalidDates();
         QuickSearch = CodeFilter = NameFilter = JanFilter = ModelFilter = MinimumPrice = MaximumPrice = "";
         MakerFilter = null; ClassificationFilter = null;
         ReleaseFrom = ReleaseTo = null; VisibilitySelection = StockSelection = -1;
         ApplyFilters(resetPage: true);
     }
 
-    public void ReportInvalidDate()
+    public void ReportInvalidDate(object source)
     {
+        SearchUi.SetInvalidDate(source, true);
         FilterError = "有効な発売日を指定してください。無効な入力は適用されません。";
         Notify(nameof(HasConditions)); Notify(nameof(ShowEmptyState));
+    }
+
+    public void ClearInvalidDate(object source)
+    {
+        if (!SearchUi.HasInvalidDates) return;
+        SearchUi.SetInvalidDate(source, false);
+        ScheduleSearch();
+    }
+
+    internal void ClearReleaseFilter()
+    {
+        SearchUi.ClearInvalidDates();
+        ReleaseFrom = ReleaseTo = null;
+        ScheduleSearch();
     }
 
     public void SortBy(string column, ListSortDirection direction)
@@ -297,7 +313,8 @@ public sealed class ProductManagementViewModel : ViewModelBase
         debounce.Stop();
         var minValid = TryPrice(MinimumPrice, out var min);
         var maxValid = TryPrice(MaximumPrice, out var max);
-        FilterError = !minValid || !maxValid ? "販売単価の範囲は0～999,999,999の整数で入力してください。"
+        FilterError = SearchUi.HasInvalidDates ? "有効な発売日を指定してください。無効な入力は適用されません。"
+            : !minValid || !maxValid ? "販売単価の範囲は0～999,999,999の整数で入力してください。"
             : min > max ? "販売単価の下限は上限以下を指定してください。"
             : ReleaseFrom?.Date > ReleaseTo?.Date ? "発売日の開始日は終了日以前を指定してください。" : "";
         var keyword = QuickSearch.Trim();

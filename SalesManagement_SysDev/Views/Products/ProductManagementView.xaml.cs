@@ -19,6 +19,11 @@ public partial class ProductManagementView : UserControl
     {
         InitializeComponent();
         DataContext = viewModel;
+        viewModel.SearchUi.Cleared += () =>
+        {
+            ReleaseDateFrom.SetCurrentValue(DatePicker.TextProperty, "");
+            ReleaseDateTo.SetCurrentValue(DatePicker.TextProperty, "");
+        };
         UpdateTabVisuals(viewModel.ActiveTab);
     }
 
@@ -45,7 +50,6 @@ public partial class ProductManagementView : UserControl
     }
 
     private void ToggleFilters_Click(object sender, RoutedEventArgs e) => ViewModel.IsFiltersExpanded = !ViewModel.IsFiltersExpanded;
-    private void ClearConditions_Click(object sender, RoutedEventArgs e) => ViewModel.ClearConditions();
     private void ClearQuickSearch_Click(object sender, RoutedEventArgs e)
     {
         ViewModel.QuickSearch = "";
@@ -54,7 +58,20 @@ public partial class ProductManagementView : UserControl
     private void ReleaseDate_ValidationError(object sender, DatePickerDateValidationErrorEventArgs e)
     {
         e.ThrowException = false;
-        ViewModel.ReportInvalidDate();
+        if (DataContext is ProductManagementViewModel model) model.ReportInvalidDate(sender);
+    }
+    private void ReleaseDate_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (DataContext is ProductManagementViewModel model) model.ClearInvalidDate(sender);
+    }
+    private void ReleaseDate_Editing(object sender, TextCompositionEventArgs e)
+    {
+        if (DataContext is ProductManagementViewModel model) model.ClearInvalidDate(sender);
+    }
+    private void ReleaseDate_LostFocus(object sender, KeyboardFocusChangedEventArgs e)
+    {
+        if (sender is DatePicker picker && (string.IsNullOrWhiteSpace(picker.Text) || DateTime.TryParse(picker.Text, out _))
+            && DataContext is ProductManagementViewModel model) model.ClearInvalidDate(sender);
     }
     private async void Reload_Click(object sender, RoutedEventArgs e) => await ViewModel.LoadAsync();
     private void PreviousPage_Click(object sender, RoutedEventArgs e) => ViewModel.PageNumber--;
