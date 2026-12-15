@@ -392,11 +392,7 @@ public partial class F_Main : Window
         else if (isOrderEntryPage)
         {
             mainHeaderTitle.SetResourceReference(TextBlock.ForegroundProperty, "ThemeOrderEntryNavy");
-            mainHeaderTitle.FontSize = 24;
-            orderHeaderIcon.Width = orderHeaderIcon.Height = 25;
-            orderHeaderIcon.SetResourceReference(LucideIcon.DataProperty, title == "受注登録" ? "IconOrder" : "IconClipboardPlus");
-            orderHeaderIcon.SetResourceReference(LucideIcon.StrokeProperty, "ThemeOrderEntryAccent");
-            orderHeaderIcon.Visibility = Visibility.Visible;
+            mainHeaderTitle.FontSize = 18;
             status.Visibility = Visibility.Collapsed;
             orderEntrySession.Content = OrderEntrySession.Create();
             orderEntrySession.Visibility = Visibility.Visible;
@@ -414,8 +410,6 @@ public partial class F_Main : Window
         mainHeader.BorderBrush = (Brush)FindResource("ThemeBorder");
         mainHeaderTitle.Foreground = (Brush)FindResource("ThemeText");
         mainHeaderTitle.FontSize = 18;
-        orderHeaderIcon.Visibility = Visibility.Collapsed;
-        orderHeaderSystemTitle.Visibility = Visibility.Collapsed;
         orderHeaderRegisterButton.Visibility = Visibility.Collapsed;
         purchaseHeaderRegisterButton.Visibility = Visibility.Collapsed;
         employeeHeaderRegisterButton.Visibility = Visibility.Collapsed;

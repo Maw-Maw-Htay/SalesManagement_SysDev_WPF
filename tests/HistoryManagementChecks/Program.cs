@@ -130,8 +130,8 @@ internal static class Program
         Check(historyButton.ActualHeight == shipmentButton.ActualHeight
             && historyButton.ActualHeight == 36,
             "history uses the same compact row height as shipment navigation");
-        Check(historyIcon.ActualWidth == 18 && historyIcon.ActualHeight == 18,
-            "history uses the standard 18-pixel sidebar icon size");
+        Check(historyIcon.ActualWidth == 20 && historyIcon.ActualHeight == 20,
+            "history uses the standard 20-pixel sidebar icon size");
         Check(ReferenceEquals(historyButton.Style.BasedOn, navigationStyle),
             "history inherits the shared sidebar hover, selected, spacing and foreground styles");
         Check(historyButton.ToolTip as string == "履歴管理"

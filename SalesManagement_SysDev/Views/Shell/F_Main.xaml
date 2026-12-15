@@ -3,17 +3,17 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="clr-namespace:SalesManagement_SysDev"
         xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
-        Title="販売管理システム" Width="1100" Height="760" MinWidth="760" MinHeight="540" Style="{StaticResource {x:Type Window}}"
+        Title="ホーム" Width="1100" Height="760" MinWidth="760" MinHeight="540" Style="{StaticResource {x:Type Window}}"
         WindowStyle="None" ResizeMode="CanResize" WindowStartupLocation="CenterScreen" FontFamily="{StaticResource TypographyFontFamily}" Background="{StaticResource ThemeCanvas}" FontSize="{StaticResource TypographyBodySize}" FontWeight="{StaticResource TypographyRegular}">
     <shell:WindowChrome.WindowChrome>
-        <shell:WindowChrome CaptionHeight="50" ResizeBorderThickness="6" GlassFrameThickness="0"
+        <shell:WindowChrome CaptionHeight="48" ResizeBorderThickness="6" GlassFrameThickness="0"
                             CornerRadius="0" UseAeroCaptionButtons="False" />
     </shell:WindowChrome.WindowChrome>
     <Window.Resources>
         <Style x:Key="CaptionButton" TargetType="Button">
             <Setter Property="shell:WindowChrome.IsHitTestVisibleInChrome" Value="True" />
             <Setter Property="Width" Value="46" />
-            <Setter Property="Height" Value="50" />
+            <Setter Property="Height" Value="48" />
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="Foreground" Value="{StaticResource ThemePrimary}" />
             <Setter Property="BorderThickness" Value="0" />
@@ -90,12 +90,11 @@
             </Style.Triggers>
         </Style>
         <Style x:Key="SidebarToggleButton" TargetType="Button">
-            <Setter Property="Width" Value="36" />
-            <Setter Property="Height" Value="36" />
+            <Setter Property="Width" Value="32" />
+            <Setter Property="Height" Value="32" />
             <Setter Property="Background" Value="Transparent" />
-            <Setter Property="Foreground" Value="{StaticResource ThemeSidebarForeground}" />
-            <Setter Property="BorderBrush" Value="{StaticResource ThemeIconSidebar}" />
-            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Foreground" Value="{StaticResource ThemePrimary}" />
+            <Setter Property="BorderThickness" Value="0" />
             <Setter Property="HorizontalAlignment" Value="Left" />
             <Setter Property="VerticalAlignment" Value="Center" />
             <Setter Property="Cursor" Value="Hand" />
@@ -107,7 +106,7 @@
                         <Setter Property="Template">
                             <Setter.Value>
                                 <ControlTemplate TargetType="Control">
-                                    <Border Margin="-2" CornerRadius="10" BorderBrush="{StaticResource ThemeIconSidebar}" BorderThickness="1" Opacity="0.75" />
+                                    <Border Margin="-2" CornerRadius="6" BorderBrush="{StaticResource ThemePrimary}" BorderThickness="1" />
                                 </ControlTemplate>
                             </Setter.Value>
                         </Setter>
@@ -123,7 +122,10 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="toggleBorder" Property="Background" Value="{StaticResource ThemeSidebarActive}" />
+                                <Setter TargetName="toggleBorder" Property="Background" Value="{StaticResource ThemeSubtle}" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="toggleBorder" Property="Background" Value="{StaticResource ThemeBorder}" />
                             </Trigger>
                             <DataTrigger Binding="{Binding IsSidebarExpanded}" Value="False">
                                 <Setter TargetName="toggleIcon" Property="Data" Value="{StaticResource SidebarChevronRight}" />
@@ -149,7 +151,7 @@
         <Style x:Key="SidebarCategoryLabel" TargetType="TextBlock" BasedOn="{StaticResource SidebarExpandedContent}">
             <Setter Property="FontSize" Value="{StaticResource TypographySidebarCategorySize}" />
             <Setter Property="FontWeight" Value="{StaticResource TypographySemiBold}" />
-            <Setter Property="Foreground" Value="{StaticResource ThemeSidebarForeground}" />
+            <Setter Property="Foreground" Value="{StaticResource ThemeSidebarMuted}" />
             <Setter Property="Height" Value="20" />
             <Setter Property="VerticalAlignment" Value="Center" />
             <Setter Property="Margin" Value="16,0,8,0" />
@@ -227,7 +229,7 @@
             </Setter>
         </Style>
         <Style x:Key="SidebarScrollBar" TargetType="ScrollBar">
-            <Setter Property="Width" Value="12" />
+            <Setter Property="Width" Value="6" />
             <Setter Property="Background" Value="{StaticResource ThemeSidebar}" />
             <Setter Property="Template">
                 <Setter.Value>
@@ -241,7 +243,7 @@
                                     <Thumb MinHeight="28">
                                         <Thumb.Template>
                                             <ControlTemplate TargetType="Thumb">
-                                                <Border x:Name="ThumbSurface" Background="{StaticResource ThemeSidebarMuted}" CornerRadius="5" Margin="2,1" />
+                                                <Border x:Name="ThumbSurface" Background="{StaticResource ThemeSidebarMuted}" CornerRadius="3" Margin="1,1" />
                                                 <ControlTemplate.Triggers>
                                                     <Trigger Property="IsMouseOver" Value="True">
                                                         <Setter TargetName="ThumbSurface" Property="Background" Value="{StaticResource ThemeSecondary}" />
@@ -268,17 +270,16 @@
       <Grid x:Name="shellLayout">
         <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
         <Grid x:Name="captionHeader" Grid.Row="0" Background="{StaticResource ThemeSurface}"
-              Height="50" Panel.ZIndex="2" TextElement.Foreground="{StaticResource ThemeText}">
+              Height="48" Panel.ZIndex="2" TextElement.Foreground="{StaticResource ThemeText}">
             <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-            <DockPanel VerticalAlignment="Center" Margin="16,0,0,0">
-                <Image DockPanel.Dock="Left" Width="21" Height="21" Margin="0,0,9,0"
+            <DockPanel VerticalAlignment="Center" Margin="8,0,0,0" LastChildFill="True">
+                <Button x:Name="sidebarToggleButton" DockPanel.Dock="Left" Margin="0,0,8,0"
+                        DataContext="{Binding DataContext, ElementName=mainSidebar}"
+                        shell:WindowChrome.IsHitTestVisibleInChrome="True"
+                        Command="{Binding ToggleSidebarCommand}" Style="{StaticResource SidebarToggleButton}" />
+                <Image DockPanel.Dock="Left" Width="24" Height="24" Margin="0,0,10,0"
                        Source="{Binding Icon, RelativeSource={RelativeSource AncestorType=Window}}" />
-                <TextBlock DockPanel.Dock="Left" Text="販売管理システム" FontSize="14"
-                           FontWeight="{StaticResource TypographySemiBold}" VerticalAlignment="Center" />
-                <Border DockPanel.Dock="Left" Width="1" Height="20" Margin="12,0" Background="{StaticResource ThemeBorder}" />
-                <local:LucideIcon x:Name="orderHeaderIcon" Data="{StaticResource IconClipboardPlus}" Width="21" Height="21"
-                                  Stroke="{StaticResource ThemePrimary}" Margin="0,0,7,0" Visibility="Collapsed" />
-                <TextBlock x:Name="mainHeaderTitle" Text="ホーム" FontSize="16" FontWeight="{StaticResource TypographySemiBold}"
+                <TextBlock x:Name="mainHeaderTitle" Text="ホーム" FontSize="18" FontWeight="{StaticResource TypographySemiBold}"
                            VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
             </DockPanel>
             <ContentPresenter x:Name="captionSession" Grid.Column="1" VerticalAlignment="Center" Margin="12,0"
@@ -329,11 +330,10 @@
             </Border.DataContext>
             <Border.Style>
                 <Style TargetType="Border">
-                    <Setter Property="Width" Value="240" />
+                    <Setter Property="Width" Value="220" />
                     <Setter Property="Background" Value="{StaticResource ThemeSidebar}" />
                     <Style.Triggers>
                         <DataTrigger Binding="{Binding Title, RelativeSource={RelativeSource AncestorType=Window}}" Value="受注登録">
-                            <Setter Property="Width" Value="184" />
                             <Setter Property="Background" Value="{DynamicResource ThemeOrderEntryNavy}" />
                         </DataTrigger>
                         <DataTrigger Binding="{Binding Title, RelativeSource={RelativeSource AncestorType=Window}}" Value="受注更新">
@@ -346,27 +346,17 @@
                 </Style>
             </Border.Style>
             <DockPanel>
-                <StackPanel DockPanel.Dock="Top" Margin="0,10,0,8">
-                    <Grid Margin="10,0" Height="44">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
-                        <Button x:Name="sidebarToggleButton" Command="{Binding ToggleSidebarCommand}" Style="{StaticResource SidebarToggleButton}" />
-                        <TextBlock Grid.Column="1" Text="販売管理システム" Foreground="{StaticResource ThemeSidebarForeground}"
-                                   FontSize="14" FontWeight="{StaticResource TypographySemiBold}" VerticalAlignment="Center"
-                                   TextTrimming="CharacterEllipsis" Style="{StaticResource SidebarLabel}" Margin="12,0,0,0" />
-                    </Grid>
+                <StackPanel DockPanel.Dock="Top" Margin="0,4,0,0">
                     <Button x:Name="homeButton" Click="Home_Click" Style="{StaticResource NavigationButton}" ToolTip="ホーム" AutomationProperties.Name="ホーム" Tag="Active">
                         <StackPanel Orientation="Horizontal">
-                            <local:LucideIcon Data="{StaticResource IconHome}" Width="18" Height="18" Style="{StaticResource SidebarIcon}" />
+                            <local:LucideIcon Data="{StaticResource IconHome}" Width="20" Height="20" Style="{StaticResource SidebarIcon}" />
                             <TextBlock Text="ホーム" Style="{StaticResource SidebarLabel}" />
                         </StackPanel>
                     </Button>
                 </StackPanel>
                 <Button x:Name="accountButton" DockPanel.Dock="Bottom" Click="LoginManagement_Click" Style="{StaticResource NavigationButton}" ToolTip="アカウント設定" AutomationProperties.Name="アカウント設定">
                     <StackPanel Orientation="Horizontal">
-                        <local:LucideIcon Data="{StaticResource IconCustomer}" Width="18" Height="18" Style="{StaticResource SidebarIcon}" />
+                        <local:LucideIcon Data="{StaticResource IconCustomer}" Width="20" Height="20" Style="{StaticResource SidebarIcon}" />
                         <TextBlock Text="アカウント設定" Style="{StaticResource SidebarLabel}" />
                     </StackPanel>
                 </Button>
@@ -374,20 +364,17 @@
                     <TextBlock Text="設定" Style="{StaticResource SidebarCategoryLabel}" />
                 </StackPanel>
                 <Border DockPanel.Dock="Bottom" Height="1" Background="{StaticResource ThemeSidebarSeparator}" Margin="16,8,16,8" />
-                <ScrollViewer Background="{Binding Background, ElementName=mainSidebar}" HorizontalScrollBarVisibility="Disabled">
+                <ScrollViewer Background="{Binding Background, ElementName=mainSidebar}" HorizontalScrollBarVisibility="Disabled"
+                              VerticalScrollBarVisibility="Auto">
                     <ScrollViewer.Template>
                         <ControlTemplate TargetType="ScrollViewer">
                             <Grid Background="{TemplateBinding Background}">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <ScrollContentPresenter x:Name="PART_ScrollContentPresenter" Grid.Column="0"
+                                <ScrollContentPresenter x:Name="PART_ScrollContentPresenter"
                                                         Content="{TemplateBinding Content}"
                                                         ContentTemplate="{TemplateBinding ContentTemplate}"
                                                         CanContentScroll="{TemplateBinding CanContentScroll}"
                                                         Margin="{TemplateBinding Padding}" />
-                                <ScrollBar x:Name="PART_VerticalScrollBar" Grid.Column="1"
+                                <ScrollBar x:Name="PART_VerticalScrollBar" HorizontalAlignment="Right" Panel.ZIndex="1"
                                            Style="{StaticResource SidebarScrollBar}" Background="{TemplateBinding Background}"
                                            Orientation="Vertical"
                                            Maximum="{TemplateBinding ScrollableHeight}"
@@ -397,16 +384,6 @@
                             </Grid>
                         </ControlTemplate>
                     </ScrollViewer.Template>
-                    <ScrollViewer.Style>
-                        <Style TargetType="ScrollViewer">
-                            <Setter Property="VerticalScrollBarVisibility" Value="Auto" />
-                            <Style.Triggers>
-                                <DataTrigger Binding="{Binding IsSidebarExpanded}" Value="False">
-                                    <Setter Property="VerticalScrollBarVisibility" Value="Hidden" />
-                                </DataTrigger>
-                            </Style.Triggers>
-                        </Style>
-                    </ScrollViewer.Style>
                     <ItemsControl ItemsSource="{Binding MenuItems}" Margin="0,0,0,4">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
@@ -440,9 +417,9 @@
                                         </Button.Style>
                                         <Grid ClipToBounds="False">
                                             <StackPanel x:Name="HorizontalNavigationContent" Orientation="Horizontal" ClipToBounds="False">
-                                                <Grid Width="18" Height="18" ClipToBounds="False">
+                                                <Grid Width="20" Height="20" ClipToBounds="False">
                                                     <local:LucideIcon Data="{Binding IconName, Converter={StaticResource SidebarIconResource}}"
-                                                                  Width="18" Height="18" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                                  Width="20" Height="20" HorizontalAlignment="Center" VerticalAlignment="Center"
                                                                   Style="{StaticResource SidebarIcon}" />
                                                     <Border Panel.ZIndex="1" HorizontalAlignment="Right" VerticalAlignment="Top"
                                                         Margin="0,-4,-6,0" MinWidth="16" Height="16" Padding="3,0"
@@ -586,7 +563,6 @@
                                 <TextBlock Text="発注登録" VerticalAlignment="Center" />
                             </StackPanel>
                         </Button>
-                        <TextBlock x:Name="orderHeaderSystemTitle" Text="販売・在庫管理システム" Foreground="White" Margin="24,0,0,0" VerticalAlignment="Center" FontSize="14" FontWeight="{StaticResource TypographyMedium}" Visibility="Collapsed" />
                         <ContentPresenter x:Name="orderEntrySession" DockPanel.Dock="Right" Visibility="Collapsed" VerticalAlignment="Center"
                                           ContentTemplate="{DynamicResource OrderEntrySessionHeader}">
                             <ContentPresenter.Resources>

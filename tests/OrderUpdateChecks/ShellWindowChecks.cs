@@ -31,6 +31,28 @@ internal static partial class Program
             && Descendants<TextBlock>(caption).Any(text => text.Text == "北大阪営業所"),
             "title bar shows the current page and logged-in employee details");
 
+        var toggle = (Button)shell.FindName("sidebarToggleButton")!;
+        var sidebar = (FrameworkElement)shell.FindName("mainSidebar")!;
+        var sidebarModel = (SidebarViewModel)sidebar.DataContext;
+        var titlePosition = title.TransformToAncestor(caption).Transform(new Point());
+        Check(caption.Height == 48 && toggle.Width == 32 && toggle.Height == 32
+            && !Descendants<TextBlock>(caption).Any(text => text.Text == "販売管理システム")
+            && sidebar.ActualWidth == 220 && toggle.Command != null,
+            "compact title bar and expanded sidebar use the shared layout");
+        toggle.Command!.Execute(null);
+        FlushBindings();
+        shell.UpdateLayout();
+        Check(!sidebarModel.IsSidebarExpanded && sidebar.ActualWidth == 56
+            && title.TransformToAncestor(caption).Transform(new Point()) == titlePosition
+            && Equals(toggle.ToolTip, "サイドバーを展開する"),
+            "title bar toggle collapses the sidebar without moving the title");
+        toggle.Command.Execute(null);
+        FlushBindings();
+        shell.UpdateLayout();
+        Check(sidebarModel.IsSidebarExpanded && sidebar.ActualWidth == 220
+            && title.TransformToAncestor(caption).Transform(new Point()) == titlePosition,
+            "title bar toggle restores the expanded sidebar");
+
         var showPage = typeof(F_Main).GetMethod("ShowBusinessView", BindingFlags.Instance | BindingFlags.NonPublic)!;
         CheckRegistrationToolbars(shell, showPage);
         CheckRemainingManagementLayouts(shell, showPage);
