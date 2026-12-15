@@ -41,24 +41,6 @@ public partial class ShipmentManagementView : UserControl
         StateConfirmedTab.IsChecked = viewModel.SelectedState == ShipmentStateFilter.Confirmed;
         StateAllTab.IsChecked = viewModel.SelectedState == ShipmentStateFilter.All;
     }
-    private void QuickSearchRow_SizeChanged(object sender, SizeChangedEventArgs e)
-    {
-        var wrapActions = e.NewSize.Width < 720;
-        Grid.SetRow(SearchActions, wrapActions ? 1 : 0);
-        Grid.SetColumn(SearchActions, wrapActions ? 0 : 1);
-        Grid.SetColumnSpan(QuickSearchField, wrapActions ? 2 : 1);
-        SearchActions.Margin = new Thickness(0, wrapActions ? 6 : 0, 0, 0);
-    }
-
-    private void StatusFiltersRow_SizeChanged(object sender, SizeChangedEventArgs e)
-    {
-        var wrapActions = e.NewSize.Width < 820;
-        Grid.SetRow(StatusActions, wrapActions ? 1 : 0);
-        Grid.SetColumn(StatusActions, wrapActions ? 0 : 1);
-        Grid.SetColumnSpan(StatusActions, wrapActions ? 2 : 1);
-        StatusActions.Margin = new Thickness(0, wrapActions ? 6 : 0, 0, 0);
-    }
-
     private async void Detail_Click(object sender, RoutedEventArgs e)
     {
         e.Handled = true;

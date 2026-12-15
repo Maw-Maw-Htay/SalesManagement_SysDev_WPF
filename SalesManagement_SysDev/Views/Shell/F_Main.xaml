@@ -530,6 +530,21 @@
                                 <Setter Property="BorderThickness" Value="0" />
                                 <Setter Property="Padding" Value="0" />
                             </DataTrigger>
+                            <DataTrigger Binding="{Binding Title, RelativeSource={RelativeSource AncestorType=Window}}" Value="売上管理">
+                                <Setter Property="Height" Value="0" />
+                                <Setter Property="BorderThickness" Value="0" />
+                                <Setter Property="Padding" Value="0" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding Title, RelativeSource={RelativeSource AncestorType=Window}}" Value="在庫管理">
+                                <Setter Property="Height" Value="0" />
+                                <Setter Property="BorderThickness" Value="0" />
+                                <Setter Property="Padding" Value="0" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding Title, RelativeSource={RelativeSource AncestorType=Window}}" Value="履歴管理">
+                                <Setter Property="Height" Value="0" />
+                                <Setter Property="BorderThickness" Value="0" />
+                                <Setter Property="Padding" Value="0" />
+                            </DataTrigger>
                         </Style.Triggers>
                     </Style>
                 </Border.Style>

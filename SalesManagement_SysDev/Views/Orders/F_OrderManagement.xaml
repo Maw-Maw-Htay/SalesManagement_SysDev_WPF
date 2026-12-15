@@ -73,15 +73,9 @@
                 <RowDefinition Height="*" />
             </Grid.RowDefinitions>
 
-            <Grid x:Name="quickSearchRow" Grid.Row="0" Margin="0,0,0,8">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                </Grid.RowDefinitions>
+            <local:SearchToolbarGrid x:Name="quickSearchRow" Grid.Row="0" Margin="0,0,0,8">
+
+
                 <Border x:Name="quickSearchField" Grid.Row="0" Grid.Column="0" Background="Transparent" BorderThickness="0" CornerRadius="0" MinHeight="38">
                     <local:SearchBarControl x:Name="search" Text="{Binding QuickSearchText, UpdateSourceTrigger=PropertyChanged}"
                                             Placeholder="受注番号・顧客ID・顧客名で検索..."
@@ -130,7 +124,7 @@
                     </Button>
                     <ContentControl x:Name="RegistrationActionHost" Style="{StaticResource ManagementToolbarRegistrationHost}" />
                 </StackPanel>
-            </Grid>
+            </local:SearchToolbarGrid>
             <Border x:Name="filtersCard" Grid.Row="2" Background="{StaticResource OrderSurface}" BorderBrush="{StaticResource OrderDivider}" BorderThickness="1" CornerRadius="8" Padding="12" Margin="0,0,0,8"
                     Visibility="{Binding IsFiltersExpanded, Converter={StaticResource OrderBooleanVisibility}}">
                 <ScrollViewer x:Name="filterScroller" MaxHeight="260" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" PanningMode="VerticalOnly">

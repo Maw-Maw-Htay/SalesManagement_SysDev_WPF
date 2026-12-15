@@ -15,7 +15,7 @@
 
             </Style>
             <Style x:Key="ProductCell" TargetType="TextBlock" BasedOn="{StaticResource TableText}">
-                <Setter Property="Margin" Value="8,0"/>
+                <Setter Property="Margin" Value="12,0" />
             </Style>
             <Style x:Key="StatusFilterButtonProductVisible" TargetType="Button" BasedOn="{StaticResource StatusFilterButton}">
                 <Setter Property="Foreground" Value="{StaticResource ThemeSuccessText}"/>
@@ -36,16 +36,16 @@
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/>
         </Grid.RowDefinitions>
-        <Grid Margin="0,0,0,8" x:Name="QuickSearchRow" SizeChanged="QuickSearchRow_SizeChanged">
-            <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
-            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+        <local:SearchToolbarGrid Margin="0,0,0,8" x:Name="QuickSearchRow">
+
+
             <Border Style="{StaticResource ManagementSearchFrame}" x:Name="QuickSearchField">
                 <Grid>
-                    <TextBox x:Name="QuickSearchBox" Text="{Binding QuickSearch, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource FilterInput}" AutomationProperties.Name="商品コード・商品名・カテゴリで検索" Height="38" Padding="38,4,36,4" FontSize="13" BorderThickness="0" Background="Transparent" />
+                    <TextBox x:Name="QuickSearchBox" Text="{Binding QuickSearch, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="商品コード・商品名・カテゴリで検索"  Style="{StaticResource ManagementSearchInput}" />
                     <local:LucideIcon Data="{StaticResource IconSearch}" HorizontalAlignment="Left" Margin="12,0,0,0"
                                       Stroke="{StaticResource OrderSecondaryText}" IsHitTestVisible="False" Width="17" Height="17" />
                     <TextBlock Text="商品コード・商品名・カテゴリで検索..." Foreground="{StaticResource OrderSecondaryText}" VerticalAlignment="Center"
-                               Margin="40,0,38,0" IsHitTestVisible="False" TextTrimming="CharacterEllipsis">
+                               Margin="40,0,38,0" IsHitTestVisible="False" TextTrimming="CharacterEllipsis" FontSize="13">
                         <TextBlock.Style>
                             <Style TargetType="TextBlock">
                                 <Setter Property="Visibility" Value="Collapsed"/>
@@ -98,9 +98,9 @@
                 </Button>
                 <ContentControl x:Name="RegistrationActionHost" Style="{StaticResource ManagementToolbarRegistrationHost}" />
             </StackPanel>
-        </Grid>
-        <Border Grid.Row="1" Background="{StaticResource OrderSurface}" BorderBrush="{StaticResource OrderDivider}" BorderThickness="1"
-                CornerRadius="8" Padding="8,8,8,1" Margin="0,0,0,8" Visibility="{Binding IsFiltersExpanded, Converter={StaticResource BooleanVisibility}}">
+        </local:SearchToolbarGrid>
+        <Border Background="{StaticResource OrderSurface}" BorderBrush="{StaticResource OrderDivider}" BorderThickness="1"
+                CornerRadius="8" Padding="8,8,8,1" Margin="0,0,0,8" Visibility="{Binding IsFiltersExpanded, Converter={StaticResource BooleanVisibility}}" Grid.Row="2">
             <DockPanel>
                 <Button DockPanel.Dock="Bottom" Content="条件クリア" Style="{StaticResource OrderToolbarButton}" Command="{Binding SearchUi.ClearCommand}"
                         HorizontalAlignment="Right" Height="34" IsEnabled="{Binding HasConditions}" Margin="4,3,4,6"/>
@@ -168,7 +168,7 @@
                 </ScrollViewer>
             </DockPanel>
         </Border>
-        <StackPanel Grid.Row="2" Margin="0,0,0,8">
+        <StackPanel Margin="0,0,0,8" Grid.Row="1">
             <ItemsControl ItemsSource="{Binding ActiveFilterChips}" Style="{StaticResource ManagementSearchFilterChips}"
                           AutomationProperties.Name="商品検索条件"/>
             <StackPanel Orientation="Horizontal">

@@ -227,12 +227,6 @@ public sealed partial class F_OrderManagement
     private void OrderRootSizeChanged(object sender, SizeChangedEventArgs e)
     {
         CloseRowMenu();
-        var wrapQuickSearch = e.NewSize.Width < 560;
-        Grid.SetRow(searchActions, wrapQuickSearch ? 1 : 0);
-        Grid.SetColumn(searchActions, wrapQuickSearch ? 0 : 1);
-        Grid.SetColumnSpan(searchActions, wrapQuickSearch ? 2 : 1);
-        Grid.SetColumnSpan(quickSearchField, wrapQuickSearch ? 2 : 1);
-        searchActions.Margin = wrapQuickSearch ? new Thickness(0, 6, 0, 0) : new Thickness(8, 0, 0, 0);
         var wrapActions = e.NewSize.Width < 760;
         Grid.SetRow(listActions, wrapActions ? 1 : 0);
         Grid.SetColumn(listActions, wrapActions ? 0 : 1);

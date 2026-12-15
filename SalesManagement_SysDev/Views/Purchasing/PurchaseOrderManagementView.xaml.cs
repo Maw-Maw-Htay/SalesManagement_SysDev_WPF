@@ -40,9 +40,6 @@ public partial class PurchaseOrderManagementView : UserControl
     }
 
     private async void Reload_Click(object sender, RoutedEventArgs e) => await viewModel.LoadAsync();
-    private void QuickSearchRow_SizeChanged(object sender, SizeChangedEventArgs e) =>
-        ManagementToolbarLayout.Reflow(QuickSearchRow, QuickSearchField, SearchActions);
-
     private void ToggleFilters_Click(object sender, RoutedEventArgs e) => viewModel.ToggleFilters();
     private void ClearConditions_Click(object sender, RoutedEventArgs e)
     {

@@ -51,17 +51,17 @@
                 </Style.Triggers>
             </Style>
             <Style x:Key="OrderCustomerCell" TargetType="TextBlock" BasedOn="{StaticResource TableText}">
-                <Setter Property="Margin" Value="8,0" />
+                <Setter Property="Margin"  Value="12,0" />
                 <Setter Property="ToolTip" Value="{Binding Customer}" />
             </Style>
             <Style x:Key="OrderOfficeCell" TargetType="TextBlock" BasedOn="{StaticResource OrderCustomerCell}">
                 <Setter Property="ToolTip" Value="{Binding Office}" />
             </Style>
             <Style x:Key="ChumonCenterCell" TargetType="TextBlock" BasedOn="{StaticResource TableCenter}">
-                <Setter Property="Margin" Value="4,0" />
+                <Setter Property="Margin"  Value="12,0" />
             </Style>
             <Style x:Key="ChumonNumberCell" TargetType="TextBlock" BasedOn="{StaticResource TableNumber}">
-                <Setter Property="Margin" Value="4,0,8,0" />
+                <Setter Property="Margin"  Value="12,0" />
             </Style>
             <Style x:Key="ChumonHeader" TargetType="DataGridColumnHeader" BasedOn="{StaticResource OrderTableHeader}">
 
@@ -137,15 +137,9 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <Grid x:Name="QuickSearchRow" Grid.Row="0" Margin="0,0,0,8" SizeChanged="QuickSearchRow_SizeChanged">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
-            <Grid.RowDefinitions>
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
-            </Grid.RowDefinitions>
+        <local:SearchToolbarGrid x:Name="QuickSearchRow" Grid.Row="0" Margin="0,0,0,8">
+
+
 
             <Border x:Name="QuickSearchField" Grid.Row="0" Grid.Column="0" Background="Transparent" BorderThickness="0" CornerRadius="0" MinHeight="40">
                 <local:SearchBarControl x:Name="QuickSearch" Text="{Binding QuickSearchText, UpdateSourceTrigger=PropertyChanged}"
@@ -155,7 +149,7 @@
             </Border>
 
             <StackPanel x:Name="SearchActions" Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                <Button x:Name="ToggleFiltersButton" Click="ToggleFilters_Click" Style="{StaticResource OrderToolbarButton}" Margin="8,0,8,0" ToolTip="{Binding FiltersToggleLabel}" AutomationProperties.Name="詳細条件" Height="40" FontSize="13">
+                <Button x:Name="ToggleFiltersButton" Click="ToggleFilters_Click" Style="{StaticResource OrderToolbarButton}" Margin="0,0,8,0" ToolTip="{Binding FiltersToggleLabel}" AutomationProperties.Name="詳細条件" Height="40" FontSize="13">
                     <StackPanel Orientation="Horizontal">
                         <local:LucideIcon Data="{StaticResource IconOrderFilter}" Width="15" Height="15"
                                           Stroke="{StaticResource OrderText}" Margin="0,0,6,0" />
@@ -183,7 +177,7 @@
                     </StackPanel>
                 </Button>
             </StackPanel>
-        </Grid>
+        </local:SearchToolbarGrid>
 
         <Border Grid.Row="2" Background="{StaticResource OrderSurface}" BorderBrush="{StaticResource OrderDivider}"
                 BorderThickness="1" CornerRadius="8" Padding="12" Margin="0,0,0,8"

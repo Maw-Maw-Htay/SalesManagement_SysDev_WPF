@@ -66,15 +66,6 @@ public partial class OrderManagementView : UserControl
             tabs[i].IsChecked = i == active;
     }
 
-    private void QuickSearchRow_SizeChanged(object sender, SizeChangedEventArgs e)
-    {
-        var wrapActions = e.NewSize.Width < 465;
-        Grid.SetRow(SearchActions, wrapActions ? 1 : 0);
-        Grid.SetColumn(SearchActions, wrapActions ? 0 : 1);
-        Grid.SetColumnSpan(QuickSearchField, wrapActions ? 2 : 1);
-        SearchActions.Margin = new Thickness(0, wrapActions ? 6 : 0, 0, 0);
-    }
-
     private void OrderView_SizeChanged(object sender, SizeChangedEventArgs e)
     {
         AdvancedFields.Columns = e.NewSize.Width < 690 ? 2 : 4;

@@ -49,16 +49,6 @@ public partial class OutboundManagementView : UserControl
     private void View_SizeChanged(object sender, SizeChangedEventArgs e)
     {
         FilterFields.Columns = e.NewSize.Width < 620 ? 2 : 4;
-        FilterScroll.MaxHeight = Math.Clamp(e.NewSize.Height - 430, 50, 195);
-    }
-
-    private void StatusRow_SizeChanged(object sender, SizeChangedEventArgs e)
-    {
-        var wrap = e.NewSize.Width < 525;
-        Grid.SetRow(HistoryButton, wrap ? 1 : 0);
-        Grid.SetColumn(HistoryButton, wrap ? 0 : 1);
-        Grid.SetColumnSpan(HistoryButton, wrap ? 2 : 1);
-        Grid.SetColumnSpan(StatusTabs, wrap ? 2 : 1);
     }
 
     private void ClearQuickSearch_Click(object sender, RoutedEventArgs e)

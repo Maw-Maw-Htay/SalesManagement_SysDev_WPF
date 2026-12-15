@@ -21,9 +21,6 @@ public partial class CustomerManagementView : UserControl
         UpdateTabVisuals(viewModel.ActiveTab);
     }
 
-    private void QuickSearchRow_SizeChanged(object sender, SizeChangedEventArgs e) =>
-        ManagementToolbarLayout.Reflow(QuickSearchRow, QuickSearchField, SearchActions);
-
     private void AllTab_Click(object sender, RoutedEventArgs e) => SelectTab(CustomerStatusTab.All);
     private void VisibleTab_Click(object sender, RoutedEventArgs e) => SelectTab(CustomerStatusTab.Visible);
     private void HiddenTab_Click(object sender, RoutedEventArgs e) => SelectTab(CustomerStatusTab.Hidden);

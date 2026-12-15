@@ -177,18 +177,17 @@ public partial class HistoryManagementView : UserControl
 
     private void AddModuleTab(HistoryModule module)
     {
-        var icon = new LucideIcon { Data = (Geometry)FindResource("IconHistory"), Width = 13, Height = 13,
-            Tag = AppTheme.SecondaryText, Margin = new Thickness(0,0,4,0), Style = (Style)FindResource("StatusTabIcon") };
-        var label = new TextBlock { Text = module.Label, Tag = AppTheme.SecondaryText, VerticalAlignment = VerticalAlignment.Center,
-            Style = (Style)FindResource("StatusTabColoredText") };
-        var count = new TextBlock { Text = "", Tag = AppTheme.Primary, VerticalAlignment = VerticalAlignment.Center,
-            FontSize = 11, Style = (Style)FindResource("StatusTabColoredText") };
-        var countBadge = new Border { Child = count, Tag = AppTheme.PaleBlue, CornerRadius = new CornerRadius(8),
-            Padding = new Thickness(5,0,5,0), Margin = new Thickness(4,0,0,0), VerticalAlignment = VerticalAlignment.Center,
-            Style = (Style)FindResource("StatusTabCountBadge"), Visibility = Visibility.Collapsed };
+        var icon = new LucideIcon { Data = (Geometry)FindResource("IconHistory"), Width = 16, Height = 16,
+            Margin = new Thickness(0, 0, 8, 0), Style = (Style)FindResource("Issue45TabIcon") };
+        var label = new TextBlock { Text = module.Label, VerticalAlignment = VerticalAlignment.Center,
+            Style = (Style)FindResource("Issue45TabText") };
+        var count = new TextBlock { Text = "", VerticalAlignment = VerticalAlignment.Center,
+            Style = (Style)FindResource("ManagementStatusCountText") };
+        var countBadge = new Border { Child = count, Style = (Style)FindResource("ManagementStatusCount"),
+            Visibility = Visibility.Collapsed };
         var header = new StackPanel { Orientation = Orientation.Horizontal };
         header.Children.Add(icon); header.Children.Add(label); header.Children.Add(countBadge);
-        var item = new MenuItem { Header = header, Style = (Style)FindResource("StatusMenuItem"), Tag = module,
+        var item = new MenuItem { Header = header, Style = (Style)FindResource("Issue45StatusTab"), Tag = module,
             ToolTip = module.Key == HistoryManagementService.MasterModule && module.HasAuditSource
                 ? "社員登録・所属／権限変更。顧客・商品マスタの変更は未記録です。"
                 : module.HasAuditSource ? module.Label + "の操作履歴" : "操作履歴は記録されていません" };
@@ -216,8 +215,14 @@ public partial class HistoryManagementView : UserControl
         for (var i = start; i < Math.Min(start + 3, pages); i++)
         {
             var target = i;
-            var button = new Button { Content = i + 1, MinWidth = 30, Padding = new Thickness(5,3,5,3), Margin = new Thickness(0,0,4,0),
-                Style = (Style)FindResource(i == index ? "ThemePrimaryButton" : "OrderToolbarButton"), IsTabStop = i != index };
+            var button = new Button { Content = i + 1, MinWidth = 30, Height = 30, FontSize = 12, Padding = new Thickness(6,2,6,2), Margin = new Thickness(2,0,2,0),
+                Style = (Style)FindResource("OrderPageButton"), IsTabStop = i != index };
+            if (i == index)
+            {
+                button.Background = (Brush)FindResource("OrderListTabActive");
+                button.BorderBrush = button.Background;
+                button.Foreground = Brushes.White;
+            }
             AutomationProperties.SetName(button, $"{i + 1}ページ{(i == index ? "（表示中）" : "")}");
             button.Click += (_, _) => { if (target != pageIndex) { pageIndex = target; _ = ReloadAsync(); } };
             PageButtons.Children.Add(button);

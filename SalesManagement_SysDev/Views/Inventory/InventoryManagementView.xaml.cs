@@ -146,23 +146,6 @@ public partial class InventoryManagementView : UserControl
     {
         SummaryCards.Columns = e.NewSize.Width < 535 && e.NewSize.Height >= 520 ? 2 : 4;
         AdvancedFilters.Columns = e.NewSize.Width < 610 ? 2 : 3;
-        FiltersScroll.MaxHeight = Math.Clamp(e.NewSize.Height - 385, 44, 130);
-    }
-    private void QuickSearchRow_SizeChanged(object sender, SizeChangedEventArgs e)
-    {
-        var wrapActions = e.NewSize.Width < 430;
-        Grid.SetRow(SearchActions, wrapActions ? 1 : 0);
-        Grid.SetColumn(SearchActions, wrapActions ? 0 : 1);
-        Grid.SetColumnSpan(QuickSearchField, wrapActions ? 2 : 1);
-        SearchActions.Margin = new Thickness(0, wrapActions ? 6 : 0, 0, 0);
-    }
-    private void StatusFiltersRow_SizeChanged(object sender, SizeChangedEventArgs e)
-    {
-        var wrapActions = e.NewSize.Width < 710;
-        Grid.SetRow(StatusActions, wrapActions ? 1 : 0);
-        Grid.SetColumn(StatusActions, wrapActions ? 0 : 1);
-        Grid.SetColumnSpan(StatusActions, wrapActions ? 2 : 1);
-        StatusActions.Margin = new Thickness(0, wrapActions ? 6 : 0, 0, 0);
     }
     private void InventoryGrid_DoubleClick(object sender, MouseButtonEventArgs e)
     {

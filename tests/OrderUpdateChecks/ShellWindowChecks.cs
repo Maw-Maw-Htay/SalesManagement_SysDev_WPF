@@ -33,6 +33,7 @@ internal static partial class Program
 
         var showPage = typeof(F_Main).GetMethod("ShowBusinessView", BindingFlags.Instance | BindingFlags.NonPublic)!;
         CheckRegistrationToolbars(shell, showPage);
+        CheckRemainingManagementLayouts(shell, showPage);
         showPage.Invoke(shell, ["受注履歴", new Grid()]);
         Check(title.Text == "受注履歴", "title bar shows the order history page name");
         showPage.Invoke(shell, ["注文管理", new Grid()]);
@@ -105,7 +106,7 @@ internal static partial class Program
             var search = (FrameworkElement)item.View.FindName("QuickSearchField");
             Check(ReferenceEquals(host.Content, button) && button.Visibility == Visibility.Visible,
                 $"{item.Title} hosts the existing authorized registration button in its toolbar");
-            foreach (var width in new[] { 1000d, 760d })
+            foreach (var width in new[] { 1440d, 1000d, 760d })
             {
                 shell.Width = width;
                 shell.UpdateLayout();
@@ -140,7 +141,7 @@ internal static partial class Program
         var primary = (Button)shell.FindName("orderHeaderRegisterButton");
         var file = (Button)orderWindow.FindName("orderFileButton");
         var orderToolbar = (Grid)orderWindow.FindName("quickSearchRow");
-        foreach (var width in new[] { 1000d, 760d })
+        foreach (var width in new[] { 1440d, 1000d, 760d })
         {
             shell.Width = width;
             shell.UpdateLayout();
@@ -158,6 +159,79 @@ internal static partial class Program
         typeof(F_Main).GetField("activeOrdersWindow", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(shell, null);
         orderWindow.Close();
         shell.Width = 1000;
+    }
+
+    private static void CheckRemainingManagementLayouts(F_Main shell, MethodInfo showPage)
+    {
+        var session = AppSession.Employee;
+        var history = new HistoryManagementView(_ => { });
+        var historyLoaded = typeof(HistoryManagementView).GetMethod("View_Loaded", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        history.Loaded -= (RoutedEventHandler)historyLoaded.CreateDelegate(typeof(RoutedEventHandler), history);
+        AppSession.Employee = null;
+        try
+        {
+            var cases = new (string Title, UserControl View)[]
+            {
+                ("注文管理", (UserControl)CreateToolbarObject(typeof(OrderManagementView),
+                    CreateToolbarObject(typeof(ChumonManagementViewModel), false))),
+                ("売上管理", new SalesManagementView()),
+                ("在庫管理", new InventoryManagementView()),
+                ("入庫管理", (UserControl)CreateToolbarObject(typeof(WarehouseMovementManagementView),
+                    CreateToolbarObject(typeof(WarehouseMovementViewModel), WarehouseMovementKind.Inbound, false))),
+                ("出庫管理", (UserControl)CreateToolbarObject(typeof(OutboundManagementView),
+                    CreateToolbarObject(typeof(WarehouseMovementViewModel), WarehouseMovementKind.Outbound, false))),
+                ("入荷管理", new ArrivalManagementView()),
+                ("出荷管理", new ShipmentManagementView()),
+                ("履歴管理", history)
+            };
+            var inventory = cases.Single(item => item.Title == "在庫管理").View;
+            var inventoryLoaded = typeof(InventoryManagementView).GetMethod("InventoryView_Loaded", BindingFlags.Instance | BindingFlags.NonPublic)!;
+            inventory.Loaded -= (RoutedEventHandler)inventoryLoaded.CreateDelegate(typeof(RoutedEventHandler), inventory);
+            foreach (var item in cases)
+            {
+                var model = item.View.DataContext;
+                var loading = model?.GetType().GetProperty("IsLoading");
+                var timeout = System.Diagnostics.Stopwatch.StartNew();
+                while (loading?.GetValue(model) is true && timeout.ElapsedMilliseconds < 5000) FlushBindings();
+                Check(loading?.GetValue(model) is not true, $"{item.Title} finishes offline initialization");
+                showPage.Invoke(shell, [item.Title, item.View]);
+                foreach (var width in new[] { 1440d, 1000d, 760d })
+                {
+                    shell.Width = width;
+                    shell.UpdateLayout();
+                    FlushBindings();
+                    shell.UpdateLayout();
+                    var toolbar = Descendants<SearchToolbarGrid>(item.View).First();
+                    var leading = (FrameworkElement)toolbar.Children[0];
+                    var actions = (FrameworkElement)toolbar.Children[1];
+                    var searchBounds = leading.TransformToAncestor(toolbar).TransformBounds(new Rect(leading.RenderSize));
+                    var actionBounds = actions.TransformToAncestor(toolbar).TransformBounds(new Rect(actions.RenderSize));
+                    Check(((Border)shell.FindName("mainHeader")).ActualHeight == 0 && toolbar.ActualHeight >= 40 && leading.ActualHeight == 40
+                        && actionBounds.Bottom <= toolbar.ActualHeight + 1,
+                        $"{item.Title} starts with the common toolbar at width {width} (header={((Border)shell.FindName("mainHeader")).ActualHeight}, toolbar={toolbar.ActualHeight}, search={leading.ActualHeight}, actionsBottom={actionBounds.Bottom})");
+                    Check(actionBounds.Right <= toolbar.ActualWidth + 1
+                        && (Grid.GetRow(actions) == 1 ? searchBounds.Bottom <= actionBounds.Top + 1 : searchBounds.Right <= actionBounds.Left + 1),
+                        $"{item.Title} search and actions do not overlap at width {width}");
+                    var table = Descendants<DataGrid>(item.View).First();
+                    Check(table.RowHeight == 44 && table.ColumnHeaderHeight == 42 && table.ActualHeight > 42,
+                        $"{item.Title} keeps a usable common list at width {width}");
+                    var toggle = Descendants<Button>(toolbar).First(button =>
+                        button.Name == "ToggleFiltersButton" || button.ToolTip?.ToString()?.Contains("詳細条件") == true
+                        || System.Windows.Automation.AutomationProperties.GetName(button).Contains("詳細条件"));
+                    toggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    shell.UpdateLayout();
+                    FlushBindings();
+                    shell.UpdateLayout();
+                    Check(table.ActualHeight > 42, $"{item.Title} preserves list space with details open at width {width}");
+                    Render(item.View, $"management-{item.View.GetType().Name}-{(int)width}");
+                    toggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    shell.UpdateLayout();
+                }
+                showPage.Invoke(shell, ["注文管理", new Grid()]);
+                if (model is IDisposable disposable) disposable.Dispose();
+            }
+        }
+        finally { AppSession.Employee = session; shell.Width = 1000; }
     }
 
 }

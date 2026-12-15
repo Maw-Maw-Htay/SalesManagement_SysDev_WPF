@@ -8,7 +8,7 @@
             <ResourceDictionary.MergedDictionaries><ResourceDictionary Source="/SalesManagement_SysDev;component/Resources/OrderManagement.xaml"/>
                 <ResourceDictionary Source="/SalesManagement_SysDev;component/Resources/Issue45Buttons.xaml" /><ResourceDictionary Source="/SalesManagement_SysDev;component/Resources/OrderList.xaml" />
             </ResourceDictionary.MergedDictionaries>
-            <Style x:Key="MovementCell" TargetType="TextBlock" BasedOn="{StaticResource TableText}"><Setter Property="Margin" Value="7,0"/></Style>
+            <Style x:Key="MovementCell" TargetType="TextBlock" BasedOn="{StaticResource TableText}"><Setter Property="Margin" Value="12,0" /></Style>
             <Style x:Key="MovementHeader" TargetType="DataGridColumnHeader" BasedOn="{StaticResource OrderTableHeader}">
 
             </Style>
@@ -16,15 +16,15 @@
     </UserControl.Resources>
     <Grid Margin="12">
         <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-        <Grid Margin="0,0,0,8">
-            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+        <local:SearchToolbarGrid Margin="0,0,0,8">
+
             <Border Style="{StaticResource ManagementSearchFrame}">
                 <Grid>
-                    <TextBox x:Name="QuickSearch" Text="{Binding Keyword, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource FilterInput}" AutomationProperties.Name="入庫番号・発注番号・仕入先名で検索" Height="38" Padding="38,4,36,4" FontSize="13" BorderThickness="0" Background="Transparent" />
+                    <TextBox x:Name="QuickSearch" Text="{Binding Keyword, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="入庫番号・発注番号・仕入先名で検索"  Style="{StaticResource ManagementSearchInput}" />
                     <local:LucideIcon Data="{StaticResource IconSearch}" Margin="12,0,0,0" HorizontalAlignment="Left"
                                       Stroke="{StaticResource OrderSecondaryText}" IsHitTestVisible="False" Width="17" Height="17" />
                     <TextBlock Text="入庫番号・発注番号・仕入先名で検索..." Foreground="{StaticResource OrderSecondaryText}" VerticalAlignment="Center"
-                               Margin="40,0,38,0" IsHitTestVisible="False" TextTrimming="CharacterEllipsis">
+                               Margin="40,0,38,0" IsHitTestVisible="False" TextTrimming="CharacterEllipsis" FontSize="13">
                         <TextBlock.Style><Style TargetType="TextBlock">
                             <Setter Property="Visibility" Value="Collapsed"/>
                             <Style.Triggers><DataTrigger Binding="{Binding Text, ElementName=QuickSearch}" Value=""><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers>
@@ -39,7 +39,7 @@
                     </Button>
                 </Grid>
             </Border>
-            <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="8,0,0,0" VerticalAlignment="Center">
+            <WrapPanel Grid.Column="1" Margin="8,0,0,0" VerticalAlignment="Center">
                 <Button Click="ToggleFilters_Click" Style="{StaticResource OrderToolbarButton}" Margin="0,0,8,0"
                         ToolTip="{Binding FiltersToggleLabel}" AutomationProperties.Name="詳細条件" Height="40" FontSize="13">
                     <StackPanel Orientation="Horizontal">
@@ -61,8 +61,8 @@
                     <StackPanel Orientation="Horizontal"><local:LucideIcon Data="{StaticResource IconRefresh}" Width="15" Height="15" Margin="0,0,6,0"/>
                         <TextBlock Text="再読込" VerticalAlignment="Center"/></StackPanel>
                 </Button>
-            </StackPanel>
-        </Grid>
+            <Button x:Name="HistoryButton" Content="{Binding InboundHistoryButtonText}" Click="History_Click" Padding="9,2"    Height="40"  FontSize="13"  Margin="8,0,0,0" /></WrapPanel>
+        </local:SearchToolbarGrid>
         <Border Grid.Row="2" Background="{StaticResource OrderSurface}" BorderBrush="{StaticResource OrderDivider}" BorderThickness="1"
                 CornerRadius="8" Padding="8,8,8,2" Margin="0,0,0,8" Visibility="{Binding IsFiltersExpanded, Converter={StaticResource BooleanVisibility}}">
             <DockPanel>
@@ -141,8 +141,7 @@
             </DockPanel>
         </Border>
         <DockPanel Grid.Row="1" Margin="0,0,0,8">
-            <Button x:Name="HistoryButton" DockPanel.Dock="Right" Content="{Binding InboundHistoryButtonText}" Click="History_Click"
-                    Height="34" Padding="9,2" Margin="8,0,0,0"/>
+
             <Menu x:Name="StatusMenu" Background="Transparent" Padding="0" IsMainMenu="False" AutomationProperties.Name="入庫状態">
                 <Menu.ItemsPanel><ItemsPanelTemplate><WrapPanel Orientation="Horizontal"/></ItemsPanelTemplate></Menu.ItemsPanel>
             <MenuItem x:Name="PendingTab" Click="PendingTab_Click" Style="{StaticResource Issue45StatusTab}">

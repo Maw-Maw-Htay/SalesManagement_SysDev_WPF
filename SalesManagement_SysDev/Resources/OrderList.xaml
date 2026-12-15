@@ -429,6 +429,7 @@
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="CornerRadius" Value="6" />
         <Setter Property="MinHeight" Value="40" />
+        <Setter Property="Height" Value="40" />
         <Style.Triggers>
             <Trigger Property="IsKeyboardFocusWithin" Value="True">
                 <Setter Property="BorderBrush" Value="{DynamicResource OrderFocus}" />
@@ -442,5 +443,26 @@
         <Style.Triggers>
             <Trigger Property="HasContent" Value="False"><Setter Property="Visibility" Value="Collapsed" /></Trigger>
         </Style.Triggers>
+    </Style>
+    <Style x:Key="ManagementSearchInput" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+        <Setter Property="Height" Value="Auto" />
+        <Setter Property="Padding" Value="38,4,36,4" />
+        <Setter Property="FontSize" Value="13" />
+        <Setter Property="FontWeight" Value="{StaticResource TypographyRegular}" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <local:ManagementFilterHeightConverter x:Key="ManagementFilterHeight" />
+    <Style x:Key="ManagementFilterScroll" TargetType="ScrollViewer">
+        <Setter Property="MaxHeight"><Setter.Value>
+            <MultiBinding Converter="{StaticResource ManagementFilterHeight}">
+                <Binding Path="ActualHeight" RelativeSource="{RelativeSource AncestorType=UserControl}" />
+                <Binding Path="ActualHeight" ElementName="QuickSearchRow" />
+                <Binding Path="ActualHeight" ElementName="StatusFiltersRow" />
+            </MultiBinding>
+        </Setter.Value></Setter>
+        <Setter Property="VerticalScrollBarVisibility" Value="Auto" />
+        <Setter Property="HorizontalScrollBarVisibility" Value="Disabled" />
     </Style>
 </ResourceDictionary>

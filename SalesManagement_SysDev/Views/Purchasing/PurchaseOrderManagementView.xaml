@@ -11,8 +11,8 @@
             <ResourceDictionary Source="/SalesManagement_SysDev;component/Resources/OrderList.xaml" />
             </ResourceDictionary.MergedDictionaries>
             <Style x:Key="PurchaseCell" TargetType="TextBlock" BasedOn="{StaticResource TableText}">
-                <Setter Property="Margin" Value="6,0" />
-                <Setter Property="FontSize" Value="13" />
+                <Setter Property="Margin"  Value="12,0" />
+                <Setter Property="FontSize"  Value="13" />
             </Style>
             <Style x:Key="PurchaseNumber" TargetType="TextBlock" BasedOn="{StaticResource PurchaseCell}">
                 <Setter Property="TextAlignment" Value="Right" />
@@ -36,15 +36,15 @@
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" />
         </Grid.RowDefinitions>
-        <Grid x:Name="QuickSearchRow" Margin="0,0,0,8" SizeChanged="QuickSearchRow_SizeChanged">
-            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-            <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+        <local:SearchToolbarGrid x:Name="QuickSearchRow" Margin="0,0,0,8">
+
+
             <Border x:Name="QuickSearchField" Style="{StaticResource ManagementSearchFrame}">
                 <Grid>
-                    <TextBox x:Name="QuickSearch" Text="{Binding Keyword, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource FilterInput}" AutomationProperties.Name="発注一覧を検索"  Height="38" Padding="38,4,36,4" FontSize="13" BorderThickness="0" Background="Transparent" />
+                    <TextBox x:Name="QuickSearch" Text="{Binding Keyword, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="発注一覧を検索"  Style="{StaticResource ManagementSearchInput}" />
                     <local:LucideIcon Data="{StaticResource IconSearch}" HorizontalAlignment="Left" Margin="12,0,0,0" Stroke="{StaticResource OrderSecondaryText}"  Width="17" Height="17" />
                     <TextBlock Text="発注番号・仕入先名・商品名で検索..." Margin="40,0,40,0" IsHitTestVisible="False" TextTrimming="CharacterEllipsis"
-                               Foreground="{StaticResource OrderSecondaryText}" FontSize="13" VerticalAlignment="Center">
+                               Foreground="{StaticResource OrderSecondaryText}" VerticalAlignment="Center" FontSize="13">
                         <TextBlock.Style><Style TargetType="TextBlock">
                             <Setter Property="Visibility" Value="Collapsed" />
                             <Style.Triggers><DataTrigger Binding="{Binding Text, ElementName=QuickSearch}" Value=""><Setter Property="Visibility" Value="Visible" /></DataTrigger></Style.Triggers>
@@ -75,10 +75,10 @@
                 <Button Content="再読込" Click="Reload_Click" Style="{StaticResource OrderToolbarButton}" IsEnabled="{Binding CanReload}"  Height="40" FontSize="13" />
                 <ContentControl x:Name="RegistrationActionHost" Style="{StaticResource ManagementToolbarRegistrationHost}" />
             </WrapPanel>
-        </Grid>
+        </local:SearchToolbarGrid>
 
-        <Border Grid.Row="1" Background="{StaticResource OrderSurface}" BorderBrush="{StaticResource OrderDivider}" BorderThickness="1" CornerRadius="8"
-                Padding="8" Margin="0,0,0,8" Visibility="{Binding IsFiltersExpanded, Converter={StaticResource OrderBooleanVisibility}}">
+        <Border Background="{StaticResource OrderSurface}" BorderBrush="{StaticResource OrderDivider}" BorderThickness="1" CornerRadius="8"
+                Padding="8" Margin="0,0,0,8" Visibility="{Binding IsFiltersExpanded, Converter={StaticResource OrderBooleanVisibility}}" Grid.Row="2">
             <DockPanel>
                 <Button DockPanel.Dock="Bottom" HorizontalAlignment="Right" Content="条件クリア" Click="ClearConditions_Click"
                         IsEnabled="{Binding HasConditions}" Style="{StaticResource PurchaseButton}" Height="30" />
@@ -117,8 +117,8 @@
             </DockPanel>
         </Border>
 
-        <ItemsControl Grid.Row="2" ItemsSource="{Binding ActiveFilterChips}" Style="{StaticResource ManagementSearchFilterChips}" AutomationProperties.Name="発注検索条件" />
-        <Grid x:Name="StatusFiltersRow" Grid.Row="3" Margin="0,0,0,8" SizeChanged="StatusFiltersRow_SizeChanged">
+        <ItemsControl ItemsSource="{Binding ActiveFilterChips}" Style="{StaticResource ManagementSearchFilterChips}" AutomationProperties.Name="発注検索条件"  Grid.Row="3" />
+        <Grid x:Name="StatusFiltersRow" Margin="0,0,0,8" SizeChanged="StatusFiltersRow_SizeChanged" Grid.Row="1">
             <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
             <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
             <Menu x:Name="StatusTabs" Background="Transparent" Padding="0" IsMainMenu="False" AutomationProperties.Name="発注・入庫状況">
