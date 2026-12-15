@@ -92,6 +92,33 @@
                 <Setter Property="MinHeight" Value="36" />
                 <EventSetter Event="SelectedDateChanged" Handler="FilterDateChanged" />
                 <EventSetter Event="PreviewTextInput" Handler="FilterDateEditing" />
+                <EventSetter Event="LostKeyboardFocus" Handler="FilterDateLostFocus" />
+            </Style>
+            <Style x:Key="OrderQuickDateButton" TargetType="ToggleButton">
+                <Setter Property="Background" Value="{StaticResource OrderSurface}" />
+                <Setter Property="Foreground" Value="{StaticResource OrderSecondaryText}" />
+                <Setter Property="BorderBrush" Value="{StaticResource OrderDivider}" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="Margin" Value="0,0,5,0" />
+                <Setter Property="Padding" Value="7,3" />
+                <Setter Property="MinHeight" Value="25" />
+                <Setter Property="FontSize" Value="12" />
+                <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ToggleButton">
+                    <Border x:Name="frame" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="5" Padding="{TemplateBinding Padding}">
+                        <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter Property="Background" Value="{StaticResource OrderHeader}" />
+                            <Setter Property="Foreground" Value="White" />
+                            <Setter Property="BorderBrush" Value="{StaticResource OrderHeader}" />
+                        </Trigger>
+                        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="frame" Property="Opacity" Value="0.8" /></Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="frame" Property="BorderBrush" Value="{StaticResource OrderHeader}" /></Trigger>
+                        <Trigger Property="IsEnabled" Value="False"><Setter TargetName="frame" Property="Opacity" Value="0.4" /></Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate></Setter.Value></Setter>
             </Style>
             <Style x:Key="OrderDetailButton" TargetType="Button" BasedOn="{StaticResource OrderToolbarButton}">
                 <Setter Property="Height" Value="28" />
@@ -213,25 +240,43 @@
                             <TextBox Text="{Binding CustomerFilter, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource FilterInput}"
                                      Height="36" AutomationProperties.Name="顧客名" />
                         </StackPanel>
-                        <StackPanel Style="{StaticResource OrderFilterSlot}">
-                            <TextBlock Text="注文日（開始）" Style="{StaticResource OrderFilterLabel}" />
-                            <DatePicker SelectedDate="{Binding FromDate, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource OrderRangeDate}" DateValidationError="FilterDateValidationError"
-                                        AutomationProperties.Name="注文日（開始）" />
+                        <StackPanel x:Name="OrderDateRange" Style="{StaticResource OrderFilterSlot}">
+                            <TextBlock Text="注文日" Style="{StaticResource OrderFilterLabel}" />
+                            <Grid>
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                <DatePicker x:Name="OrderDateFrom" SelectedDate="{Binding FromDate, UpdateSourceTrigger=PropertyChanged}"
+                                            Style="{StaticResource OrderRangeDate}" DateValidationError="FilterDateValidationError"
+                                            AutomationProperties.Name="注文日（開始）" />
+                                <TextBlock Grid.Column="1" Text="～" Margin="5,0" VerticalAlignment="Center" Foreground="{StaticResource OrderSecondaryText}" />
+                                <DatePicker x:Name="OrderDateTo" Grid.Column="2" SelectedDate="{Binding ToDate, UpdateSourceTrigger=PropertyChanged}"
+                                            Style="{StaticResource OrderRangeDate}" DateValidationError="FilterDateValidationError"
+                                            AutomationProperties.Name="注文日（終了）" />
+                            </Grid>
+                            <WrapPanel x:Name="OrderQuickRanges" Margin="0,5,0,0">
+                                <ToggleButton Content="今日" Tag="Today" Style="{StaticResource OrderQuickDateButton}" Click="OrderQuickDate_Click" AutomationProperties.Name="注文日: 今日" />
+                                <ToggleButton Content="直近7日" Tag="SevenDays" Style="{StaticResource OrderQuickDateButton}" Click="OrderQuickDate_Click" AutomationProperties.Name="注文日: 直近7日" />
+                                <ToggleButton Content="今月" Tag="Month" Style="{StaticResource OrderQuickDateButton}" Click="OrderQuickDate_Click" AutomationProperties.Name="注文日: 今月" />
+                                <ToggleButton Content="全期間" Tag="All" Style="{StaticResource OrderQuickDateButton}" Click="OrderQuickDate_Click" AutomationProperties.Name="注文日: 全期間" />
+                            </WrapPanel>
                         </StackPanel>
-                        <StackPanel Style="{StaticResource OrderFilterSlot}">
-                            <TextBlock Text="注文日（終了）" Style="{StaticResource OrderFilterLabel}" />
-                            <DatePicker SelectedDate="{Binding ToDate, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource OrderRangeDate}" DateValidationError="FilterDateValidationError"
-                                        AutomationProperties.Name="注文日（終了）" />
-                        </StackPanel>
-                        <StackPanel Style="{StaticResource OrderFilterSlot}">
-                            <TextBlock Text="納期（開始）" Style="{StaticResource OrderFilterLabel}" />
-                            <DatePicker SelectedDate="{Binding DeliveryFrom, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource OrderRangeDate}" DateValidationError="FilterDateValidationError"
-                                        AutomationProperties.Name="納期（開始）" />
-                        </StackPanel>
-                        <StackPanel Style="{StaticResource OrderFilterSlot}">
-                            <TextBlock Text="納期（終了）" Style="{StaticResource OrderFilterLabel}" />
-                            <DatePicker SelectedDate="{Binding DeliveryTo, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource OrderRangeDate}" DateValidationError="FilterDateValidationError"
-                                        AutomationProperties.Name="納期（終了）" />
+                        <StackPanel x:Name="DeliveryDateRange" Style="{StaticResource OrderFilterSlot}">
+                            <TextBlock Text="納期" Style="{StaticResource OrderFilterLabel}" />
+                            <Grid>
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                <DatePicker x:Name="DeliveryDateFrom" SelectedDate="{Binding DeliveryFrom, UpdateSourceTrigger=PropertyChanged}"
+                                            Style="{StaticResource OrderRangeDate}" DateValidationError="FilterDateValidationError"
+                                            AutomationProperties.Name="納期（開始）" />
+                                <TextBlock Grid.Column="1" Text="～" Margin="5,0" VerticalAlignment="Center" Foreground="{StaticResource OrderSecondaryText}" />
+                                <DatePicker x:Name="DeliveryDateTo" Grid.Column="2" SelectedDate="{Binding DeliveryTo, UpdateSourceTrigger=PropertyChanged}"
+                                            Style="{StaticResource OrderRangeDate}" DateValidationError="FilterDateValidationError"
+                                            AutomationProperties.Name="納期（終了）" />
+                            </Grid>
+                            <WrapPanel x:Name="DeliveryQuickRanges" Margin="0,5,0,0">
+                                <ToggleButton Content="今日" Tag="Today" Style="{StaticResource OrderQuickDateButton}" Click="DeliveryQuickDate_Click" AutomationProperties.Name="納期: 今日" />
+                                <ToggleButton Content="直近7日" Tag="SevenDays" Style="{StaticResource OrderQuickDateButton}" Click="DeliveryQuickDate_Click" AutomationProperties.Name="納期: 直近7日" />
+                                <ToggleButton Content="今月" Tag="Month" Style="{StaticResource OrderQuickDateButton}" Click="DeliveryQuickDate_Click" AutomationProperties.Name="納期: 今月" />
+                                <ToggleButton Content="全期間" Tag="All" Style="{StaticResource OrderQuickDateButton}" Click="DeliveryQuickDate_Click" AutomationProperties.Name="納期: 全期間" />
+                            </WrapPanel>
                         </StackPanel>
                         <StackPanel Style="{StaticResource OrderFilterSlot}">
                             <TextBlock Text="受付営業所" Style="{StaticResource OrderFilterLabel}" />
