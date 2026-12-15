@@ -37,7 +37,7 @@ internal static partial class Program
         try
         {
             var assembly = typeof(F_Main).Assembly;
-            foreach (var dictionary in new[] { "Colors", "Typography", "Controls", "IconResources", "Layouts" })
+            foreach (var dictionary in new[] { "Colors", "Typography", "Controls", "IconResources", "Layouts", "Issue45Buttons" })
                 app.Resources.MergedDictionaries.Add(new ResourceDictionary
                     { Source = new Uri($"/{assembly.GetName().Name};component/Resources/{dictionary}.xaml", UriKind.Relative) });
             var records = Enumerable.Range(1, 47).Reverse().Select(i => i == 46 ? Receipt(i, 0, 2)
@@ -61,6 +61,9 @@ internal static partial class Program
                 "compact read-only list fits typical width and starts with filters collapsed");
             Check(vm.Rows.Count == 20 && vm.VisibleCount == 45 && vm.PendingCount == 22 && vm.ConfirmedCount == 23 && vm.HiddenCount == 2,
                 "the four tabs count actual records within scope");
+            Check(vm.Rows.All(x => x.Data.IsUnconfirmed), "receiving starts with unconfirmed records");
+            ((MenuItem)view.FindName("AllTab")).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            ReceivingWait(() => vm.PageCount == 3, "all receipt states are available");
             vm.SetPage(3);
             Check(vm.Rows.Count == 5 && !vm.CanNext, "paging shows the final five visible records");
             foreach (var tabName in new[] { "PendingTab", "ConfirmedTab", "HiddenTab", "AllTab" })
@@ -70,7 +73,7 @@ internal static partial class Program
                 host.UpdateLayout();
                 var icon = ReceivingVisuals(tab).OfType<LucideIcon>().Single();
                 var labels = ReceivingVisuals(tab).OfType<TextBlock>().ToArray();
-                Check(tab.IsChecked && ((SolidColorBrush)tab.Background).Color == ((SolidColorBrush)view.FindResource("OrderHeader")).Color
+                Check(tab.IsChecked && ((SolidColorBrush)tab.Background).Color == Color.FromRgb(11, 35, 74)
                     && ((SolidColorBrush)icon.Stroke).Color == Colors.White && labels.Length == 2
                     && labels.All(x => ((SolidColorBrush)x.Foreground).Color == Colors.White), $"{tabName} has dark navy and white label, count and icon");
             }
