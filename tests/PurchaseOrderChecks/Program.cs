@@ -403,7 +403,7 @@ internal static class Program
     private static Application CreateApplication()
     {
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
-        foreach (var name in new[] { "Colors", "Typography", "Controls", "IconResources", "Layouts" })
+        foreach (var name in new[] { "Colors", "Typography", "Controls", "IconResources", "Layouts", "Search" })
             app.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri($"/SalesManagement_SysDev;component/Resources/{name}.xaml", UriKind.Relative) });
         return app;
     }

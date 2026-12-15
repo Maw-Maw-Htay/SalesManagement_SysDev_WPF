@@ -19,7 +19,7 @@ internal static class Program
         try
         {
             var assemblyName = typeof(EmployeeManagementView).Assembly.GetName().Name;
-            foreach (var dictionary in new[] { "Colors", "Typography", "Controls", "IconResources", "Layouts" })
+            foreach (var dictionary in new[] { "Colors", "Typography", "Controls", "IconResources", "Layouts", "Search" })
                 app.Resources.MergedDictionaries.Add(new ResourceDictionary
                 {
                     Source = new Uri($"/{assemblyName};component/Resources/{dictionary}.xaml", UriKind.Relative)
