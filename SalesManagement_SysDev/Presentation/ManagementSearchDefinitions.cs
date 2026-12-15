@@ -44,3 +44,18 @@ public sealed partial class ChumonManagementViewModel
         SearchCondition.Choice("管理状態", () => ManagementFilter >= 0,
             () => ManagementOptions.FirstOrDefault(option => option.Value == ManagementFilter)?.Label, () => ManagementFilter = -1));
 }
+
+public sealed partial class CustomerManagementViewModel
+{
+    protected override ManagementSearchState CreateSearchUi() => new(() => QuickSearch, ClearConditions, BatchSearchUpdates,
+        SearchCondition.Text("顧客ID", () => CodeFilter, () => CodeFilter = ""),
+        SearchCondition.Text("顧客名", () => NameFilter, () => NameFilter = ""),
+        SearchCondition.Text("電話番号", () => PhoneFilter, () => PhoneFilter = ""),
+        SearchCondition.Text("住所", () => AddressFilter, () => AddressFilter = ""),
+        SearchCondition.Choice("担当営業所", () => OfficeFilterId.HasValue,
+            () => Offices.FirstOrDefault(office => office.Id == OfficeFilterId)?.Name ?? OfficeFilterId?.ToString(),
+            () => OfficeFilterId = null),
+        SearchCondition.Choice("管理状態", () => VisibilitySelection >= 0,
+            () => VisibilityOptions.FirstOrDefault(option => option.Id == VisibilitySelection)?.Name,
+            () => VisibilitySelection = -1));
+}

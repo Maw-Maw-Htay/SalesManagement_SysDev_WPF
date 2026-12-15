@@ -77,7 +77,7 @@ public sealed class CustomerRow : ViewModelBase
     public CustomerRow(CustomerRecord data) => Data = data;
 }
 
-public sealed class CustomerManagementViewModel : ViewModelBase
+public sealed partial class CustomerManagementViewModel : ViewModelBase
 {
     private readonly DispatcherTimer debounce = new() { Interval = TimeSpan.FromMilliseconds(280) };
     private readonly Func<(IReadOnlyList<CustomerRecord> Customers, IReadOnlyList<CustomerOffice> Offices)> loadDirectory;
