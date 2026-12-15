@@ -1,6 +1,9 @@
 ﻿using System.Windows;
+using System.Globalization;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Threading;
 
 namespace SalesManagement_SysDev;
 
@@ -35,6 +38,17 @@ public partial class F_HattyuRegister : UserControl, IDisposable
     private async void Register_Click(object sender, RoutedEventArgs e)
     {
         if (!viewModel.CanRegister) return;
+        if (!DateTextMatchesSelection(OrderDateInput, viewModel.OrderDate))
+        {
+            viewModel.HasDateInputError = true;
+            return;
+        }
+        if (viewModel.SupportsRequestedReceiptDate
+            && !DateTextMatchesSelection(RequestedReceiptDateInput, viewModel.RequestedReceiptDate))
+        {
+            viewModel.HasRequestedReceiptDateInputError = true;
+            return;
+        }
         var result = await viewModel.RegisterAsync();
         if (!result.Succeeded)
         {
@@ -58,8 +72,31 @@ public partial class F_HattyuRegister : UserControl, IDisposable
     public bool TryApproveNavigation()
     {
         if (viewModel.IsSaving) return false;
-        return !viewModel.HasUnsavedChanges || F_OrderNotice.Confirm(Window.GetWindow(this), "未保存の発注",
+        var requestedDateText = RequestedReceiptDateInput.IsLoaded ? RequestedReceiptDateInput.Text : null;
+        var pendingRequestedDate = RequestedReceiptDateInput.IsLoaded && viewModel.SupportsRequestedReceiptDate
+            && !DateTextMatchesSelection(RequestedReceiptDateInput, viewModel.RequestedReceiptDate);
+        if (!viewModel.HasUnsavedChanges && !pendingRequestedDate) return true;
+
+        var canLeave = F_OrderNotice.Confirm(Window.GetWindow(this), "未保存の発注",
             "登録前の発注の入力内容を破棄して画面を離れますか？", "破棄して離れる", "入力に戻る", destructive: true);
+        if (!canLeave && requestedDateText != null)
+            Dispatcher.InvokeAsync(() => RestoreDateText(RequestedReceiptDateInput, requestedDateText), DispatcherPriority.Input);
+        return canLeave;
+    }
+
+    private static bool DateTextMatchesSelection(DatePicker picker, DateTime? selectedDate)
+    {
+        var text = picker.Text;
+        if (string.IsNullOrWhiteSpace(text)) return selectedDate == null;
+        return DateTime.TryParse(text, CultureInfo.GetCultureInfo("ja-JP"), DateTimeStyles.None, out var date)
+            && date.Date == selectedDate;
+    }
+
+    private static void RestoreDateText(DatePicker picker, string text)
+    {
+        picker.ApplyTemplate();
+        if (picker.Template.FindName("PART_TextBox", picker) is DatePickerTextBox input)
+            input.SetCurrentValue(TextBox.TextProperty, text);
     }
 
     private void QuantityUp_Click(object sender, RoutedEventArgs e) => StepQuantity(1);
@@ -76,10 +113,16 @@ public partial class F_HattyuRegister : UserControl, IDisposable
     private void Date_Invalid(object sender, System.Windows.Controls.DatePickerDateValidationErrorEventArgs e)
     {
         e.ThrowException = false;
-        viewModel.HasDateInputError = true;
+        SetDateInputError(sender, true);
     }
-    private void Date_Changed(object sender, System.Windows.Controls.SelectionChangedEventArgs e) => viewModel.HasDateInputError = false;
-    private void Date_Editing(object sender, TextCompositionEventArgs e) => viewModel.HasDateInputError = false;
+    private void Date_Changed(object sender, System.Windows.Controls.SelectionChangedEventArgs e) => SetDateInputError(sender, false);
+    private void Date_Editing(object sender, TextCompositionEventArgs e) => SetDateInputError(sender, false);
+
+    private void SetDateInputError(object sender, bool invalid)
+    {
+        if (ReferenceEquals(sender, RequestedReceiptDateInput)) viewModel.HasRequestedReceiptDateInputError = invalid;
+        else viewModel.HasDateInputError = invalid;
+    }
 
     private void Product_Click(object sender, RoutedEventArgs e)
     {

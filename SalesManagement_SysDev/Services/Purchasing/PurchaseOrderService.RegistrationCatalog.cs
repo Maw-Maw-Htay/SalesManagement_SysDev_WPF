@@ -16,7 +16,7 @@ public static partial class PurchaseOrderService
             .OrderBy(x => x.MaName).Select(x => new PurchaseMakerOption(x.MaId, x.MaName)).ToList();
         var products = LoadProductOptions(db, actor!);
         transaction.Commit();
-        return new(makers, products);
+        return new(makers, products) { SupportsRequestedReceiptDate = HasRequestedReceiptDateColumn(db) };
     }
 
     private static IReadOnlyList<PurchaseProductOption> LoadProductOptions(SalesManagementContext db, PurchaseActor actor)

@@ -22,7 +22,7 @@
                         <Border Background="{StaticResource ThemeSurface}" BorderBrush="{StaticResource ThemeBorder}" BorderThickness="1" CornerRadius="8" Padding="16" Margin="0,0,7,0">
                             <Grid>
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="120" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                                <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+                                <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
                                 <TextBlock Text="発注情報" Grid.ColumnSpan="2" FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource ThemeText}" Margin="0,0,0,10" />
                                 <TextBlock Grid.Row="1" Text="発注日" Foreground="{StaticResource ThemeSecondaryText}" Margin="0,5" />
                                 <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding Order.OrderDate, StringFormat={}{0:yyyy/MM/dd}}" Foreground="{StaticResource ThemeText}" Margin="0,5" />
@@ -32,6 +32,8 @@
                                 <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding Order.EmployeeName}" Foreground="{StaticResource ThemeText}" Margin="0,5" />
                                 <TextBlock Grid.Row="4" Text="担当者の現営業所" Foreground="{StaticResource ThemeSecondaryText}" Margin="0,5" />
                                 <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding OfficeName}" Foreground="{StaticResource ThemeText}" Margin="0,5" TextWrapping="Wrap" />
+                                <TextBlock Grid.Row="5" Text="入庫希望日" Foreground="{StaticResource ThemeSecondaryText}" Margin="0,5" />
+                                <TextBlock Grid.Row="5" Grid.Column="1" Text="{Binding RequestedReceiptDateText}" Foreground="{StaticResource ThemeText}" Margin="0,5" />
                             </Grid>
                         </Border>
                         <Border Grid.Column="1" Background="{StaticResource ThemeSurface}" BorderBrush="{StaticResource ThemeBorder}" BorderThickness="1" CornerRadius="8" Padding="16" Margin="7,0,0,0">
@@ -76,7 +78,7 @@
                             <DataGridTextColumn Header="棚入れ残数" Binding="{Binding RemainingQuantity, StringFormat={}{0:N0}}" Width="100" ElementStyle="{StaticResource TableNumber}" />
                         </DataGrid.Columns>
                     </DataGrid>
-                    <TextBlock Text="仕入単価・金額・納品予定日・備考は未記録です。" Foreground="{StaticResource ThemeSecondaryText}" TextWrapping="Wrap" FontSize="12" Margin="0,8,0,0" />
+                    <TextBlock Text="仕入単価・金額・備考は未記録です。実際の入庫日は入庫処理で記録します。" Foreground="{StaticResource ThemeSecondaryText}" TextWrapping="Wrap" FontSize="12" Margin="0,8,0,0" />
                     <TextBlock Text="関連入庫" FontSize="16" FontWeight="SemiBold" Margin="0,16,0,6" />
                     <TextBlock Text="関連入庫はありません。" Foreground="{StaticResource ThemeSecondaryText}" Margin="0,0,0,6">
                         <TextBlock.Style><Style TargetType="TextBlock">
