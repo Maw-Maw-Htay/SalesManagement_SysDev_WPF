@@ -41,13 +41,13 @@ public static class BusinessHistoryService
         }
         if (module == "在庫管理")
         {
-            var activities = await db.InventoryActivities.AsNoTracking().Where(x => isAdmin || x.ActorOfficeId == office)
+            var activities = await db.InventoryActivities.AsNoTracking().Where(x => isAdmin || x.TransactionOfficeId == office)
                 .OrderByDescending(x => x.OccurredAt).ThenByDescending(x => x.Id).ToListAsync(token);
             return activities.Select(x => new BusinessHistoryRow(module, (int)Math.Min(x.Id, int.MaxValue),
                 $"STK-{x.Id:000000}", x.OccurredAt.ToOffset(OrderHistoryService.JapanOffset).DateTime, x.ProductName,
                 $"{x.Before:N0} → {x.After:N0}", x.Reason,
                 x.ApproverId is { } approver ? $"実行者: {x.ActorName} / 承認者ID: {approver}" : $"実行者: {x.ActorName}",
-                $"拠点ID: {x.ActorOfficeId}")).ToArray();
+                x.TransactionOfficeId is { } transactionOffice ? $"取引拠点ID: {transactionOffice}" : "取引拠点未確認")).ToArray();
         }
 
         return await Task.Run<IReadOnlyList<BusinessHistoryRow>>(() => module switch

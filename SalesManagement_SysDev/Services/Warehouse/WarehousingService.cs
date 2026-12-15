@@ -153,6 +153,9 @@ public static class WarehousingService
                 .SingleOrDefault(x => x.HaId == receipt.HaId && (x.HaFlag == ActiveFlag || x.HaFlag == HiddenFlag)
                     && (actor!.IsAdministrator || x.RegisteredOfficeId == actor.OfficeId));
             if (purchase == null) return Denied("関連する発注情報を確認できません。");
+            if (purchase.RegisteredOfficeId is not int transactionOfficeId
+                || !db.MSalesOffices.Any(x => x.SoId == transactionOfficeId))
+                return Denied("発注の取引営業所を確認できません。営業所が登録された発注を選択してください。");
             var incoming = db.TWarehousingDetails.AsNoTracking().Where(x => x.WaId == warehousingId)
                 .Select(x => new WarehouseMovementLineInput(x.PrId, x.WaQuantity)).ToList();
             if (WarehouseMovementRules.ValidateLines(incoming) is { } linesError) return Denied(linesError);
@@ -199,7 +202,7 @@ public static class WarehousingService
                 movements[productId] = (before, stock.StQuantity);
             }
 
-            InventoryService.RecordStockMovement(db, actor!.EmployeeId, purchase.RegisteredOfficeId ?? actor.OfficeId, movements,
+            InventoryService.RecordStockMovement(db, actor!.EmployeeId, transactionOfficeId, movements,
                 InventoryActivityKind.Receipt, receipt.WaId);
 
             receipt.WaShelfFlag = ConfirmedState;
