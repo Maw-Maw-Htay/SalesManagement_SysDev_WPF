@@ -124,9 +124,6 @@
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="toggleBorder" Property="Background" Value="{StaticResource ThemeSidebarHover}" />
                             </Trigger>
-                            <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="toggleBorder" Property="Background" Value="{StaticResource ThemeSidebarActive}" />
-                            </Trigger>
                             <DataTrigger Binding="{Binding IsSidebarExpanded}" Value="False">
                                 <Setter TargetName="toggleIcon" Property="Data" Value="{StaticResource SidebarChevronRight}" />
                             </DataTrigger>
@@ -180,13 +177,14 @@
             <Setter Property="Height" Value="36" />
             <Setter Property="HorizontalContentAlignment" Value="Left" />
             <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="ToolTipService.IsEnabled" Value="False" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
                         <Border x:Name="navBorder" Background="{TemplateBinding Background}" BorderBrush="Transparent" BorderThickness="1">
                             <Grid ClipToBounds="False">
                                 <Border x:Name="activeIndicator" Width="3" HorizontalAlignment="Left" Background="{StaticResource ThemeAccent}" Visibility="Collapsed" />
-                                <ContentPresenter x:Name="navigationContent" Margin="16,0,0,0" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center" />
+                                <ContentPresenter x:Name="navigationContent" Margin="17,0,0,0" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center" />
                             </Grid>
                         </Border>
                         <ControlTemplate.Triggers>
@@ -219,14 +217,15 @@
                             <Trigger Property="IsPressed" Value="True">
                                 <Setter TargetName="navBorder" Property="Background" Value="{StaticResource ThemeSidebarHover}" />
                             </Trigger>
-                            <DataTrigger Binding="{Binding IsSidebarExpanded}" Value="False">
-                                <Setter TargetName="navigationContent" Property="Margin" Value="0" />
-                                <Setter TargetName="navigationContent" Property="HorizontalAlignment" Value="Center" />
-                            </DataTrigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsSidebarExpanded}" Value="False">
+                    <Setter Property="ToolTipService.IsEnabled" Value="True" />
+                </DataTrigger>
+            </Style.Triggers>
         </Style>
         <Style x:Key="SidebarScrollBar" TargetType="ScrollBar">
             <Setter Property="Width" Value="6" />
@@ -320,7 +319,7 @@
             <ColumnDefinition Width="Auto" />
             <ColumnDefinition Width="*" />
         </Grid.ColumnDefinitions>
-        <Border x:Name="mainSidebar">
+        <Border x:Name="mainSidebar" ClipToBounds="True">
             <Border.DataContext>
                 <local:SidebarViewModel />
             </Border.DataContext>
@@ -336,7 +335,28 @@
                             <Setter Property="Background" Value="{DynamicResource ThemeOrderEntryNavy}" />
                         </DataTrigger>
                         <DataTrigger Binding="{Binding IsSidebarExpanded}" Value="False">
-                            <Setter Property="Width" Value="56" />
+                            <DataTrigger.EnterActions>
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetProperty="Width" To="56" Duration="0:0:0.18">
+                                            <DoubleAnimation.EasingFunction>
+                                                <CubicEase EasingMode="EaseInOut" />
+                                            </DoubleAnimation.EasingFunction>
+                                        </DoubleAnimation>
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </DataTrigger.EnterActions>
+                            <DataTrigger.ExitActions>
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetProperty="Width" To="220" Duration="0:0:0.18">
+                                            <DoubleAnimation.EasingFunction>
+                                                <CubicEase EasingMode="EaseInOut" />
+                                            </DoubleAnimation.EasingFunction>
+                                        </DoubleAnimation>
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </DataTrigger.ExitActions>
                         </DataTrigger>
                     </Style.Triggers>
                 </Style>
