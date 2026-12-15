@@ -69,7 +69,7 @@ public partial class WarehouseMovementManagementView : UserControl
     private void ReceivingView_SizeChanged(object sender, SizeChangedEventArgs e)
     {
         if (e.HeightChanged && AdvancedScroll != null)
-            AdvancedScroll.MaxHeight = Math.Clamp(e.NewSize.Height - 365, 90, 220);
+            AdvancedScroll.MaxHeight = Math.Clamp(e.NewSize.Height - 390, 90, 220);
     }
 
     private void Date_ValidationError(object sender, DatePickerDateValidationErrorEventArgs e)

@@ -19,6 +19,7 @@ internal static partial class Program
             State = id is 1 or 21 || id % 2 == 0 ? "未確定" : "確定済み", ManagementFlag = 0,
             Total = id == 25 ? 100_000m : id * 100m
         }).ToArray();
+        model.SelectTab(0); // Exercise pagination across all visible orders.
         load.Invoke(model, [rows]);
         Check(model.ResultCount == 25 && model.PageSize == 20 && model.Rows.Count == 20
             && model.PageCount == 2 && model.PageRangeText == "25件中1～20件を表示",

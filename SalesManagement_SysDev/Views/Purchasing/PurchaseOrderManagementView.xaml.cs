@@ -116,7 +116,7 @@ public partial class PurchaseOrderManagementView : UserControl
     private void View_SizeChanged(object sender, SizeChangedEventArgs e)
     {
         FilterFields.Columns = e.NewSize.Width < 610 ? 2 : 4;
-        FilterScroll.MaxHeight = Math.Clamp(e.NewSize.Height - 385, 48, 132);
+        FilterScroll.MaxHeight = Math.Clamp(e.NewSize.Height - 410, 48, 132);
     }
 
     private void QuickSearchRow_SizeChanged(object sender, SizeChangedEventArgs e)

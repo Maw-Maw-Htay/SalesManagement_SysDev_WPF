@@ -146,7 +146,7 @@ public partial class InventoryManagementView : UserControl
     {
         SummaryCards.Columns = e.NewSize.Width < 535 && e.NewSize.Height >= 520 ? 2 : 4;
         AdvancedFilters.Columns = e.NewSize.Width < 610 ? 2 : 3;
-        FiltersScroll.MaxHeight = Math.Clamp(e.NewSize.Height - 365, 44, 130);
+        FiltersScroll.MaxHeight = Math.Clamp(e.NewSize.Height - 385, 44, 130);
     }
     private void QuickSearchRow_SizeChanged(object sender, SizeChangedEventArgs e)
     {

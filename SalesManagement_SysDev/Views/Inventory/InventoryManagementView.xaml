@@ -9,6 +9,7 @@
             <ResourceDictionary.MergedDictionaries>
                 <ResourceDictionary Source="/SalesManagement_SysDev;component/Resources/OrderManagement.xaml" />
                 <ResourceDictionary Source="/SalesManagement_SysDev;component/Resources/Issue45Buttons.xaml" />
+            <ResourceDictionary Source="/SalesManagement_SysDev;component/Resources/OrderList.xaml" />
             </ResourceDictionary.MergedDictionaries>
             <Style x:Key="InventoryCell" TargetType="TextBlock" BasedOn="{StaticResource TableText}">
                 <Setter Property="Margin" Value="7,0" />
@@ -17,12 +18,12 @@
             <Style x:Key="InventoryNumericCell" TargetType="TextBlock" BasedOn="{StaticResource InventoryCell}">
                 <Setter Property="TextAlignment" Value="Right" />
             </Style>
-            <Style x:Key="InventoryHeader" TargetType="DataGridColumnHeader" BasedOn="{StaticResource OrderColumnHeader}">
-                <Setter Property="Padding" Value="7,0" />
-                <Setter Property="Background" Value="{StaticResource OrderSurfaceAlt}" />
-                <Setter Property="FontSize" Value="12" />
+            <Style x:Key="InventoryHeader" TargetType="DataGridColumnHeader" BasedOn="{StaticResource OrderTableHeader}">
+
+
+
             </Style>
-            <Style x:Key="InventoryNumericHeader" TargetType="DataGridColumnHeader" BasedOn="{StaticResource InventoryHeader}">
+            <Style x:Key="InventoryNumericHeader" TargetType="DataGridColumnHeader" BasedOn="{StaticResource OrderTableHeader}">
                 <Setter Property="HorizontalContentAlignment" Value="Right" />
             </Style>
             <Style x:Key="InventoryToolbarButton" TargetType="Button" BasedOn="{StaticResource OrderToolbarButton}">
@@ -63,7 +64,7 @@
             </Style>
         </ResourceDictionary>
     </UserControl.Resources>
-    <Grid Margin="16">
+    <Grid Margin="12">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" />
@@ -72,12 +73,11 @@
         <Grid x:Name="QuickSearchRow" Margin="0,0,0,8" SizeChanged="QuickSearchRow_SizeChanged">
             <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
             <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
-            <Border x:Name="QuickSearchField" Style="{StaticResource OrderQuickSearchFrame}" Background="{StaticResource OrderInput}" CornerRadius="8" MinHeight="44">
+            <Border x:Name="QuickSearchField" Style="{StaticResource ManagementSearchFrame}">
                 <Grid>
                     <TextBox x:Name="QuickSearch" Text="{Binding QuickSearch, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource FilterInput}"
-                             Height="42" Padding="40,4,42,4" BorderThickness="0" Background="Transparent"
-                             ToolTip="商品コード、商品名、カテゴリ、メーカーで検索" AutomationProperties.Name="在庫一覧を検索" />
-                    <local:LucideIcon Data="{StaticResource IconSearch}" Width="17" Height="17" Margin="12,0,0,0" HorizontalAlignment="Left" Stroke="{StaticResource OrderSecondaryText}" />
+                             ToolTip="商品コード、商品名、カテゴリ、メーカーで検索" AutomationProperties.Name="在庫一覧を検索"  Height="38" Padding="38,4,36,4" FontSize="13" BorderThickness="0" Background="Transparent" />
+                    <local:LucideIcon Data="{StaticResource IconSearch}" Margin="12,0,0,0" HorizontalAlignment="Left" Stroke="{StaticResource OrderSecondaryText}"  Width="17" Height="17" />
                     <TextBlock Text="商品コード・商品名・カテゴリで検索..." Foreground="{StaticResource OrderSecondaryText}" FontSize="13"
                                Margin="40,0,42,0" VerticalAlignment="Center" IsHitTestVisible="False" TextTrimming="CharacterEllipsis">
                         <TextBlock.Style>
@@ -99,7 +99,7 @@
                 </Grid>
             </Border>
             <StackPanel x:Name="SearchActions" Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                <Button Click="ToggleFilters_Click" Style="{StaticResource InventoryToolbarButton}" ToolTip="{Binding FiltersToggleLabel}" AutomationProperties.Name="詳細条件">
+                <Button Click="ToggleFilters_Click" Style="{StaticResource InventoryToolbarButton}" ToolTip="{Binding FiltersToggleLabel}" AutomationProperties.Name="詳細条件" Height="40" FontSize="13">
                     <StackPanel Orientation="Horizontal">
                         <local:LucideIcon Data="{StaticResource IconOrderFilter}" Width="15" Height="15" Stroke="{StaticResource OrderText}" Margin="0,0,6,0" />
                         <TextBlock Text="詳細条件" VerticalAlignment="Center" />
@@ -113,7 +113,7 @@
                         </local:LucideIcon>
                     </StackPanel>
                 </Button>
-                <Button Click="Reload_Click" Style="{StaticResource InventoryToolbarButton}" IsEnabled="{Binding CanReload}" AutomationProperties.Name="再読込">
+                <Button Click="Reload_Click" Style="{StaticResource InventoryToolbarButton}" IsEnabled="{Binding CanReload}" AutomationProperties.Name="再読込" Height="40" FontSize="13">
                         <StackPanel Orientation="Horizontal"><local:LucideIcon Data="{StaticResource IconRefresh}" Width="15" Height="15" Stroke="{StaticResource OrderText}" Margin="0,0,6,0" /><TextBlock Text="再読込" VerticalAlignment="Center" /></StackPanel>
                     </Button>
             </StackPanel>
@@ -279,26 +279,20 @@
             </WrapPanel>
         </Grid>
 
-        <Border Grid.Row="5" Background="{StaticResource OrderSurface}" BorderBrush="{StaticResource OrderDivider}" BorderThickness="1" CornerRadius="8" Padding="8">
+        <Border Grid.Row="5" Style="{StaticResource ManagementListCard}">
             <Grid>
                 <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
                 <DockPanel Margin="2,0,2,6">
-                    <TextBlock Text="在庫一覧" FontSize="15" FontWeight="{StaticResource TypographySemiBold}" Foreground="{StaticResource OrderText}" Margin="0,0,8,0" />
-                    <TextBlock DockPanel.Dock="Left" Text="{Binding CountText}" Foreground="{StaticResource OrderSecondaryText}" FontSize="12" Margin="0,0,8,0" VerticalAlignment="Center" />
+                    <TextBlock Text="在庫一覧"  Style="{StaticResource ManagementListTitle}" />
+                    <TextBlock DockPanel.Dock="Left" Text="{Binding CountText}"  Style="{StaticResource ManagementListCount}" />
                     <TextBlock Text="{Binding Feedback}" Foreground="{StaticResource OrderDanger}" FontSize="12" VerticalAlignment="Center" TextWrapping="Wrap" />
                 </DockPanel>
 
                 <DataGrid x:Name="InventoryGrid" Grid.Row="1" ItemsSource="{Binding Rows}" AutoGenerateColumns="False"
                           IsReadOnly="True" CanUserAddRows="False" CanUserDeleteRows="False" FrozenColumnCount="2"
-                          SelectionMode="Single" SelectionUnit="FullRow" HeadersVisibility="Column" GridLinesVisibility="Horizontal"
-                          RowHeight="36" ColumnHeaderHeight="33" AlternationCount="2"
-                          ColumnHeaderStyle="{StaticResource InventoryHeader}" CellStyle="{StaticResource OrderListCell}" RowStyle="{StaticResource OrderGridRow}"
-                          Background="{StaticResource OrderSurface}" BorderThickness="0" HorizontalGridLinesBrush="{StaticResource OrderDivider}"
-                          RowBackground="{StaticResource OrderSurface}" AlternatingRowBackground="{StaticResource OrderSurfaceAlt}"
-                          EnableRowVirtualization="True" EnableColumnVirtualization="True"
+                          SelectionMode="Single" SelectionUnit="FullRow" HeadersVisibility="Column"
                           VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
-                          ScrollViewer.CanContentScroll="True" ScrollViewer.VerticalScrollBarVisibility="Auto" ScrollViewer.HorizontalScrollBarVisibility="Auto"
-                          Sorting="InventoryGrid_Sorting" MouseDoubleClick="InventoryGrid_DoubleClick">
+                          Sorting="InventoryGrid_Sorting" MouseDoubleClick="InventoryGrid_DoubleClick" Style="{StaticResource ManagementListGrid}">
                     <DataGrid.Columns>
                         <DataGridTemplateColumn Header="選択" Width="39" MinWidth="39" CanUserResize="False" CanUserSort="False">
                             <DataGridTemplateColumn.CellTemplate><DataTemplate>
@@ -343,14 +337,14 @@
                 <DockPanel Grid.Row="2" Margin="0,6,0,0" LastChildFill="False">
                     <TextBlock Text="{Binding PageRangeText}" DockPanel.Dock="Left" VerticalAlignment="Center" Margin="1,0,8,0" FontSize="12" />
                     <WrapPanel DockPanel.Dock="Right" HorizontalAlignment="Right">
-                        <Button Click="Previous_Click" Style="{StaticResource InventoryToolbarButton}" Height="30" Content="前へ" IsEnabled="{Binding CanPrevious}" />
+                        <Button Click="Previous_Click" Content="前へ" IsEnabled="{Binding CanPrevious}"  Style="{StaticResource OrderPageButton}" />
                         <TextBox x:Name="PageNumber" Width="44" Height="30" Margin="6,0,0,0" Padding="3,0" TextAlignment="Center"
                                  Style="{StaticResource FilterInput}" Text="{Binding CurrentPage, Mode=OneWay}" KeyDown="PageNumber_KeyDown"
                                  AutomationProperties.Name="ページ番号" ToolTip="ページ番号を入力して Enter" />
                         <TextBlock Text="{Binding PageCount, StringFormat=/ {0:N0}}" Margin="5,0,0,0" VerticalAlignment="Center" FontSize="12" />
-                        <Button Click="Next_Click" Style="{StaticResource InventoryToolbarButton}" Height="30" Content="次へ" IsEnabled="{Binding CanNext}" />
-                        <ComboBox Width="70" Height="30" Margin="8,0,0,0" Name="PageSizeSelector" Style="{StaticResource FilterCombo}"
-                                  ItemsSource="{Binding PageSizes}" SelectedItem="{Binding PageSize, Mode=TwoWay}" AutomationProperties.Name="1ページの表示件数" ToolTip="1ページの表示件数" />
+                        <Button Click="Next_Click" Content="次へ" IsEnabled="{Binding CanNext}"  Style="{StaticResource OrderPageButton}" />
+                        <ComboBox Margin="8,0,0,0" Name="PageSizeSelector" Style="{StaticResource FilterCombo}"
+                                  ItemsSource="{Binding PageSizes}" SelectedItem="{Binding PageSize, Mode=TwoWay}" AutomationProperties.Name="1ページの表示件数" ToolTip="1ページの表示件数"  Height="34" MinWidth="96" Width="Auto" />
                     </WrapPanel>
                 </DockPanel>
             </Grid>

@@ -49,7 +49,7 @@ public partial class OutboundManagementView : UserControl
     private void View_SizeChanged(object sender, SizeChangedEventArgs e)
     {
         FilterFields.Columns = e.NewSize.Width < 620 ? 2 : 4;
-        FilterScroll.MaxHeight = Math.Clamp(e.NewSize.Height - 405, 50, 195);
+        FilterScroll.MaxHeight = Math.Clamp(e.NewSize.Height - 430, 50, 195);
     }
 
     private void StatusRow_SizeChanged(object sender, SizeChangedEventArgs e)

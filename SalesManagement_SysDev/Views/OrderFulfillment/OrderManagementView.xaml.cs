@@ -79,7 +79,7 @@ public partial class OrderManagementView : UserControl
     {
         AdvancedFields.Columns = e.NewSize.Width < 690 ? 2 : 4;
         // Reserve space for the list and its actions when the window is short.
-        AdvancedFieldsScroll.MaxHeight = Math.Clamp(e.NewSize.Height - 420, 54, 214);
+        AdvancedFieldsScroll.MaxHeight = Math.Clamp(e.NewSize.Height - 436, 54, 214);
         ListHelp.Visibility = e.NewSize.Height < 470 ? Visibility.Collapsed : Visibility.Visible;
     }
 

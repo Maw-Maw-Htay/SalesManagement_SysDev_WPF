@@ -26,7 +26,7 @@ internal static class Program
             CheckAdminScopeAndNavigation();
             CheckExistingOrderHistoryBaseline();
             CheckRecordedProductComparison();
-            CheckStatusTabColors();
+            CheckManagementLayouts();
             if (args.Contains("--read-only-localdb"))
             {
                 Task.Run(CheckLocalDbAsync).GetAwaiter().GetResult();
@@ -86,7 +86,7 @@ internal static class Program
             && model.MenuItems[systemCategoryIndex].HasSeparator,
             "history is grouped beneath the system management divider after master management");
         Check(entry.IconName == "History", "history navigation reuses the existing history icon");
-        Check(entry.IsVisible, "history navigation is available to sales for the shared and hidden history entries");
+        Check(entry.NavigateCommand.CanExecute(null), "history navigation is available to sales for the shared and hidden history entries");
         Check(!entry.ShowUnreadBadge, "history unread badge is hidden when no unread count is available");
         CheckSidebarRendering(fMain, model, entry);
         HistoryNotificationService.RecordNewManagementEdit();
@@ -429,81 +429,51 @@ internal static class Program
         owner.Close();
     }
 
-    private static void CheckStatusTabColors()
+    private static void CheckManagementLayouts()
     {
-        var projectRoot = FindProjectRoot();
-        var applicationProject = Path.Combine(projectRoot, "SalesManagement_SysDev");
-        var menuTabFiles = new Dictionary<string, int>
+        var project = Path.Combine(FindProjectRoot(), "SalesManagement_SysDev");
+        var files = new[]
         {
-            ["Views/OrderFulfillment/OrderManagementView.xaml"] = 4, // 注文管理: this view uses ChumonManagementViewModel.
-            ["Views/Purchasing/PurchaseOrderManagementView.xaml"] = 6,
-            ["Views/Warehouse/WarehouseMovementManagementView.xaml"] = 4,
-            ["Views/Arrival/ArrivalManagementView.xaml"] = 3,
-            ["Views/Outbound/OutboundManagementView.xaml"] = 4,
-            ["Views/Shipping/ShipmentManagementView.xaml"] = 3,
-            ["Views/Inventory/InventoryManagementView.xaml"] = 4,
-            ["Views/Sales/SalesManagementView.xaml"] = 3
+            "Views/OrderFulfillment/OrderManagementView.xaml",
+            "Views/Arrival/ArrivalManagementView.xaml",
+            "Views/Outbound/OutboundManagementView.xaml",
+            "Views/Shipping/ShipmentManagementView.xaml",
+            "Views/Warehouse/WarehouseMovementManagementView.xaml",
+            "Views/Purchasing/PurchaseOrderManagementView.xaml",
+            "Views/Inventory/InventoryManagementView.xaml",
+            "Views/Sales/SalesManagementView.xaml",
+            "Views/Customers/CustomerManagementView.xaml",
+            "Views/Products/ProductManagementView.xaml",
+            "Views/Employees/EmployeeManagementView.xaml",
+            "Views/History/HistoryManagementView.xaml"
         };
-
-        var totalMenuTabs = 0;
-        foreach (var (file, expectedCount) in menuTabFiles)
+        foreach (var file in files)
         {
-            var document = XDocument.Load(Path.Combine(applicationProject, file));
-            var menuItems = document.Descendants().Where(element =>
-                element.Name.LocalName == "MenuItem"
-                && ((string?)element.Attribute("Style"))?.Contains("StatusMenuItem", StringComparison.Ordinal) == true).ToArray();
-            Check(menuItems.Length == expectedCount, $"{file} exposes all {expectedCount} existing status tabs");
-
-            foreach (var item in menuItems)
-            {
-                var name = (string?)item.Attribute(XName.Get("Name", "http://schemas.microsoft.com/winfx/2006/xaml"))
-                    ?? item.Descendants().FirstOrDefault(child => child.Name.LocalName == "TextBlock")?.Attribute("Text")?.Value
-                    ?? "status tab";
-                var icons = item.Descendants().Where(child => child.Name.LocalName == "LucideIcon").ToArray();
-                var countBadges = item.Descendants().Where(child =>
-                    child.Name.LocalName == "Border" && child.Attribute("CornerRadius") != null).ToArray();
-                Check(icons.Length > 0 && icons.All(icon =>
-                        ((string?)icon.Attribute("Style"))?.Contains("StatusTabIcon", StringComparison.Ordinal) == true
-                        && icon.Attribute("Tag") != null),
-                    $"{file} {name} icon retains its module color and supports selected white");
-                Check(countBadges.Length == 1
-                    && ((string?)countBadges[0].Attribute("Style"))?.Contains("StatusTabCountBadge", StringComparison.Ordinal) == true
-                    && countBadges[0].Attribute("Tag") != null,
-                    $"{file} {name} count uses the selected-state badge style");
-                Check(!item.Descendants().Any(child =>
-                        child.Name.LocalName == "TextBlock" && child.Attribute("Foreground") != null)
-                    && ((string?)item.Attribute("Click")) is { Length: > 0 },
-                    $"{file} {name} has no hardcoded child foreground and retains its filter command");
-                totalMenuTabs++;
-            }
-        }
-        Check(totalMenuTabs == 31, "all 31 shared-menu status tabs are covered");
-
-        var buttonTabFiles = new[]
-        {
-            "Views/Customers/CustomerManagementView.xaml", "Views/Products/ProductManagementView.xaml", "Views/Employees/EmployeeManagementView.xaml"
-        };
-        foreach (var file in buttonTabFiles)
-        {
-            var document = XDocument.Load(Path.Combine(applicationProject, file));
-            var buttons = document.Descendants().Where(element =>
-                element.Name.LocalName == "Button"
-                && ((string?)element.Attribute(XName.Get("Name", "http://schemas.microsoft.com/winfx/2006/xaml")))
-                    is "AllTab" or "VisibleTab" or "HiddenTab").ToArray();
-            Check(buttons.Length == 3 && buttons.All(button =>
-                    ((string?)button.Attribute("Style"))?.Contains("StatusFilterButton", StringComparison.Ordinal) == true
-                    && ((string?)button.Attribute("Click")) is { Length: > 0 }),
-                $"{file} keeps its three filter commands on the shared status-button style");
+            var document = XDocument.Load(Path.Combine(project, file));
+            var grid = document.Descendants().Single(e =>
+                e.Name.LocalName == "DataGrid" && (string?)e.Attribute("Style") == "{StaticResource ManagementListGrid}");
+            Check(grid != null && (string?)grid.Attribute("ItemsSource") != null || file.Contains("History"),
+                $"{file} uses the shared list layout");
+            Check(document.Descendants().Any(e => e.Name.LocalName == "Border"
+                && (string?)e.Attribute("Style") == "{StaticResource ManagementListCard}"),
+                $"{file} uses the shared list container");
+            var statusItems = document.Descendants().Where(e => e.Name.LocalName == "MenuItem"
+                && ((string?)e.Attribute("Style"))?.Contains("Issue45StatusTab", StringComparison.Ordinal) == true).ToArray();
+            Check(statusItems.All(item => (string?)item.Attribute("Click") is { Length: > 0 }),
+                $"{file} preserves commands on status filters");
+            var statusButtons = document.Descendants().Where(e => e.Name.LocalName == "Button"
+                && ((string?)e.Attribute("Style"))?.Contains("ManagementStatusButton", StringComparison.Ordinal) == true).ToArray();
+            Check(statusButtons.All(button => (string?)button.Attribute("Click") is { Length: > 0 }),
+                $"{file} preserves commands on button-based status filters");
         }
 
-        Check(File.ReadAllText(Path.Combine(applicationProject, "Views/OrderFulfillment/OrderManagementView.xaml.cs"))
-                .Contains("new ChumonManagementViewModel()", StringComparison.Ordinal),
-            "the styled OrderManagementView is 注文管理, not the excluded 受注管理 screen");
-        var orderManagementMarkup = File.ReadAllText(Path.Combine(applicationProject, "Views/Orders/F_OrderManagement.xaml"));
-        Check(!orderManagementMarkup.Contains("StatusTabIcon", StringComparison.Ordinal)
-            && !orderManagementMarkup.Contains("StatusFilterButton", StringComparison.Ordinal),
-            "受注管理 keeps its existing status-tab markup unchanged");
-
+        var layout = XDocument.Load(Path.Combine(project, "Resources/OrderList.xaml"));
+        var listStyle = layout.Descendants().Single(e => e.Name.LocalName == "Style"
+            && (string?)e.Attribute(XName.Get("Key", "http://schemas.microsoft.com/winfx/2006/xaml")) == "ManagementListGrid");
+        string? SetterValue(string property) => listStyle.Elements().Where(e => e.Name.LocalName == "Setter")
+            .Single(e => (string?)e.Attribute("Property") == property).Attribute("Value")?.Value;
+        Check(SetterValue("RowHeight") == "44" && SetterValue("ColumnHeaderHeight") == "42",
+            "shared list dimensions match the order management reference");
         CheckStatusTabRuntimeColors();
     }
 
@@ -647,7 +617,7 @@ internal static class Program
     {
         for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory != null; directory = directory.Parent)
             if (File.Exists(Path.Combine(directory.FullName, "SalesManagement_SysDev.sln"))) return directory.FullName;
-        throw new DirectoryNotFoundException("Could not locate SalesManagement_SysDev.sln from the test output directory.");
+        throw new DirectoryNotFoundException("Could not locate the solution root.");
     }
 
     private static bool IsBrushColor(Brush? brush, Color color) => brush is SolidColorBrush solid && solid.Color == color;

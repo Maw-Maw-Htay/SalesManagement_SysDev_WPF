@@ -79,7 +79,7 @@ public partial class ProductManagementView : UserControl
     private void ProductView_SizeChanged(object sender, SizeChangedEventArgs e)
     {
         if (e.HeightChanged && AdvancedFieldsScroll != null)
-            AdvancedFieldsScroll.MaxHeight = Math.Clamp(e.NewSize.Height - 365, 90, 220);
+            AdvancedFieldsScroll.MaxHeight = Math.Clamp(e.NewSize.Height - 390, 90, 220);
     }
     private void ProductGrid_SizeChanged(object sender, SizeChangedEventArgs e)
     {

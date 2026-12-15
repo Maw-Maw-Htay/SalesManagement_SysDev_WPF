@@ -64,12 +64,12 @@
                 <Setter Property="Margin" Value="4,0,8,0" />
             </Style>
             <Style x:Key="ChumonHeader" TargetType="DataGridColumnHeader" BasedOn="{StaticResource OrderTableHeader}">
-                <Setter Property="Padding" Value="5,0" />
+
             </Style>
-            <Style x:Key="ChumonCenterHeader" TargetType="DataGridColumnHeader" BasedOn="{StaticResource ChumonHeader}">
+            <Style x:Key="ChumonCenterHeader" TargetType="DataGridColumnHeader" BasedOn="{StaticResource OrderTableHeader}">
                 <Setter Property="HorizontalContentAlignment" Value="Center" />
             </Style>
-            <Style x:Key="ChumonRightHeader" TargetType="DataGridColumnHeader" BasedOn="{StaticResource ChumonHeader}">
+            <Style x:Key="ChumonRightHeader" TargetType="DataGridColumnHeader" BasedOn="{StaticResource OrderTableHeader}">
                 <Setter Property="HorizontalContentAlignment" Value="Right" />
             </Style>
             <Style x:Key="OrderConfirmActionButton" TargetType="Button" BasedOn="{StaticResource OrderActionButton}">
@@ -129,7 +129,7 @@
         </ResourceDictionary>
     </UserControl.Resources>
 
-    <Grid Margin="16">
+    <Grid Margin="12">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
@@ -155,8 +155,7 @@
             </Border>
 
             <StackPanel x:Name="SearchActions" Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                <Button x:Name="ToggleFiltersButton" Click="ToggleFilters_Click" Style="{StaticResource OrderToolbarButton}"
-                        Height="40" Margin="8,0,8,0" ToolTip="{Binding FiltersToggleLabel}" AutomationProperties.Name="詳細条件">
+                <Button x:Name="ToggleFiltersButton" Click="ToggleFilters_Click" Style="{StaticResource OrderToolbarButton}" Margin="8,0,8,0" ToolTip="{Binding FiltersToggleLabel}" AutomationProperties.Name="詳細条件" Height="40" FontSize="13">
                     <StackPanel Orientation="Horizontal">
                         <local:LucideIcon Data="{StaticResource IconOrderFilter}" Width="15" Height="15"
                                           Stroke="{StaticResource OrderText}" Margin="0,0,6,0" />
@@ -175,9 +174,9 @@
                         </local:LucideIcon>
                     </StackPanel>
                 </Button>
-                <Button Content="注文履歴" Click="BusinessHistory_Click" Style="{StaticResource OrderToolbarButton}" Height="40" Margin="0,0,8,0" />
-                <Button Click="Reload_Click" Style="{StaticResource ThemePrimaryButton}" Height="40"
-                        ToolTip="注文一覧を再読込" AutomationProperties.Name="再読込">
+                <Button Content="注文履歴" Click="BusinessHistory_Click" Style="{StaticResource OrderToolbarButton}" Margin="0,0,8,0"  Height="40" FontSize="13" />
+                <Button Click="Reload_Click" Style="{StaticResource ThemePrimaryButton}"
+                        ToolTip="注文一覧を再読込" AutomationProperties.Name="再読込" Height="40" FontSize="13">
                     <StackPanel Orientation="Horizontal">
                         <local:LucideIcon Data="{StaticResource IconRefresh}" Width="15" Height="15" Stroke="{StaticResource OrderText}" Margin="0,0,6,0" />
                         <TextBlock Text="再読込" VerticalAlignment="Center" />
@@ -343,8 +342,7 @@
         </Menu>
         </StackPanel>
 
-        <Border Grid.Row="3" Background="{StaticResource OrderSurface}" BorderBrush="{StaticResource OrderDivider}"
-                BorderThickness="1" CornerRadius="8" Padding="8">
+        <Border Grid.Row="3" Style="{StaticResource ManagementListCard}">
             <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
@@ -362,11 +360,9 @@
                         <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                        <TextBlock Text="注文一覧" Foreground="{StaticResource OrderText}" FontSize="15"
-                                   FontWeight="{StaticResource TypographySemiBold}" VerticalAlignment="Center" Margin="2,0,8,0"
-                                   ToolTip="{Binding Text, ElementName=ListHelp}" />
-                        <TextBlock Text="{Binding CountText}" Foreground="{StaticResource OrderSecondaryText}"
-                                   FontSize="13" VerticalAlignment="Center" Margin="0,0,8,0" />
+                        <TextBlock Text="注文一覧"
+                                   ToolTip="{Binding Text, ElementName=ListHelp}"  Style="{StaticResource ManagementListTitle}" />
+                        <TextBlock Text="{Binding CountText}"  Style="{StaticResource ManagementListCount}" />
                         <TextBlock x:Name="SelectionCount" Text="{Binding SelectionText}" Background="{StaticResource OrderTableSelected}"
                                    Foreground="{StaticResource OrderSortActive}" Padding="7,3" FontSize="12" Margin="0,0,8,0"
                                    VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite"
@@ -392,20 +388,10 @@
                 <DataGrid x:Name="OrdersGrid" Grid.Row="1" ItemsSource="{Binding Rows}" AutoGenerateColumns="False"
                           IsReadOnly="True" CanUserAddRows="False" CanUserDeleteRows="False" CanUserResizeColumns="True"
                           SelectionMode="Single" SelectionUnit="FullRow" FrozenColumnCount="2"
-                          HeadersVisibility="Column" GridLinesVisibility="Horizontal" RowHeight="44" ColumnHeaderHeight="42"
-                          AlternationCount="2" ColumnHeaderStyle="{StaticResource ChumonHeader}"
-                          CellStyle="{StaticResource OrderTableCell}" RowStyle="{StaticResource OrderTableRow}"
-                          Background="{StaticResource OrderSurface}" Foreground="{StaticResource OrderText}"
-                          BorderBrush="Transparent" BorderThickness="0" HorizontalGridLinesBrush="{StaticResource OrderDivider}"
-                          VerticalGridLinesBrush="Transparent" RowBackground="{StaticResource OrderSurface}"
-                          AlternatingRowBackground="{StaticResource OrderTableAlternate}"
-                          EnableRowVirtualization="True" EnableColumnVirtualization="True"
-                          VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
-                          ScrollViewer.CanContentScroll="True" ScrollViewer.VerticalScrollBarVisibility="Auto"
-                          ScrollViewer.HorizontalScrollBarVisibility="Auto" MouseDoubleClick="OrdersGrid_DoubleClick"
+                          HeadersVisibility="Column"
+                          VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" MouseDoubleClick="OrdersGrid_DoubleClick"
                           Sorting="OrdersGrid_Sorting"
-                          PreviewMouseLeftButtonDown="Grid_PreviewMouseLeftButtonDown"
-                          FontSize="13" FontWeight="{StaticResource TypographyRegular}">
+                          PreviewMouseLeftButtonDown="Grid_PreviewMouseLeftButtonDown" Style="{StaticResource ManagementListGrid}">
                     <DataGrid.Columns>
                         <DataGridTemplateColumn Width="40" MinWidth="40" MaxWidth="40" CanUserResize="False"
                                                 CanUserSort="False" IsReadOnly="False" HeaderStyle="{StaticResource ChumonCenterHeader}">
@@ -509,8 +495,8 @@
                         </Grid.ColumnDefinitions>
                         <TextBlock Text="{Binding PageRangeText}" Foreground="{StaticResource OrderSecondaryText}" VerticalAlignment="Center" />
                         <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
-                            <Button Content="‹" Command="{Binding PreviousPageCommand}" Style="{StaticResource OrderPageButton}"
-                                    Width="32" Height="30" AutomationProperties.Name="前のページ" />
+                            <Button Content="‹" Command="{Binding PreviousPageCommand}"
+                                    Width="32" AutomationProperties.Name="前のページ"  Style="{StaticResource OrderPageButton}" />
                             <ItemsControl ItemsSource="{Binding PageLinks}">
                                 <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                                 <ItemsControl.ItemTemplate><DataTemplate>
@@ -525,13 +511,12 @@
                                     </Button>
                                 </DataTemplate></ItemsControl.ItemTemplate>
                             </ItemsControl>
-                            <Button Content="›" Command="{Binding NextPageCommand}" Style="{StaticResource OrderPageButton}"
-                                    Width="32" Height="30" AutomationProperties.Name="次のページ" />
+                            <Button Content="›" Command="{Binding NextPageCommand}"
+                                    Width="32" AutomationProperties.Name="次のページ"  Style="{StaticResource OrderPageButton}" />
                         </StackPanel>
                         <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
                             <TextBlock Text="表示件数" Foreground="{StaticResource OrderSecondaryText}" VerticalAlignment="Center" Margin="0,0,8,0" />
-                            <ComboBox ItemsSource="{Binding PageSizes}" SelectedItem="{Binding PageSize, Mode=TwoWay}"
-                                      Width="72" Height="30" VerticalAlignment="Center" AutomationProperties.Name="表示件数" />
+                            <ComboBox ItemsSource="{Binding PageSizes}" SelectedItem="{Binding PageSize, Mode=TwoWay}" VerticalAlignment="Center" AutomationProperties.Name="表示件数"  Height="34" MinWidth="96" Width="Auto" />
                         </StackPanel>
                     </Grid>
                     <TextBlock Text="{Binding Feedback}" Foreground="{StaticResource ThemeDangerText}" TextWrapping="Wrap" Margin="0,5,0,0">
