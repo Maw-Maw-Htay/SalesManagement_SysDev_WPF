@@ -20,7 +20,7 @@
     <Border Background="{StaticResource ThemeCanvas}" BorderBrush="{StaticResource ThemeBorder}" BorderThickness="1" CornerRadius="8">
         <Grid>
             <Grid.RowDefinitions><RowDefinition Height="*" /><RowDefinition Height="62" /></Grid.RowDefinitions>
-            <Grid Grid.Row="1" Margin="14" IsEnabled="{Binding CanCancel}">
+            <Grid Grid.Row="0" Margin="14" IsEnabled="{Binding CanCancel}">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="2*" /><ColumnDefinition Width="10" /><ColumnDefinition Width="3*" /></Grid.ColumnDefinitions>
                 <Border Background="{StaticResource ThemeSurface}" BorderBrush="{StaticResource ThemeBorder}" BorderThickness="1" CornerRadius="6">
                     <DockPanel>
