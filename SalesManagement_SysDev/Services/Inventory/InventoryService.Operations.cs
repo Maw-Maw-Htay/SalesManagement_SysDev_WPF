@@ -13,6 +13,27 @@ public static partial class InventoryService
     private const int ActiveStockFlag = 0;
     private const int HiddenStockFlag = 2;
 
+    internal static void RecordStockMovement(SalesManagementContext db, int actorId, int transactionOfficeId,
+        IReadOnlyDictionary<int, (int Before, int After)> movements, InventoryActivityKind kind, int referenceId)
+    {
+        var employee = db.MEmployees.AsNoTracking().Where(x => x.EmId == actorId).Select(x => new { x.EmName, x.SoId }).Single();
+        var products = db.MProducts.AsNoTracking().Where(x => movements.Keys.Contains(x.PrId))
+            .Select(x => new { x.PrId, x.PrName }).ToDictionary(x => x.PrId);
+        if (products.Count != movements.Count) throw new InvalidOperationException("履歴対象の商品を確認できません。");
+        var batch = Guid.NewGuid();
+        var occurred = DateTimeOffset.UtcNow;
+        foreach (var (productId, movement) in movements)
+            db.InventoryActivities.Add(new InventoryActivity
+            {
+                BatchId = batch, ProductId = productId, ProductName = products[productId].PrName,
+                OccurredAt = occurred, Kind = kind, Before = movement.Before, After = movement.After,
+                Reason = "", ActorId = actorId, ActorOfficeId = employee.SoId,
+                TransactionOfficeId = transactionOfficeId, ActorName = employee.EmName,
+                OrderId = kind == InventoryActivityKind.OrderConfirmation ? referenceId : null,
+                ReceiptId = kind == InventoryActivityKind.Receipt ? referenceId : null
+            });
+    }
+
     public static bool CanRestore => CanView && AppSession.IsAdmin;
 
     public static async Task<InventoryReorderSnapshot> LoadReorderAsync(int productId)
