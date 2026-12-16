@@ -93,17 +93,30 @@
                             <Border Style="{StaticResource RegistrationFormCard}">
                                 <StackPanel>
                                     <DockPanel Margin="0,0,0,6">
+                                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center"
+                                                    Visibility="{Binding IsUpdate, Converter={StaticResource BooleanVisibility}}">
+                                            <TextBlock Text="{Binding EditingOrderNumber}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                            <Border Background="{StaticResource ThemeWarningSurface}" Padding="8,2" CornerRadius="12">
+                                                <TextBlock Text="未確定" Foreground="{StaticResource ThemeWarningText}" FontSize="12" />
+                                            </Border>
+                                        </StackPanel>
                                         <Border DockPanel.Dock="Right" Background="{StaticResource ThemeWarningSurface}" Padding="10,2" CornerRadius="12" VerticalAlignment="Center"
                                                 Visibility="{Binding IsDraft, Converter={StaticResource BooleanVisibility}}">
                                             <TextBlock Text="下書き" Foreground="{StaticResource ThemeWarningText}" FontSize="12" FontWeight="SemiBold" />
                                         </Border>
                                         <ContentControl Content="受注情報" Tag="{StaticResource IconOrder}" Style="{StaticResource OrderRegistrationHeading}" />
                                     </DockPanel>
+                                    <TextBlock Text="{Binding OfficeDisplay, StringFormat='受付営業所：{0}'}" FontSize="12" Foreground="{StaticResource ThemeSecondaryText}" Margin="0,0,0,6"
+                                               Visibility="{Binding IsUpdate, Converter={StaticResource BooleanVisibility}}" />
                                     <StackPanel Margin="0,0,0,6">
                                         <ContentControl Content="受注元顧客" Style="{StaticResource RegistrationRequiredLabel}" />
+                                        <DockPanel>
+                                        <Button DockPanel.Dock="Right" Content="変更" Click="ChangeCustomerClick" Style="{StaticResource ThemeButton}" Margin="6,0,0,0"
+                                                Visibility="Collapsed" AutomationProperties.Name="受注元顧客を変更" />
                                         <local:RegistrationLookup x:Name="CustomerLookup" Text="{Binding CustomerSearch, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                             ItemsSource="{Binding Clients}" SelectCommand="{Binding SelectClientCommand}" SuggestionTemplate="{StaticResource RegistrationCustomerSuggestion}"
                                             Placeholder="顧客コード・顧客名" AccessibleName="受注元顧客" Invalid="{Binding CustomerInputInvalid}" IsEnabled="{Binding IsEditing}" />
+                                        </DockPanel>
                                         <TextBlock x:Name="OfficeErrorText" Text="{Binding OfficeInputError}" Style="{StaticResource RegistrationHint}"
                                                    Margin="0,4,0,0" AutomationProperties.LiveSetting="Polite" />
                                     </StackPanel>
@@ -169,6 +182,18 @@
                             <Grid>
                                  <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
                                 <DockPanel Margin="0,0,0,4">
+                                    <Border DockPanel.Dock="Right" Width="180" Margin="8,0,0,0" CornerRadius="4" Padding="6,0"
+                                            Background="{StaticResource ThemeSurface}" BorderBrush="{StaticResource ThemeBorder}" BorderThickness="1">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                            <local:LucideIcon Data="{StaticResource IconSearch}" Width="14" Height="14" Stroke="{StaticResource ThemeSecondaryText}" Margin="0,0,6,0" />
+                                            <TextBox x:Name="UpdateDetailSearch" Grid.Column="1" Text="{Binding DetailSearch, UpdateSourceTrigger=PropertyChanged}"
+                                                     ToolTip="商品コード・商品名で検索" AutomationProperties.Name="受注明細の商品検索" Height="30" BorderThickness="0" Padding="2,3" />
+                                            <TextBlock Grid.Column="1" Text="商品コード・商品名で検索" FontSize="11" Foreground="{StaticResource ThemeSecondaryText}" VerticalAlignment="Center" Margin="2,0,0,0" IsHitTestVisible="False">
+                                                <TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed" /><Style.Triggers><DataTrigger Binding="{Binding DetailSearch}" Value=""><Setter Property="Visibility" Value="Visible" /></DataTrigger></Style.Triggers></Style></TextBlock.Style>
+                                            </TextBlock>
+                                        </Grid>
+                                    </Border>
                                     <Border DockPanel.Dock="Right" Background="{DynamicResource ThemeOrderEntryHighlight}" CornerRadius="12" Padding="9,3" VerticalAlignment="Center">
                                         <TextBlock Text="{Binding QuantitySummary}" FontSize="12" Foreground="{DynamicResource ThemeOrderNavy}"
                                                    FontWeight="{StaticResource TypographySemiBold}" />
@@ -183,7 +208,7 @@
                                      <TextBlock Text="左側から商品を選択して追加してください。" TextAlignment="Center" TextWrapping="Wrap"
                                                 Foreground="{StaticResource ThemeSecondaryText}" FontSize="12" Margin="0,6,0,0" />
                                 </StackPanel>
-                                <DataGrid x:Name="OrderItemsGrid" Grid.Row="1" ItemsSource="{Binding Lines}" Visibility="{Binding HasItems, Converter={StaticResource BooleanVisibility}}"
+                                <DataGrid x:Name="OrderItemsGrid" Grid.Row="1" ItemsSource="{Binding VisibleLines}" Visibility="{Binding HasItems, Converter={StaticResource BooleanVisibility}}"
                                           AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" CanUserDeleteRows="False" CanUserSortColumns="False"
                                           CanUserResizeColumns="False" CanUserReorderColumns="False" SelectionMode="Single"
                                           ScrollViewer.VerticalScrollBarVisibility="Auto" ScrollViewer.HorizontalScrollBarVisibility="Auto"
@@ -191,6 +216,8 @@
                                            BorderThickness="0" HorizontalGridLinesBrush="{DynamicResource ThemeOrderEntryBorder}"
                                            Style="{StaticResource RegistrationItemsGrid}">
                                     <DataGrid.Columns>
+                                         <DataGridTextColumn x:Name="UpdateNumberColumn" Header="No." Binding="{Binding Number}" Width="32"
+                                                             ElementStyle="{StaticResource RegistrationUnitPrice}" HeaderStyle="{StaticResource RegistrationDetailHeader}" />
                                          <DataGridTemplateColumn Header="商品コード・商品名" Width="*" MinWidth="108"
                                                                  HeaderStyle="{StaticResource RegistrationProductHeader}"
                                                                  CellTemplate="{StaticResource OrderRegistrationDetailProduct}" />

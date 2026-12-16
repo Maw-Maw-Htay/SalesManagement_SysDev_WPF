@@ -22,6 +22,10 @@ public interface IOrderRegistrationDataSource : IDisposable
     bool Register(int employeeId, int customerId, int officeId, DateTime orderDate, DateTime deliveryDate,
         string remarks, IReadOnlyCollection<OrderDetailUpdate> details, out int orderId, out string message);
     OrderDetailSnapshot? LoadRegisteredOrder(int orderId);
+    bool Update(OrderDetailSnapshot original, int employeeId, int customerId, DateTime orderDate, DateTime? deliveryDate,
+        string remarks, IReadOnlyCollection<OrderDetailUpdate> details, out string message) =>
+        BusinessService.UpdateOrder(original.OrderId, employeeId, customerId, original.OfficeId, original.EmployeeId,
+            orderDate, deliveryDate, original.StateFlag, original.ManagementFlag, original.HiddenReason, remarks, details, original, out message);
 }
 
 internal sealed class OrderRegistrationDataSource : IOrderRegistrationDataSource

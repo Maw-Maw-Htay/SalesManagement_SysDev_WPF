@@ -50,6 +50,7 @@
     <Grid Background="{StaticResource OrderCanvas}">
         <Grid x:Name="orderRoot" Margin="12" SizeChanged="OrderRootSizeChanged" PreviewKeyDown="OrderRootPreviewKeyDown" Background="{StaticResource OrderCanvas}">
             <Grid.Resources>
+                <PathGeometry x:Key="OrderFileDocumentIcon" Figures="M14,2 L6,2 A2,2 0 0,0 4,4 L4,20 A2,2 0 0,0 6,22 L18,22 A2,2 0 0,0 20,20 L20,8 Z M14,2 L14,8 L20,8 M8,13 L16,13 M8,17 L16,17" />
                 <PathGeometry x:Key="OrderFileImportIcon" Figures="M14,2 L6,2 A2,2 0 0,0 4,4 L4,20 A2,2 0 0,0 6,22 L18,22 A2,2 0 0,0 20,20 L20,8 Z M14,2 L14,8 L20,8 M12,18 L12,12 M9,15 L12,18 L15,15" />
                 <PathGeometry x:Key="OrderFilePrintIcon" Figures="M6,9 L6,2 L18,2 L18,9 M6,17 L3,17 L3,9 L21,9 L21,17 L18,17 M6,14 L18,14 L18,22 L6,22 Z M17,11 L18,11" />
                 <ContextMenu x:Key="OrderRowActions" Style="{StaticResource OrderRowActionMenu}" Closed="RowMenuClosed" QueryCursor="RowMenuQueryCursor"
@@ -102,27 +103,27 @@
                             </local:LucideIcon>
                         </StackPanel>
                     </Button>
-                    <Button x:Name="orderFileButton" Style="{StaticResource ThemePrimaryButton}" Height="40" Width="104" Padding="12,3" Margin="8,0,0,0"
+                    <ContentControl x:Name="RegistrationActionHost" Style="{StaticResource ManagementToolbarRegistrationHost}" />
+                    <Button x:Name="orderFileButton" Style="{StaticResource ThemePrimaryButton}" Height="40" Width="112" Padding="12,3" Margin="8,0,0,0"
                             Click="OpenOrderFileMenu" ToolTip="CSV取込、印刷、保存" AutomationProperties.Name="ファイル">
                         <Button.ContextMenu>
-                            <ContextMenu Style="{StaticResource OrderRowActionMenu}" Placement="Bottom"
+                            <ContextMenu Style="{StaticResource OrderRowActionMenu}" Placement="Custom" Width="272"
                                          DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}"
                                          AutomationProperties.Name="受注ファイル操作">
                                 <MenuItem Header="CSV取込" Icon="{StaticResource OrderFileImportIcon}" Command="{Binding ImportCsvCommand}" Style="{StaticResource OrderRowMenuItem}" />
                                 <Separator Height="1" Background="#E2E8F0" Margin="11,3" />
+                                <MenuItem Header="保存（Excel・PDF・CSV）" Icon="{StaticResource IconSave}" Command="{Binding SaveCommand}" Style="{StaticResource OrderRowMenuItem}" />
                                 <MenuItem Header="印刷" Icon="{StaticResource OrderFilePrintIcon}" Command="{Binding PrintCommand}" Style="{StaticResource OrderRowMenuItem}" />
-                                <MenuItem Header="保存" Icon="{StaticResource IconSave}" Command="{Binding SaveCommand}" Style="{StaticResource OrderRowMenuItem}" />
                             </ContextMenu>
                         </Button.ContextMenu>
                         <StackPanel Orientation="Horizontal">
-                            <local:LucideIcon Data="{StaticResource IconSave}" Width="15" Height="15" Margin="0,0,6,0"
+                            <local:LucideIcon Data="{StaticResource OrderFileDocumentIcon}" Width="15" Height="15" Margin="0,0,6,0"
                                               Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
                             <TextBlock Text="ファイル" VerticalAlignment="Center" />
                             <local:LucideIcon Data="{StaticResource IconChevronDown}" Width="13" Height="13" Margin="6,0,0,0"
                                               Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
                         </StackPanel>
                     </Button>
-                    <ContentControl x:Name="RegistrationActionHost" Style="{StaticResource ManagementToolbarRegistrationHost}" />
                 </StackPanel>
             </local:SearchToolbarGrid>
             <Border x:Name="filtersCard" Grid.Row="2" Background="{StaticResource OrderSurface}" BorderBrush="{StaticResource OrderDivider}" BorderThickness="1" CornerRadius="8" Padding="12" Margin="0,0,0,8"
@@ -468,34 +469,33 @@
                             <DataGridTextColumn Header="受注番号" Binding="{Binding OrderNumber}" SortMemberPath="OrderId"
                                                 Width="118" MinWidth="110" HeaderStyle="{StaticResource OrderTableCenterHeader}"
                                                 HeaderTemplate="{StaticResource OrderSortableHeading}" ElementStyle="{StaticResource TableCenter}" />
-                            <DataGridTemplateColumn Header="受注日 / 納期" SortMemberPath="OrderDate" Width="137" MinWidth="126"
+                            <DataGridTextColumn Header="受注日" Binding="{Binding OrderDate, StringFormat='yyyy-MM-dd'}" SortMemberPath="OrderDate" Width="96" MinWidth="92"
+                                                HeaderStyle="{StaticResource OrderTableCenterHeader}" HeaderTemplate="{StaticResource OrderSortableHeading}" ElementStyle="{StaticResource TableCenter}" />
+                            <DataGridTemplateColumn Header="納期日" SortMemberPath="DeliveryDate" Width="92" MinWidth="88"
                                                     HeaderStyle="{StaticResource OrderTableCenterHeader}" HeaderTemplate="{StaticResource OrderSortableHeading}">
-                                <DataGridTemplateColumn.CellTemplate><DataTemplate>
-                                    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" ToolTip="{Binding DateSummary}">
-                                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                                            <local:LucideIcon Data="{StaticResource IconCalendar}" Width="13" Height="13" Margin="0,0,5,0" />
-                                            <TextBlock Text="{Binding OrderDateLabel}" />
-                                        </StackPanel>
-                                        <TextBlock Text="{Binding DueDate, StringFormat='納期 {0}'}" FontSize="11"
-                                                   Foreground="{StaticResource OrderTableMuted}" TextAlignment="Center" />
-                                    </StackPanel>
-                                </DataTemplate></DataGridTemplateColumn.CellTemplate>
+                                <DataGridTemplateColumn.CellTemplate><DataTemplate><TextBlock Text="{Binding DueDate}"
+                                    HorizontalAlignment="Center" VerticalAlignment="Center">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Foreground" Value="{StaticResource OrderText}" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding DeliveryDate}" Value="{x:Null}">
+                                                    <Setter Property="Foreground" Value="{StaticResource OrderTableMuted}" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock></DataTemplate></DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
                             <DataGridTextColumn Header="顧客名" Binding="{Binding CustomerName}" SortMemberPath="CustomerName" Width="2*" MinWidth="124"
                                                 HeaderTemplate="{StaticResource OrderSortableHeading}" ElementStyle="{StaticResource TableText}" />
                             <DataGridTextColumn Header="商品数" Binding="{Binding LineCount, StringFormat='{}{0:N0}件'}" SortMemberPath="LineCount"
                                                 Width="80" MinWidth="78" HeaderStyle="{StaticResource OrderTableCenterHeader}"
                                                 HeaderTemplate="{StaticResource OrderSortableHeading}" ElementStyle="{StaticResource TableCenter}" />
-                            <DataGridTemplateColumn Header="担当者 / 営業所" SortMemberPath="EmployeeName" Width="1.2*" MinWidth="139"
-                                                    HeaderTemplate="{StaticResource OrderSortableHeading}">
-                                <DataGridTemplateColumn.CellTemplate><DataTemplate>
-                                    <StackPanel Margin="10,0" VerticalAlignment="Center">
-                                        <TextBlock Text="{Binding EmployeeName}" ToolTip="{Binding EmployeeName}" TextTrimming="CharacterEllipsis" />
-                                        <TextBlock Text="{Binding OfficeName}" ToolTip="{Binding OfficeName}" TextTrimming="CharacterEllipsis"
-                                                   FontSize="11" Foreground="{StaticResource OrderTableMuted}" />
-                                    </StackPanel>
-                                </DataTemplate></DataGridTemplateColumn.CellTemplate>
-                            </DataGridTemplateColumn>
+                            <DataGridTextColumn Header="社員名" Binding="{Binding EmployeeName}" SortMemberPath="EmployeeName" Width="1*" MinWidth="78"
+                                                HeaderTemplate="{StaticResource OrderSortableHeading}" ElementStyle="{StaticResource TableText}" />
+                            <DataGridTextColumn Header="営業所" Binding="{Binding OfficeName}" SortMemberPath="OfficeName" Width="1*" MinWidth="86"
+                                                HeaderTemplate="{StaticResource OrderSortableHeading}" ElementStyle="{StaticResource TableText}" />
                             <DataGridTextColumn Header="受注合計金額（税込）" Binding="{Binding Total, StringFormat='¥{0:N0}'}" SortMemberPath="Total"
                                                 Width="1.1*" MinWidth="166" HeaderStyle="{StaticResource OrderTableRightHeader}"
                                                 HeaderTemplate="{StaticResource OrderSortableHeading}" ElementStyle="{StaticResource TableNumber}" />

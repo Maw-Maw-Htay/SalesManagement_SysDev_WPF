@@ -78,6 +78,8 @@ public sealed class RegistrationLine : ViewModelBase
 {
     // Retained only by an update draft; registration lines do not have a saved detail ID.
     public int? SourceDetailId { get; init; }
+    public int? OriginalQuantity { get; init; }
+    public decimal? OriginalSubtotal { get; init; }
     private OrderDetailItemRow? display;
     private int? stock;
     private InventoryStockState stockState;
@@ -108,7 +110,8 @@ public sealed class RegistrationLine : ViewModelBase
     public string QuantityError => !RegistrationQuantity.TryParse(QuantityText, out var count)
         ? "数量は1以上の整数で入力してください。"
         : !OrderUpdateRules.TrySubtotal(count, UnitPrice, out _) ? "行合計は9,999,999,999円以内で入力してください。" : "";
-    public decimal Amount => UnitPrice * Quantity;
+    public decimal Amount => OriginalQuantity == Quantity && OriginalSubtotal.HasValue ? OriginalSubtotal.Value
+        : SourceDetailId.HasValue ? decimal.Round(UnitPrice * Quantity, 0, MidpointRounding.AwayFromZero) : UnitPrice * Quantity;
     public int Number => display?.Number ?? 0;
     public decimal TotalIncludingTax => display?.Total ?? 0;
     public OrderStockStatus StockStatus => OrderStockStatus.From(StockState, Stock,
@@ -147,9 +150,13 @@ public sealed class OrderRegistrationViewModel : ViewModelBase, IDisposable
     private readonly Action startNextOrder;
     private readonly Func<OrderDraftNavigationChoice> confirmNavigation;
     private readonly Func<bool> confirmDeleteAll;
+    private readonly Func<RegistrationLine, bool> confirmDeleteProduct;
     private readonly IOrderDraftStore draftStore;
     private readonly Action<OrderDetailSnapshot> showDetails;
     private readonly bool allowOfficeSelection;
+    private readonly OrderDetailSnapshot? orderToUpdate;
+    private readonly Action<int>? updated;
+    private string detailSearch = "";
     private IReadOnlyList<MSalesOffice> availableOffices = [];
     private IReadOnlyList<MClient> availableClients = [];
     private IReadOnlyList<RegistrationProduct> availableProducts = [];
@@ -185,13 +192,17 @@ public sealed class OrderRegistrationViewModel : ViewModelBase, IDisposable
     public OrderRegistrationViewModel(Action close, Func<OrderDraftNavigationChoice>? confirmNavigation = null,
         IOrderRegistrationDataSource? source = null, Action<OrderDetailSnapshot>? showDetails = null, Action? startNextOrder = null,
         IOrderDraftStore? draftStore = null, OrderDraftSnapshot? draft = null, bool allowOfficeSelection = false,
-        Func<bool>? confirmDeleteAll = null)
+        Func<bool>? confirmDeleteAll = null, OrderDetailSnapshot? orderToUpdate = null, Action<int>? updated = null,
+        Func<RegistrationLine, bool>? confirmDeleteProduct = null)
     {
         this.close = close;
+        this.orderToUpdate = orderToUpdate;
+        this.updated = updated;
         this.allowOfficeSelection = allowOfficeSelection;
         this.startNextOrder = startNextOrder ?? close;
         this.confirmNavigation = confirmNavigation ?? (() => OrderDraftNavigationChoice.ContinueEditing);
         this.confirmDeleteAll = confirmDeleteAll ?? (() => false);
+        this.confirmDeleteProduct = confirmDeleteProduct ?? (_ => false);
         this.draftStore = draftStore ?? new OrderDraftService();
         draftToRestore = draft;
         this.source = source ?? new OrderRegistrationDataSource();
@@ -228,6 +239,20 @@ public sealed class OrderRegistrationViewModel : ViewModelBase, IDisposable
     }
 
     public ObservableCollection<RegistrationLine> Lines { get; } = [];
+    public bool IsUpdate => orderToUpdate != null;
+    public string EditingOrderNumber => IsUpdate ? $"ORD-{orderToUpdate!.OrderId:000000}" : "";
+    public string DetailSearch
+    {
+        get => detailSearch;
+        set { if (Set(ref detailSearch, value)) Notify(nameof(VisibleLines)); }
+    }
+    public IEnumerable<RegistrationLine> VisibleLines => Lines.Where(line => string.IsNullOrWhiteSpace(detailSearch)
+        || Matches(line.ProductCode, detailSearch.Trim()) || Matches(line.ProductName, detailSearch.Trim()));
+    public bool HasOrderChanges => orderToUpdate is { } original && (selectedClient?.ClId != original.CustomerId
+        || EffectiveOrderDate != original.OrderDate.Date || EffectiveDeliveryDate != original.DeliveryDate?.Date
+        || Remarks.Trim() != (original.CustomerContact ?? "").Trim() || Lines.Count != original.Lines.Count
+        || Lines.Any(line => !line.SourceDetailId.HasValue || original.Lines.All(saved => saved.DetailId != line.SourceDetailId
+            || saved.ProductId != line.ProductId || saved.Quantity != line.Quantity)));
     public IReadOnlyList<MSalesOffice> Offices => offices;
     public IReadOnlyList<MClient> Clients => clients;
     public IReadOnlyList<RegistrationProduct> Products => products;
@@ -292,7 +317,7 @@ public sealed class OrderRegistrationViewModel : ViewModelBase, IDisposable
     public int RegisteredOrderId => registeredOrderId;
     public string RegisteredOrderNumber => registeredOrderId > 0 ? $"ORD-{registeredOrderId:000000}" : "";
     public string CompletionMessage => alreadyRegistered ? "この下書きは登録済みです。" : "受注を登録しました。";
-    public string RegisterButtonText => "受注を登録";
+    public string RegisterButtonText => IsUpdate ? "変更を保存" : "受注を登録";
     public string CompletionError => completionError;
     public string Feedback => feedback;
     public string EmployeeName => AppSession.Employee?.EmName ?? "未設定";
@@ -356,7 +381,7 @@ public sealed class OrderRegistrationViewModel : ViewModelBase, IDisposable
         get => selectedOffice;
         set
         {
-            var officeId = allowOfficeSelection ? value?.SoId : AppSession.Employee?.SoId;
+            var officeId = IsUpdate ? orderToUpdate!.OfficeId : allowOfficeSelection ? value?.SoId : AppSession.Employee?.SoId;
             var canonical = allowOfficeSelection || officeId is > 0
                 ? availableOffices.FirstOrDefault(office => office.SoId == officeId) : null;
             SetOffice(canonical);
@@ -455,7 +480,7 @@ public sealed class OrderRegistrationViewModel : ViewModelBase, IDisposable
     }
 
     private bool IsOfficeValid => selectedOffice is { SoFlag: 0 } && availableOffices.Contains(selectedOffice) && officeSearch == selectedOffice.SoName
-        && (allowOfficeSelection && AppSession.IsAdmin || selectedOffice.SoId == AppSession.Employee?.SoId);
+        && ((allowOfficeSelection || IsUpdate) && AppSession.IsAdmin || selectedOffice.SoId == AppSession.Employee?.SoId);
     private bool IsClientValid => IsOfficeValid && selectedClient != null && availableClients.Contains(selectedClient)
         && selectedClient.ClFlag == 0 && selectedClient.SoId == selectedOffice!.SoId && customerSearch == selectedClient.ClName;
     private bool IsProductValid => selectedProduct != null && availableProducts.Contains(selectedProduct) && selectedProduct.IsActive
@@ -464,11 +489,16 @@ public sealed class OrderRegistrationViewModel : ViewModelBase, IDisposable
     public bool CanAddProduct => !isBusy && !isSuccess && !isProductDetailsVisible && AppSession.CanManageOrders
         && IsProductValid && TryQuantity(out _) && QuantityError.Length == 0;
     public bool CanRegister => !isSuccess && !isBusy && !isProductDetailsVisible && isLoaded && AppSession.CanManageOrders && IsClientValid
-        && EffectiveOrderDate.HasValue && EffectiveDeliveryDate.HasValue && Remarks.Trim().Length <= OrderUpdateRules.RemarksMaxLength && Lines.Count > 0
+        && (!IsUpdate || orderToUpdate is { StateFlag: 0, ManagementFlag: 0 } && HasOrderChanges)
+        && EffectiveOrderDate.HasValue && (EffectiveDeliveryDate.HasValue || IsUpdate && string.IsNullOrWhiteSpace(deliveryDateText)) && Remarks.Trim().Length <= OrderUpdateRules.RemarksMaxLength && Lines.Count > 0
         && (ProductSearch.Length == 0 || IsProductValid) && TryQuantity(out _) && QuantityError.Length == 0
-        && Lines.All(line => line.QuantityError.Length == 0 && FindProduct(line.ProductId)?.UnitPrice == line.UnitPrice && line.UnitPrice >= 0);
+        && Lines.All(line => line.QuantityError.Length == 0 && IsLinePriceValid(line) && line.UnitPrice >= 0);
+    private bool IsLinePriceValid(RegistrationLine line) => FindProduct(line.ProductId) != null
+        && (IsUpdate && line.SourceDetailId is int id
+            ? orderToUpdate!.Lines.Any(saved => saved.DetailId == id && saved.ProductId == line.ProductId && saved.UnitPrice == line.UnitPrice)
+            : FindProduct(line.ProductId)?.UnitPrice == line.UnitPrice);
     private RegistrationProduct? FindProduct(int id) => availableProducts.FirstOrDefault(product => product.PrId == id);
-    private bool CanSaveDraft => !disposed && !isBusy && !isSuccess && (isLoaded || draftToRestore == null)
+    private bool CanSaveDraft => !IsUpdate && !disposed && !isBusy && !isSuccess && (isLoaded || draftToRestore == null)
         && AppSession.CanManageOrders && HasUnsavedChanges;
     public string QuantityError => !TryQuantity(out var count) ? "数量は1以上の整数で入力してください。"
         : IsProductValid && !OrderUpdateRules.TrySubtotal(count, selectedProduct!.UnitPrice, out _)
@@ -476,12 +506,13 @@ public sealed class OrderRegistrationViewModel : ViewModelBase, IDisposable
     public bool CustomerInputInvalid => CustomerSearch.Length > 0 && !IsClientValid;
     public bool OfficeInputInvalid => OfficeSearch.Length > 0 && !IsOfficeValid;
     public bool ProductInputInvalid => ProductSearch.Length > 0 && !IsProductValid;
-    public string DateInputError => EffectiveOrderDate == null || EffectiveDeliveryDate == null ? "受注日・納品希望日を正しい日付で指定してください。" : "";
+    public string DateInputError => EffectiveOrderDate == null || EffectiveDeliveryDate == null && !(IsUpdate && string.IsNullOrWhiteSpace(deliveryDateText)) ? "受注日・納品希望日を正しい日付で指定してください。" : "";
     public bool HasUnsavedChanges => !isSuccess && savedForm is { } saved
         && (CaptureHeader() != saved.Header || Lines.Count != saved.Lines.Count
             || Lines.Where((line, index) => CaptureLine(line) != saved.Lines[index]).Any());
     public string ValidationSummary => isBusy ? busyMessage
-        : CanRegister ? "入力内容を確認して登録してください。"
+        : CanRegister ? IsUpdate ? "変更内容を確認して保存してください。" : "入力内容を確認して登録してください。"
+        : IsUpdate && !HasUnsavedChanges ? "変更はありません。"
         : !IsOfficeValid ? OfficeInputError
         : !IsClientValid ? "受注元顧客を候補から選択してください。"
         : DateInputError.Length > 0 ? DateInputError
@@ -492,7 +523,7 @@ public sealed class OrderRegistrationViewModel : ViewModelBase, IDisposable
         : Lines.Count == 0 ? "商品を1件以上追加してください。"
         : Lines.FirstOrDefault(line => line.QuantityError.Length > 0) is { } invalid ? $"{invalid.ProductCode}：{invalid.QuantityError}"
         : Lines.FirstOrDefault(line => FindProduct(line.ProductId) == null) is { } unavailable ? $"{unavailable.ProductName}は現在利用できません。"
-        : Lines.FirstOrDefault(line => FindProduct(line.ProductId)?.UnitPrice != line.UnitPrice) is { } repriced
+        : Lines.FirstOrDefault(line => !IsLinePriceValid(line)) is { } repriced
             ? $"{repriced.ProductName}の単価が変更されました。商品を追加し直してください。"
         : "明細の数量・単価を確認してください。";
 
@@ -512,7 +543,8 @@ public sealed class OrderRegistrationViewModel : ViewModelBase, IDisposable
             Notify(nameof(MakerOptions));
             SelectedMakerId = selectedMakerId;
             if (includeOptionStock) LoadOptionStock();
-            if (draftToRestore is { } draft) RestoreDraft(draft);
+            if (orderToUpdate is { } original) RestoreOrder(original);
+            else if (draftToRestore is { } draft) RestoreDraft(draft);
             else
             {
                 var assignedOffice = availableOffices.FirstOrDefault(office => office.SoId == AppSession.Employee?.SoId);
@@ -536,6 +568,27 @@ public sealed class OrderRegistrationViewModel : ViewModelBase, IDisposable
         }
         foreach (var product in availableProducts)
             product.ApplyStockLookup(stocks.GetValueOrDefault(product.PrId, new InventoryStockLookup(InventoryStockState.QueryFailed)));
+    }
+
+    private void RestoreOrder(OrderDetailSnapshot original)
+    {
+        SelectedOffice = availableOffices.FirstOrDefault(office => office.SoId == original.OfficeId);
+        SelectedClient = availableClients.FirstOrDefault(client => client.ClId == original.CustomerId);
+        if (SelectedClient == null) CustomerSearch = original.CustomerName;
+        OrderDate = original.OrderDate;
+        DeliveryDate = original.DeliveryDate;
+        Remarks = original.CustomerContact ?? "";
+        foreach (var line in original.Lines)
+        {
+            var product = FindProduct(line.ProductId);
+            Lines.Add(new RegistrationLine
+            {
+                SourceDetailId = line.DetailId, ProductId = line.ProductId, ProductCode = line.ProductCode,
+                ProductName = line.ProductName, UnitPrice = line.UnitPrice, Quantity = line.Quantity,
+                OriginalQuantity = line.Quantity, OriginalSubtotal = line.Subtotal,
+                Stock = product?.Stock, StockState = product?.StockState ?? InventoryStockState.NotRequested
+            });
+        }
     }
 
     private OrderDraftHeader CaptureHeader() => new(
@@ -649,6 +702,7 @@ public sealed class OrderRegistrationViewModel : ViewModelBase, IDisposable
 
     private void LinesChanged()
     {
+        Notify(nameof(VisibleLines));
         foreach (var line in observedLines.Where(line => !Lines.Contains(line)).ToArray())
         { line.PropertyChanged -= LineChanged; observedLines.Remove(line); }
         foreach (var line in Lines.Where(line => !observedLines.Contains(line)))
@@ -662,7 +716,8 @@ public sealed class OrderRegistrationViewModel : ViewModelBase, IDisposable
     }
     private void RemoveLine(object? row)
     {
-        if (row is not RegistrationLine line) return;
+        if (row is not RegistrationLine line || !Lines.Contains(line) || !confirmDeleteProduct(line)
+            || isBusy || isSuccess || !Lines.Contains(line)) return;
         deletedLines = [(CopyLineForUndo(line), Lines.IndexOf(line))];
         Lines.Remove(line);
         StartUndoTimer();
@@ -681,6 +736,7 @@ public sealed class OrderRegistrationViewModel : ViewModelBase, IDisposable
     private static RegistrationLine CopyLineForUndo(RegistrationLine line) => new()
     {
         SourceDetailId = line.SourceDetailId, ProductId = line.ProductId, ProductCode = line.ProductCode,
+        OriginalQuantity = line.OriginalQuantity, OriginalSubtotal = line.OriginalSubtotal,
         ProductName = line.ProductName, UnitPrice = line.UnitPrice, Stock = line.Stock, StockState = line.StockState,
         Quantity = line.Quantity, QuantityText = line.QuantityText
     };
@@ -698,7 +754,8 @@ public sealed class OrderRegistrationViewModel : ViewModelBase, IDisposable
         var restoredLines = new List<(RegistrationLine Line, int Index, RegistrationLine? Duplicate, int Quantity)>();
         foreach (var (line, index) in deletedLines)
         {
-            var duplicate = unmatchedLines.FirstOrDefault(current => current.ProductId == line.ProductId);
+            var duplicate = unmatchedLines.FirstOrDefault(current => current.ProductId == line.ProductId
+                && (!IsUpdate || !current.SourceDetailId.HasValue));
             var quantity = (long)line.Quantity + (duplicate?.Quantity ?? 0);
             if (duplicate != null && (quantity > int.MaxValue || !OrderUpdateRules.TrySubtotal((int)quantity, line.UnitPrice, out _)))
             {
@@ -761,6 +818,7 @@ public sealed class OrderRegistrationViewModel : ViewModelBase, IDisposable
     private async Task RegisterAsync()
     {
         if (!CanRegister || isBusy) return;
+        if (IsUpdate) { await UpdateAsync(); return; }
         var draftForm = IsDraft || draftSaveAttempted ? CaptureForm() : null;
         var token = draftToken;
         SetBusy(true, "受注を登録しています…");
@@ -804,6 +862,41 @@ public sealed class OrderRegistrationViewModel : ViewModelBase, IDisposable
             else ShowFeedback("受注を登録できませんでした。接続を確認して、もう一度お試しください。");
         }
         finally { SetBusy(false); }
+    }
+
+    private async Task UpdateAsync()
+    {
+        var original = orderToUpdate!;
+        var details = Lines.Select(line => new OrderDetailUpdate(line.SourceDetailId, line.ProductId, line.Quantity, line.UnitPrice)).ToArray();
+        var employeeId = AppSession.Employee!.EmId;
+        var customerId = selectedClient!.ClId;
+        var date = EffectiveOrderDate!.Value;
+        var delivery = EffectiveDeliveryDate;
+        var note = Remarks;
+        SetBusy(true, "変更を保存しています…");
+        ShowFeedback("");
+        var succeeded = false;
+        try
+        {
+            var result = await Task.Run(() =>
+            {
+                var success = source.Update(original, employeeId, customerId, date, delivery, note, details, out var message);
+                return (success, message);
+            });
+            ShowFeedback(result.message);
+            if (!result.success) return;
+            succeeded = true;
+            isSuccess = true;
+            ClearUndo();
+            Notify(nameof(IsSuccess)); Notify(nameof(IsEditing)); Notify(nameof(HasUnsavedChanges));
+        }
+        catch (Exception exception)
+        {
+            System.Diagnostics.Trace.TraceError("受注更新に失敗しました: {0}", exception);
+            ShowFeedback("受注を更新できませんでした。接続を確認して、もう一度お試しください。");
+        }
+        finally { SetBusy(false); }
+        if (succeeded) updated?.Invoke(original.OrderId);
     }
 
     private async Task ShowRegisteredOrderAsync()
@@ -872,7 +965,7 @@ public sealed class OrderRegistrationViewModel : ViewModelBase, IDisposable
         foreach (var name in new[] { nameof(CanRegister), nameof(CanAddProduct), nameof(ValidationSummary), nameof(QuantityError), nameof(MaximumQuantity), nameof(HasSelectedProduct), nameof(StockStatus),
             nameof(CurrentStockDisplay), nameof(HasSufficientStock), nameof(QuantityLabel), nameof(DateInputError), nameof(UnitPriceDisplay),
             nameof(CustomerInputInvalid), nameof(OfficeInputInvalid), nameof(OfficeDisplay), nameof(OfficeInputError), nameof(ProductInputInvalid),
-            nameof(HasUnsavedChanges) }) Notify(name);
+            nameof(HasUnsavedChanges), nameof(HasOrderChanges) }) Notify(name);
         AddLineCommand.Refresh(); RemoveLineCommand.Refresh(); RemoveAllLinesCommand.Refresh(); RegisterCommand.Refresh(); SaveDraftCommand.Refresh();
         ShowProductDetailsCommand.Refresh(); CloseProductDetailsCommand.Refresh(); UndoRemoveLineCommand.Refresh();
     }
@@ -923,7 +1016,8 @@ public sealed class OrderRegistrationViewModel : ViewModelBase, IDisposable
             offices = []; clients = []; products = [];
             makerOptions = [AllMakers]; selectedMakerId = AllMakers.Id; makerSearch = "";
             officeSearch = ""; customerSearch = ""; productSearch = "";
-            quantity = "1"; remarks = "";
+            quantity = "1"; remarks = ""; detailSearch = "";
+            Notify(nameof(DetailSearch));
             initialOrderDate = DateTime.Today;
             orderDate = initialOrderDate; deliveryDate = initialOrderDate.AddDays(7);
             orderDateText = orderDate.Value.ToString("d"); deliveryDateText = deliveryDate.Value.ToString("d");

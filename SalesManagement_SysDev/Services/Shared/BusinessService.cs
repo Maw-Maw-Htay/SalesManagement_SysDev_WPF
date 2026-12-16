@@ -70,8 +70,9 @@ public sealed partial class BusinessService
 
     public static bool UpdateOrder(int orderId, int employeeId, int customerId, int officeId, int assignedEmployeeId, DateTime orderDate, DateTime? deliveryDate, int stateFlag, int managementFlag, string? hiddenReason, string? customerContact, IReadOnlyCollection<OrderDetailUpdate> updates, OrderDetailSnapshot expected, out string message)
     {
-        message = "保存済みの受注内容は変更できません。";
-        return false;
+        using var db = new SalesManagementContext();
+        return UpdateOrderCore(db, orderId, employeeId, customerId, officeId, assignedEmployeeId, orderDate,
+            deliveryDate, stateFlag, managementFlag, hiddenReason, customerContact, updates, expected, out message);
     }
 
     public static bool DeleteOrder(int orderId, int employeeId, out string message)

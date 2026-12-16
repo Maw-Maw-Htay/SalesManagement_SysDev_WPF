@@ -181,8 +181,8 @@ internal static partial class Program
             var primaryBounds = primary.TransformToAncestor(orderToolbar).TransformBounds(new Rect(primary.RenderSize));
             var fileBounds = file.TransformToAncestor(orderToolbar).TransformBounds(new Rect(file.RenderSize));
             Render((FrameworkElement)orderContent, $"toolbar-orders-{(int)width}");
-            Check(primaryBounds.Left >= fileBounds.Right + 7 && primaryBounds.Right <= orderToolbar.ActualWidth + 1,
-                $"order registration follows file actions and stays inside the toolbar at width {width}");
+            Check(primaryBounds.Right + 7 <= fileBounds.Left && fileBounds.Right <= orderToolbar.ActualWidth + 1,
+                $"order registration precedes file actions and the file button stays at the toolbar's right edge at width {width}");
         }
         showPage.Invoke(shell, ["注文管理", new Grid()]);
         Check(primary.Parent is Panel && primary.Visibility == Visibility.Collapsed,
