@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Windows;
 using Microsoft.EntityFrameworkCore;
@@ -8,7 +8,8 @@ namespace SalesManagement_SysDev;
 public partial class SalesManagementContext : DbContext
 {
     internal static bool IsDemoMode { get; } = Environment.GetCommandLineArgs().Contains("--demo-database", StringComparer.Ordinal);
-    internal static string CatalogName => IsDemoMode ? "SalesManagement_Demo" : "SalesManagement";
+    internal static bool IsPracticeMode => Environment.GetCommandLineArgs().Contains("--practice");
+    internal static string CatalogName => IsDemoMode ? "SalesManagement_Demo" : IsPracticeMode ? "SalesManagement_Practice" : "SalesManagement";
 
     public SalesManagementContext()
     {
@@ -53,6 +54,8 @@ public partial class SalesManagementContext : DbContext
 
     public virtual DbSet<TOrderDetail> TOrderDetails { get; set; }
 
+    internal DbSet<OrderDraftRecord> OrderDrafts => Set<OrderDraftRecord>();
+
     public virtual DbSet<TSale> TSales { get; set; }
 
     public virtual DbSet<TSaleDetail> TSaleDetails { get; set; }
@@ -74,8 +77,10 @@ public partial class SalesManagementContext : DbContext
     protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
     {
         if (optionsBuilder.IsConfigured) return;
+        var connectionString = IsDemoMode || IsPracticeMode
+            ? null
+            : Environment.GetEnvironmentVariable("SALESMANAGEMENT_CONNECTION_STRING");
 
-        var connectionString = Environment.GetEnvironmentVariable("SALESMANAGEMENT_CONNECTION_STRING");
         if (string.IsNullOrWhiteSpace(connectionString))
             connectionString = $"Data Source=(LocalDB)\\MSSQLLocalDB;Initial Catalog={CatalogName};Integrated Security=True";
 
@@ -84,6 +89,18 @@ public partial class SalesManagementContext : DbContext
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        MapInventorySettings(modelBuilder);
+        modelBuilder.Entity<InventoryActivity>(entity =>
+        {
+            entity.ToTable("T_InventoryActivity");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Id).HasColumnName("Id");
+            entity.Property(x => x.ProductId).HasColumnName("ProductId");
+            entity.Property(x => x.ProductName).HasMaxLength(100);
+            entity.Property(x => x.Kind).HasConversion<int>();
+            entity.Property(x => x.Reason).HasMaxLength(240);
+            entity.Property(x => x.ActorName).HasMaxLength(100);
+        });
         modelBuilder.Entity<MClient>(entity =>
         {
             entity.HasKey(e => e.ClId).HasName("PK__M_Client__B1FCF8D58C35E4D2");
@@ -422,6 +439,21 @@ public partial class SalesManagementContext : DbContext
                 .OnDelete(DeleteBehavior.ClientSetNull)
                 .HasConstraintName("FK_T_Order_ToM_SalesOffice");
         });
+
+        modelBuilder.Entity<OrderDraftRecord>(entity =>
+        {
+            entity.ToTable("T_OrderDraft", "dbo", table => table.HasCheckConstraint("CK_T_OrderDraft_Form",
+                "[FormJson] IS NULL OR ([RegisteredOrderId] IS NULL AND ISJSON([FormJson]) = 1)"));
+            entity.HasKey(draft => draft.DraftId);
+            entity.Property(draft => draft.DraftId).ValueGeneratedNever();
+            entity.Property(draft => draft.Version).IsRowVersion();
+            entity.HasIndex(draft => new { draft.EmployeeId, draft.UpdatedAt });
+            entity.HasOne<MEmployee>().WithMany().HasForeignKey(draft => draft.EmployeeId).OnDelete(DeleteBehavior.NoAction);
+            entity.HasOne<MSalesOffice>().WithMany().HasForeignKey(draft => draft.ScopeOfficeId).OnDelete(DeleteBehavior.NoAction);
+            entity.HasOne<TOrder>().WithMany().HasForeignKey(draft => draft.RegisteredOrderId).OnDelete(DeleteBehavior.NoAction);
+        });
+        modelBuilder.Entity<OrderDraftListEntry>().HasNoKey().ToSqlQuery(OrderDraftListQuery.ProjectionSql);
+        modelBuilder.Entity<OrderDraftSearchLine>().HasNoKey().ToSqlQuery(OrderDraftListQuery.SearchLinesSql);
 
         modelBuilder.Entity<TOrderDetail>(entity =>
         {

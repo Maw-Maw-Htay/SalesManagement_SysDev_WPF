@@ -15,9 +15,9 @@
 | --- | --- | --- |
 | ログイン管理 | `F_Main` の設定パネル → `BusinessService.ChangePassword`。ログイン前は `F_login` の `F_PasswordChange` ダイアログ | ログイン後の設定 |
 | 社員管理 | `F_Employee` → `EmployeeManagementView` | 管理者 |
-| 顧客管理 | `F_Client` → `CustomerManagementView` | 管理者、営業、物流 |
+| 顧客管理 | `F_Client` → `CustomerManagementView` | 管理者、営業 |
 | 売上管理 | `F_Sale` → `SalesManagementView` | 管理者、営業 |
-| 商品管理 | `F_Product` → `ProductManagementView` | 管理者、営業、物流 |
+| 商品管理 | `F_Product` → `ProductManagementView` | 管理者、物流 |
 | 在庫管理 | `F_Stock` → `InventoryManagementView` | 管理者、物流 |
 | 受注管理 | `F_OrderManagement.DetachView()` → 一覧・履歴、受注登録・詳細・更新 | 管理者、営業 |
 | 発注管理 | `F_Hattyu` → `PurchaseOrderManagementView` | 管理者、物流 |
@@ -31,9 +31,9 @@
 
 ### 取引とDBの境界
 
-- `Entity/SalesManagementContext.cs` が既存SQL Serverスキーマのテーブル、外部キー、列型を定義します。`OnConfiguring` は `(localdb)\MSSQLLocalDB` の `SalesManagement` にWindows認証で接続する構成です。現行の通常起動に環境変数で接続先を切り替える経路は見当たりません。チームでは各自の開発用DBを用意します。
+- `Entity/SalesManagementContext.cs` が既存SQL Serverスキーマのテーブル、外部キー、列型を定義します。通常起動は環境変数 `SALESMANAGEMENT_CONNECTION_STRING` があればその接続先を使います。既定ではLocalDBの `SalesManagement` にWindows認証で接続します。練習・デモ起動では専用のLocalDBを使います。
 - 受注確定で注文を作成し、注文確定で在庫を減らして出庫を作成します。出庫確定で入荷、入荷確定で出荷を作成します。出荷確定で売上を作成し、条件が一致する既存売上があれば再利用します。発注と入庫は発注明細と入庫の実績を共有し、棚入れ確定で在庫が増えます。各段階の状態、取引データの論理取消、重複防止、拠点、履歴を変えるPRは隣接機能と一緒に確認します。
-- `DatabaseInitializer` には `EnsureCreated`、スキーマ補助、シード、受注履歴初期化の経路があります。現行の `F_login → LoginViewModel.PrepareDatabase` は `CanConnect` による接続確認で、アプリの通常起動経路に `DatabaseInitializer.EnsureReady` の呼び出しは見つかりませんでした。READMEの「起動時にマスタ・アカウントや履歴スキーマを準備する」という説明は、現行経路と照合して別途整合させます。初回起動の前に、開発用スキーマとテストアカウントを用意してください。
+- 通常起動は接続を確認した後、不足している社員認証・納品希望日・履歴の列やテーブル、発注の営業所列、未確定入庫に必要な入庫日・担当社員IDのNULL許可を確認します。既存LocalDBにDB所有者で接続した場合は不足分を準備します。更新できない場合は、DB管理者がスキーマと更新権限を確認します。初回起動の前に開発用DBとテストアカウントを用意してください。練習起動では専用DBにサンプルデータも準備します。
 
 ## 共有ファイルを変更するとき
 
@@ -187,11 +187,11 @@
 
    ```powershell
    SqlLocalDB info MSSQLLocalDB
-   sqlcmd -S '(localdb)\MSSQLLocalDB' -E -d 'SalesManagement' -l 5 -b -Q "SET NOCOUNT ON; SELECT DB_NAME() AS db, COL_LENGTH(N'dbo.M_Employee', N'EmPasswordHash') AS employee_hash_column, COL_LENGTH(N'dbo.T_Order', N'OrDeliveryDate') AS order_delivery_column, OBJECT_ID(N'dbo.T_EmployeeAssignmentHistory', N'U') AS employee_history_table, OBJECT_ID(N'dbo.T_OrderOperationHistory', N'U') AS order_history_table;"
+   sqlcmd -S '(localdb)\MSSQLLocalDB' -E -d 'SalesManagement' -l 5 -b -Q "SET NOCOUNT ON; SELECT DB_NAME() AS db, COL_LENGTH(N'dbo.M_Employee', N'EmPasswordHash') AS employee_hash_column, COL_LENGTH(N'dbo.T_Order', N'OrDeliveryDate') AS order_delivery_column, OBJECT_ID(N'dbo.T_EmployeeAssignmentHistory', N'U') AS employee_history_table, OBJECT_ID(N'dbo.T_OrderOperationHistory', N'U') AS order_history_table, COL_LENGTH(N'dbo.T_Hattyu', N'RegisteredOfficeId') AS purchase_office_column, COLUMNPROPERTY(OBJECT_ID(N'dbo.T_Warehousing'), N'EmID', 'AllowsNull') AS receipt_employee_allows_null, COLUMNPROPERTY(OBJECT_ID(N'dbo.T_Warehousing'), N'WaDate', 'AllowsNull') AS receipt_date_allows_null;"
    ```
 
-   接続できない場合はインスタンス名とLocalDBの状態を確認し、開発用インスタンスを起動して再試行します。列・テーブルの確認結果が `NULL` の場合は、DB担当が開発用スキーマを確認します。既存スキーマの準備を行う `DatabaseInitializer` の処理にはDDLやデータ投入もあるため、適用範囲を確認した開発用DBで扱います。
-4. `SalesManagement_SysDev` をスタートアッププロジェクトにして、開発用DBでF5起動します。ログイン成功時に旧形式の認証情報が更新される場合があるため、開発用アカウントで確認します。接続結果、入力エラー、正常ログイン、ログアウト、メニューとホームの遷移を確認します。上表のロールを使い、表示対象、所属営業所の範囲、権限のない操作の拒否を確認します。受注では一覧→詳細→更新→一覧、編集中の離脱、明細取消と履歴を確認します。連携を変えた場合は、関係する確定処理と二重実行時の挙動も開発用データで確認します。
+   接続できない場合はインスタンス名とLocalDBの状態を確認し、開発用インスタンスを起動して再試行します。列・テーブルの確認結果が `NULL` の場合は、DB担当が開発用スキーマを確認します。`purchase_office_column` が `NULL`、または入庫のNULL許可を表す最後の2項目が `1` 以外の場合は、DB担当が対象DBで [発注・入庫の準備SQL](../SalesManagement_SysDev/Data/Database/PreparePurchaseSchema.sql) を実行します。既存スキーマの準備を行う `DatabaseInitializer` の処理にはDDLやデータ投入もあるため、適用範囲を確認した開発用DBで扱います。
+4. `SalesManagement_SysDev` をスタートアッププロジェクトにして、開発用DBでF5起動します。開発用アカウントで確認します。接続結果、入力エラー、正常ログイン、ログアウト、メニューとホームの遷移を確認します。上表のロールを使い、表示対象、所属営業所の範囲、権限のない操作の拒否を確認します。受注では一覧→詳細→更新→一覧、編集中の離脱、明細取消と履歴を確認します。連携を変えた場合は、関係する確定処理と二重実行時の挙動も開発用データで確認します。
 
 ### この作業での確認結果
 

@@ -118,7 +118,7 @@ internal static partial class Program
 
     private static void CheckVisibilityAndRelationships()
     {
-        Check(CustomerService.HiddenFlag == 1 && CustomerService.IsRestorable(1, "理由")
+        Check(CustomerService.HiddenFlag == 2 && CustomerService.IsRestorable(1, "理由")
             && CustomerService.IsRestorable(2, "WPFで記録済み") && !CustomerService.IsRestorable(2, null)
             && !CustomerService.IsRestorable(0, "理由"),
             "restore handles recorded customer flags and leaves ambiguous legacy states hidden");
@@ -148,7 +148,7 @@ internal static partial class Program
         try
         {
             var assembly = typeof(F_Main).Assembly;
-            foreach (var dictionary in new[] { "Colors", "Typography", "Controls", "IconResources", "Layouts" })
+            foreach (var dictionary in new[] { "Colors", "Typography", "Controls", "IconResources", "Layouts", "Search" })
                 app.Resources.MergedDictionaries.Add(new ResourceDictionary
                 { Source = new Uri($"/{assembly.GetName().Name};component/Resources/{dictionary}.xaml", UriKind.Relative) });
             var rows = Enumerable.Range(1, 47).Select(id => new CustomerRecord(id, id % 2 + 4, "試験営業所",
@@ -172,16 +172,16 @@ internal static partial class Program
             vm.PageNumber = 3;
             Check(vm.Rows.Count == 7 && !vm.CanGoForward, "last page contains only the remaining customers");
             var visibleIcon = Descendants((Button)view.FindName("VisibleTab")).OfType<LucideIcon>().Single();
-            Check(((SolidColorBrush)visibleIcon.Stroke).Color == ((SolidColorBrush)app.FindResource("ThemeSuccessText")).Color,
-                "unselected visible icon is green");
+            Check(((SolidColorBrush)visibleIcon.Stroke).Color == System.Windows.Media.Color.FromRgb(11, 35, 74),
+                "unselected visible icon uses the reference navy");
             foreach (var name in new[] { "VisibleTab", "HiddenTab", "AllTab" })
             {
                 var button = (Button)view.FindName(name);
                 button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
                 host.UpdateLayout();
-                Check(((SolidColorBrush)button.Background).Color == ((SolidColorBrush)app.FindResource("ThemePrimary")).Color
+                Check(((SolidColorBrush)button.Background).Color == System.Windows.Media.Color.FromRgb(11, 35, 74)
                     && ((SolidColorBrush)Descendants(button).OfType<LucideIcon>().Single().Stroke).Color == Colors.White
-                    && ((SolidColorBrush)Descendants(button).OfType<TextBlock>().Single().Foreground).Color == Colors.White,
+                    && ((SolidColorBrush)Descendants(button).OfType<TextBlock>().First().Foreground).Color == Colors.White,
                     $"{name} renders a navy background with white label, count and icon");
             }
             var search = (TextBox)view.FindName("QuickSearchBox");
@@ -189,8 +189,17 @@ internal static partial class Program
             WaitFor(() => vm.Rows.Count == 0, "primary and advanced filters both apply");
             vm.OfficeFilterId = 5;
             WaitFor(() => vm.Rows.Count == 1 && vm.Rows[0].Id == 3, "correcting the office finds the partial company name");
-            vm.ClearConditions(); vm.SelectAllVisible(true);
+            vm.ClearConditions();
+            int selectionNotifications = 0;
+            vm.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(vm.SelectedCount)) selectionNotifications++; };
+            vm.SelectAllVisible(true);
             Check(vm.PageNumber == 1 && search.Text == "" && vm.SelectedRows.Count == 45, "clear resets the page and select all retains its all-page semantics");
+            Check(selectionNotifications == 1 && vm.VisibleSelectionState == true,
+                "bulk selection publishes one final selection update across all pages");
+            selectionNotifications = 0;
+            vm.ClearSelection();
+            Check(selectionNotifications == 1 && vm.SelectedCount == 0 && vm.VisibleSelectionState == false,
+                "clearing all pages publishes one final selection update");
 
             var detail = (Window)Create(assembly.GetType("SalesManagement_SysDev.CustomerDetailDialog")!, rows[^1], true, host);
             detail.Show();
@@ -209,12 +218,13 @@ internal static partial class Program
             var sampleOrder = new OrderDetailSnapshot { OrderId = 1, OfficeId = 4, CustomerId = 3 };
             var readOnlyDetail = (Window)Create(typeof(F_OrderDetail), sampleOrder, host, true);
             var orderVm = (OrderDetailViewModel)readOnlyDetail.DataContext;
-            Check(!orderVm.EditCommand.CanExecute(null) && !orderVm.ConfirmCommand.CanExecute(null) && !orderVm.HideCommand.CanExecute(null)
-                && ((Button)readOnlyDetail.FindName("ConfirmOrderButton")).Visibility == Visibility.Collapsed,
-                "related order detail disables the workflow as well as hiding the buttons");
+            var confirmButton = (Button)readOnlyDetail.FindName("ConfirmOrderButton");
+            Check(!orderVm.ConfirmCommand.CanExecute(null)
+                && !orderVm.HideCommand.CanExecute(null), "related order detail disables the workflow");
+            WaitFor(() => confirmButton.Visibility == Visibility.Collapsed, "related order detail hides the confirmation button");
             readOnlyDetail.Close();
-            var orderWorkspace = new OrderDetailViewModel(sampleOrder, () => { }, () => { }, () => { }, () => { }, () => { });
-            Check(orderWorkspace.CanEdit && orderWorkspace.CanConfirm && orderWorkspace.CanHide, "standard order detail keeps its existing actions");
+            var orderWorkspace = new OrderDetailViewModel(sampleOrder, () => { }, () => { }, () => { }, () => { });
+            Check(orderWorkspace.CanConfirm && orderWorkspace.CanHide, "standard order detail keeps its existing actions");
             host.Close();
         }
         finally { AppSession.Employee = null; app.Shutdown(); }
@@ -231,7 +241,7 @@ internal static partial class Program
             AppSession.Employee.EmId = admin.EmId;
             var loaded = CustomerService.Load();
             Check(loaded.Customers.Count == db.MClients.Count() && loaded.Customers.Count > 0, "live customer list loads every authorized customer");
-            Check(loaded.Customers.Count(x => x.ManagementFlag == CustomerService.HiddenFlag && x.HiddenReason != null) > 0,
+            Check(loaded.Customers.Count(x => CustomerService.IsRestorable(x.ManagementFlag, x.HiddenReason) && x.HiddenReason != null) > 0,
                 "live customer records use the verified hidden flag");
             var first = db.TOrders.AsNoTracking().OrderBy(x => x.OrId).Select(x => new { x.ClId, x.OrId }).First();
             var different = db.TOrders.AsNoTracking().Where(x => x.ClId != first.ClId).Select(x => x.OrId).First();

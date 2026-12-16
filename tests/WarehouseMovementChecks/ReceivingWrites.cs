@@ -48,8 +48,8 @@ internal static partial class Program
                 INSERT dbo.M_Position VALUES (1,N'管理者',0);
                 INSERT dbo.M_Employee VALUES (1,1,4,0);
                 INSERT dbo.M_Maker VALUES (1,0);
-                INSERT dbo.M_Product VALUES (1,1,1,N'試験商品',10,NULL,5,'A',N'黒','20251001',0,NULL),
-                    (2,1,1,N'別の試験商品',20,NULL,5,'B',N'白','20251001',0,NULL);
+                INSERT dbo.M_Product VALUES (1,1,1,N'試験商品',10,NULL,5,'A',N'黒','20251001',1,NULL),
+                    (2,1,1,N'別の試験商品',20,NULL,5,'B',N'白','20251001',2,NULL);
                 INSERT dbo.T_Stock (PrID,StQuantity,StFlag) VALUES (1,12,0);
                 INSERT dbo.T_Hattyu VALUES (101,1,1,'20251001',NULL,0,NULL);
                 INSERT dbo.T_HattyuDetail VALUES (1,101,1,16),(2,101,2,4);
@@ -85,7 +85,7 @@ internal static partial class Program
             var result = Confirm(1, new(1, 2), new(1, 3), new(2, 4));
             Check(result.Succeeded && Stock() == 17 && Number("SELECT StQuantity FROM dbo.T_Stock WHERE PrID=2") == 4
                 && Number("SELECT WaShelfFlag FROM dbo.T_Warehousing WHERE WaID=1") == 1,
-                $"receipt confirmation increments each product once and creates only the missing balance: {result.Message}");
+                $"receipt confirmation accepts both hidden product flags and updates each balance once: {result.Message}");
             Check(!Confirm(1, new(1, 2), new(1, 3), new(2, 4)).Succeeded && Stock() == 17,
                 "repeating the same confirmation cannot increase stock again");
             var concurrent = Task.WhenAll(Task.Run(() => Confirm(2, new WarehouseMovementLineInput(1, 6))),

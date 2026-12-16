@@ -106,15 +106,20 @@ internal static partial class Program
             Check(!Invoke("Update", 1, snapshot, priceUpdate with { Price = 198_000 }).Succeeded, "stale updates cannot overwrite the new price");
             Check(!Invoke("Hide", 1, 2, "試験").Succeeded && Read(2).ManagementFlag == 0,
                 "a product used on an open order remains visible");
-            Check(Invoke("Hide", 1, 1, "試験の非表示").Succeeded && Read(1).ManagementFlag == 1
+            Check(Invoke("Hide", 1, 1, "試験の非表示").Succeeded && Read(1).ManagementFlag == ProductService.HiddenFlag
                 && !Invoke("Hide", 1, 1, "再操作").Succeeded, "hide writes the verified product flag only once");
             var hidden = Read(1);
             var replacement = Invoke("Create", 1, input with { JanCode = hidden.JanCode });
-            Check(replacement.Succeeded && !Invoke("Restore", 1, hidden).Succeeded && Read(1).ManagementFlag == 1,
+            Check(replacement.Succeeded && !Invoke("Restore", 1, hidden).Succeeded && Read(1).ManagementFlag == ProductService.HiddenFlag,
                 "restore cannot introduce a duplicate active JAN");
             Check(Invoke("Hide", 1, replacement.ProductId!.Value, null).Succeeded && Invoke("Restore", 1, hidden).Succeeded
                 && Read(1).ManagementFlag == 0 && Read(1).HiddenReason == null && !Invoke("Restore", 1, hidden).Succeeded,
                 "restore only clears visibility and rejects a stale repeat");
+            Check(Invoke("Hide", 1, 1, null).Succeeded, "hide accepts an empty reason");
+            var hiddenWithoutReason = Read(1);
+            Check(hiddenWithoutReason.ManagementFlag == ProductService.HiddenFlag && hiddenWithoutReason.HiddenReason == null
+                && Invoke("Restore", 1, hiddenWithoutReason).Succeeded && Read(1).ManagementFlag == ProductService.ActiveFlag,
+                "a product hidden without a reason can be restored");
             Check(Scalar(fixture, "SELECT StQuantity FROM dbo.T_Stock WHERE PrID=1") == 48
                 && Scalar(fixture, "SELECT OrTotalPrice FROM dbo.T_OrderDetail WHERE OrDetailID=1") == 256_000
                 && Scalar(fixture, "SELECT Amount FROM dbo.T_ChumonDetail WHERE DetailID=1") == 256_000

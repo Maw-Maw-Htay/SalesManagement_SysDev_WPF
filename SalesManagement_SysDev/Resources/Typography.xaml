@@ -8,7 +8,7 @@
     <sys:Double x:Key="TypographyCardHeadingSize">16</sys:Double>
     <sys:Double x:Key="TypographySystemTitleSize">22</sys:Double>
     <sys:Double x:Key="TypographyNavigationSize">14</sys:Double>
-    <sys:Double x:Key="TypographySidebarMenuSize">13</sys:Double>
+    <sys:Double x:Key="TypographySidebarMenuSize">14</sys:Double>
     <sys:Double x:Key="TypographySidebarCategorySize">12</sys:Double>
     <sys:Double x:Key="TypographyInputSize">14</sys:Double>
     <sys:Double x:Key="TypographyLabelSize">13</sys:Double>
