@@ -84,7 +84,7 @@ public sealed partial class ChumonManagementViewModel : ViewModelBase
     private int officeFilter = NoFilter;
     private int stateFilter = NoFilter;
     private int managementFilter = NoFilter;
-    private int activeTab;
+    private int activeTab = 1;
     private string sortColumn = nameof(OrderManagementRow.OrderDate);
     private ListSortDirection sortDirection = ListSortDirection.Descending;
     private string feedback = "";

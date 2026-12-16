@@ -202,6 +202,10 @@ public partial class F_Main : Window
             {
                 Title = title;
                 mainHeaderTitle.Text = title;
+                orderHeaderRegisterButton.Visibility = title == "受注管理" && AppSession.CanManageOrders
+                    ? Visibility.Visible : Visibility.Collapsed;
+                if (orderHeaderRegisterButton.Visibility == Visibility.Visible && registrationToolbarHost == null)
+                    PlaceRegistrationButton(activeOrdersWindow.RegistrationToolbarHost, orderHeaderRegisterButton);
             };
             ordersView = activeOrdersWindow.DetachView();
         }
@@ -214,7 +218,7 @@ public partial class F_Main : Window
         else if (hidden) activeOrdersWindow.NavigateToHiddenOrders();
         else if (state == 0) activeOrdersWindow.NavigateToPendingOrders();
         else if (state == 1) activeOrdersWindow.NavigateToConfirmedOrders();
-        else activeOrdersWindow.NavigateToAllOrders();
+        else activeOrdersWindow.NavigateToPendingOrders();
     }
 
     private void ShowListPage(Func<ManagementListPage> createPage)
@@ -319,6 +323,29 @@ public partial class F_Main : Window
         }
     }
 
+    private ContentControl? registrationToolbarHost;
+    private Panel? registrationButtonParent;
+    private Button? registrationToolbarButton;
+
+    private void PlaceRegistrationButton(ContentControl host, Button button)
+    {
+        registrationButtonParent = (Panel)button.Parent;
+        registrationButtonParent.Children.Remove(button);
+        host.Content = button;
+        registrationToolbarHost = host;
+        registrationToolbarButton = button;
+    }
+
+    private void ReleaseRegistrationButton()
+    {
+        if (registrationToolbarHost == null || registrationToolbarButton == null) return;
+        registrationToolbarHost.Content = null;
+        registrationButtonParent!.Children.Add(registrationToolbarButton);
+        registrationToolbarHost = null;
+        registrationToolbarButton = null;
+        registrationButtonParent = null;
+    }
+
     private void ShowBusinessView(string title, UIElement view)
     {
         DisposeOrderRegistrationIfLeaving(view);
@@ -331,19 +358,25 @@ public partial class F_Main : Window
         {
             productHeaderRegisterButton.DataContext = product.DataContext;
             productHeaderRegisterButton.Visibility = Visibility.Visible;
+            PlaceRegistrationButton((ContentControl)product.FindName("RegistrationActionHost"), productHeaderRegisterButton);
         }
         if (view is F_Client { Content: CustomerManagementView customer } && CustomerService.CanEdit)
         {
             customerHeaderRegisterButton.DataContext = customer.DataContext;
             customerHeaderRegisterButton.Visibility = Visibility.Visible;
+            PlaceRegistrationButton((ContentControl)customer.FindName("RegistrationActionHost"), customerHeaderRegisterButton);
         }
         if (view is F_Employee { Content: EmployeeManagementView employee } && EmployeeService.CanManage)
         {
             employeeHeaderRegisterButton.DataContext = employee.DataContext;
             employeeHeaderRegisterButton.Visibility = Visibility.Visible;
+            PlaceRegistrationButton((ContentControl)employee.FindName("RegistrationActionHost"), employeeHeaderRegisterButton);
         }
-        if (view is F_Hattyu && PurchaseOrderService.CanRegister)
+        if (view is F_Hattyu { Content: PurchaseOrderManagementView purchase } && PurchaseOrderService.CanRegister)
+        {
             purchaseHeaderRegisterButton.Visibility = Visibility.Visible;
+            PlaceRegistrationButton((ContentControl)purchase.FindName("RegistrationActionHost"), purchaseHeaderRegisterButton);
+        }
         if (isOrderPage)
         {
             mainHeader.Background = (Brush)FindResource("ThemeSurface");
@@ -353,15 +386,13 @@ public partial class F_Main : Window
             orderHeaderRegisterButton.Visibility = title == "受注管理" && AppSession.CanManageOrders
                 ? Visibility.Visible
                 : Visibility.Collapsed;
+            if (orderHeaderRegisterButton.Visibility == Visibility.Visible)
+                PlaceRegistrationButton(activeOrdersWindow!.RegistrationToolbarHost, orderHeaderRegisterButton);
         }
         else if (isOrderEntryPage)
         {
             mainHeaderTitle.SetResourceReference(TextBlock.ForegroundProperty, "ThemeOrderEntryNavy");
-            mainHeaderTitle.FontSize = 24;
-            orderHeaderIcon.Width = orderHeaderIcon.Height = 25;
-            orderHeaderIcon.SetResourceReference(LucideIcon.DataProperty, title == "受注登録" ? "IconOrder" : "IconClipboardPlus");
-            orderHeaderIcon.SetResourceReference(LucideIcon.StrokeProperty, "ThemeOrderEntryAccent");
-            orderHeaderIcon.Visibility = Visibility.Visible;
+            mainHeaderTitle.FontSize = 18;
             status.Visibility = Visibility.Collapsed;
             orderEntrySession.Content = OrderEntrySession.Create();
             orderEntrySession.Visibility = Visibility.Visible;
@@ -374,12 +405,11 @@ public partial class F_Main : Window
 
     private void ApplyStandardHeaderStyle()
     {
+        ReleaseRegistrationButton();
         mainHeader.Background = (Brush)FindResource("ThemeSurface");
         mainHeader.BorderBrush = (Brush)FindResource("ThemeBorder");
         mainHeaderTitle.Foreground = (Brush)FindResource("ThemeText");
         mainHeaderTitle.FontSize = 18;
-        orderHeaderIcon.Visibility = Visibility.Collapsed;
-        orderHeaderSystemTitle.Visibility = Visibility.Collapsed;
         orderHeaderRegisterButton.Visibility = Visibility.Collapsed;
         purchaseHeaderRegisterButton.Visibility = Visibility.Collapsed;
         employeeHeaderRegisterButton.Visibility = Visibility.Collapsed;

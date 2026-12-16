@@ -24,7 +24,7 @@ public partial class OrderManagementView : UserControl
         InitializeComponent();
         DataContext = model;
         model.PropertyChanged += ViewModel_PropertyChanged;
-        UpdateTabVisuals(0);
+        UpdateTabVisuals(model.ActiveTab);
         UpdateSortHeaders();
         UpdateQuickRangeButtons(isDelivery: false);
         UpdateQuickRangeButtons(isDelivery: true);
@@ -66,20 +66,11 @@ public partial class OrderManagementView : UserControl
             tabs[i].IsChecked = i == active;
     }
 
-    private void QuickSearchRow_SizeChanged(object sender, SizeChangedEventArgs e)
-    {
-        var wrapActions = e.NewSize.Width < 465;
-        Grid.SetRow(SearchActions, wrapActions ? 1 : 0);
-        Grid.SetColumn(SearchActions, wrapActions ? 0 : 1);
-        Grid.SetColumnSpan(QuickSearchField, wrapActions ? 2 : 1);
-        SearchActions.Margin = new Thickness(0, wrapActions ? 6 : 0, 0, 0);
-    }
-
     private void OrderView_SizeChanged(object sender, SizeChangedEventArgs e)
     {
         AdvancedFields.Columns = e.NewSize.Width < 690 ? 2 : 4;
         // Reserve space for the list and its actions when the window is short.
-        AdvancedFieldsScroll.MaxHeight = Math.Clamp(e.NewSize.Height - 420, 54, 214);
+        AdvancedFieldsScroll.MaxHeight = Math.Clamp(e.NewSize.Height - 436, 54, 214);
         ListHelp.Visibility = e.NewSize.Height < 470 ? Visibility.Collapsed : Visibility.Visible;
     }
 

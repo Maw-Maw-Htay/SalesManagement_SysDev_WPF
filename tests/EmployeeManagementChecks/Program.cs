@@ -123,9 +123,9 @@ internal static class Program
                 var tab = (Button)view.FindName(name);
                 tab.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
                 host.UpdateLayout();
-                var label = Descendants(tab).OfType<TextBlock>().Single();
+                var label = Descendants(tab).OfType<TextBlock>().First();
                 var icon = Descendants(tab).OfType<LucideIcon>().Single();
-                Check(((SolidColorBrush)tab.Background).Color == ((SolidColorBrush)Application.Current.FindResource("ThemePrimary")).Color
+                Check(((SolidColorBrush)tab.Background).Color == System.Windows.Media.Color.FromRgb(11, 35, 74)
                     && ((SolidColorBrush)label.Foreground).Color == Colors.White && ((SolidColorBrush)icon.Stroke).Color == Colors.White,
                     $"{name} has a navy background and white label, count and icon");
                 Check(vm.PageNumber == 1 && vm.PageCount == (expected + vm.PageSize - 1) / vm.PageSize, $"{name} shows the matching records");

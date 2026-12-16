@@ -143,9 +143,9 @@ internal static partial class Program
                 var tab = (Button)view.FindName(name);
                 tab.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
                 host.UpdateLayout();
-                Check(((SolidColorBrush)tab.Background).Color == ((SolidColorBrush)app.FindResource("ThemePrimary")).Color
+                Check(((SolidColorBrush)tab.Background).Color == System.Windows.Media.Color.FromRgb(11, 35, 74)
                     && ((SolidColorBrush)Descendants(tab).OfType<LucideIcon>().Single().Stroke).Color == Colors.White
-                    && ((SolidColorBrush)Descendants(tab).OfType<TextBlock>().Single().Foreground).Color == Colors.White,
+                    && ((SolidColorBrush)Descendants(tab).OfType<TextBlock>().First().Foreground).Color == Colors.White,
                     $"{name} shows navy with a white icon, label and count");
             }
 

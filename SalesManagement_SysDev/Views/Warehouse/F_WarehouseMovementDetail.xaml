@@ -142,8 +142,7 @@
 
             <Border Grid.Row="2" BorderBrush="{StaticResource ThemeBorder}" BorderThickness="0,1,0,0" Padding="14,9">
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                    <Button Content="非表示にする" Height="36" Margin="0,0,8,0" Click="Hide_Click"
-                            Foreground="{StaticResource ThemeDangerText}" Visibility="{Binding CanHide, Converter={StaticResource BooleanVisibility}}"/>
+                    <Button Style="{StaticResource Issue45HideButton}" Content="非表示にする" Height="36" Margin="0,0,8,0" Click="Hide_Click" Visibility="{Binding CanHide, Converter={StaticResource BooleanVisibility}}"/>
                     <Button Content="表示を復元" Height="36" Margin="0,0,8,0" Click="Restore_Click"
                             Visibility="{Binding CanRestore, Converter={StaticResource BooleanVisibility}}"/>
                     <Button Content="{Binding ConfirmActionLabel}" Height="36" Margin="0,0,8,0" Click="Confirm_Click"

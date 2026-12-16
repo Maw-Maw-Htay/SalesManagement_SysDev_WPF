@@ -40,7 +40,7 @@ public sealed partial class OrderManagementViewModel : ViewModelBase
         Action importCsv, Action printOrders, Action<int> requestPage, Action? saveOrders = null, Func<bool>? canSaveOrders = null)
     {
         this.requestPage = requestPage;
-        selectedTab = showHistory ? OrderStatusTab.History : OrderStatusTab.All;
+        selectedTab = showHistory ? OrderStatusTab.History : OrderStatusTab.Pending;
         ToggleFiltersCommand = new RelayCommand(() => IsFiltersExpanded = !IsFiltersExpanded);
         ClearFiltersCommand = new RelayCommand(clearFilters);
         ConfirmSelectedCommand = new RelayCommand(confirmSelected, () => CanUseOrderList && ShowsActiveOrderActions && checkedRows.Values.Any(row => row.CanConfirm));

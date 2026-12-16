@@ -20,7 +20,11 @@ public partial class ArrivalManagementView : UserControl
         viewModel = new ArrivalManagementViewModel();
         viewModel.IsFiltersExpanded = false;
         DataContext = viewModel;
-        UpdateTabs(viewModel.ActiveTab);
+        viewModel.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(ArrivalManagementViewModel.SelectedState)) UpdateStateTabs();
+        };
+        UpdateStateTabs();
         Unloaded += (_, _) => viewModel.Dispose();
     }
 
@@ -28,35 +32,15 @@ public partial class ArrivalManagementView : UserControl
     private void ToggleFilters_Click(object sender, RoutedEventArgs e) => viewModel.ToggleFilters();
     private void ClearConditions_Click(object sender, RoutedEventArgs e) => viewModel.ClearConditions();
     private void ClearQuickSearch_Click(object sender, RoutedEventArgs e) { viewModel.Keyword = ""; QuickSearch.Focus(); }
-    private void AllTab_Click(object sender, RoutedEventArgs e) => SelectTab(ArrivalManagementTab.All);
-    private void VisibleTab_Click(object sender, RoutedEventArgs e) => SelectTab(ArrivalManagementTab.Visible);
-    private void HiddenTab_Click(object sender, RoutedEventArgs e) => SelectTab(ArrivalManagementTab.Hidden);
-    private void SelectTab(ArrivalManagementTab tab) { viewModel.SelectTab(tab); UpdateTabs(tab); }
-    private void UpdateTabs(ArrivalManagementTab active)
+    private void StatePending_Click(object sender, RoutedEventArgs e) { viewModel.SelectedState = ArrivalStateFilter.Unconfirmed; UpdateStateTabs(); }
+    private void StateConfirmed_Click(object sender, RoutedEventArgs e) { viewModel.SelectedState = ArrivalStateFilter.Confirmed; UpdateStateTabs(); }
+    private void StateAll_Click(object sender, RoutedEventArgs e) { viewModel.SelectedState = ArrivalStateFilter.All; UpdateStateTabs(); }
+    private void UpdateStateTabs()
     {
-        AllTab.IsChecked = active == ArrivalManagementTab.All;
-        VisibleTab.IsChecked = active == ArrivalManagementTab.Visible;
-        HiddenTab.IsChecked = active == ArrivalManagementTab.Hidden;
+        StatePendingTab.IsChecked = viewModel.SelectedState == ArrivalStateFilter.Unconfirmed;
+        StateConfirmedTab.IsChecked = viewModel.SelectedState == ArrivalStateFilter.Confirmed;
+        StateAllTab.IsChecked = viewModel.SelectedState == ArrivalStateFilter.All;
     }
-
-    private void QuickSearchRow_SizeChanged(object sender, SizeChangedEventArgs e)
-    {
-        var wrapActions = e.NewSize.Width < 720;
-        Grid.SetRow(SearchActions, wrapActions ? 1 : 0);
-        Grid.SetColumn(SearchActions, wrapActions ? 0 : 1);
-        Grid.SetColumnSpan(QuickSearchField, wrapActions ? 2 : 1);
-        SearchActions.Margin = new Thickness(0, wrapActions ? 6 : 0, 0, 0);
-    }
-
-    private void StatusFiltersRow_SizeChanged(object sender, SizeChangedEventArgs e)
-    {
-        var wrapActions = e.NewSize.Width < 820;
-        Grid.SetRow(StatusActions, wrapActions ? 1 : 0);
-        Grid.SetColumn(StatusActions, wrapActions ? 0 : 1);
-        Grid.SetColumnSpan(StatusActions, wrapActions ? 2 : 1);
-        StatusActions.Margin = new Thickness(0, wrapActions ? 6 : 0, 0, 0);
-    }
-
     private async void Detail_Click(object sender, RoutedEventArgs e)
     {
         e.Handled = true;
