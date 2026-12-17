@@ -165,7 +165,55 @@ public partial class F_Main : Window
 
     private void NavigateFromHome(string page)
     {
-        if (navigationItems.TryGetValue(page, out var entry)) entry.NavigateCommand.Execute(null);
+        var parts = page.Split('|', 2);
+        if (!navigationItems.TryGetValue(parts[0], out var entry)) return;
+        entry.NavigateCommand.Execute(null);
+        if (parts.Length < 2) return;
+        // Apply only filters already supported by the destination screens.
+        Dispatcher.InvokeAsync(async () =>
+        {
+            if (parts[0] == "受注管理" && activeOrdersWindow != null && IsOrderWorkspaceActive)
+            {
+                if (parts[1] == "pending") activeOrdersWindow.NavigateToPendingOrders();
+                else activeOrdersWindow.NavigateToAllOrders();
+                if (FindHomeFilterModel<OrderManagementViewModel>(ordersView!) is { } orders)
+                {
+                    orders.ClearFiltersCommand.Execute(null);
+                    orders.BatchSearchUpdates(() =>
+                    {
+                        orders.DeliveryDateFrom = parts[1] == "due" ? DateTime.Today : null;
+                        orders.DeliveryDateTo = parts[1] == "due" ? DateTime.Today
+                            : parts[1] == "overdue" ? DateTime.Today.AddDays(-1) : null;
+                    });
+                }
+            }
+            else if (parts[0] == "売上管理" && activeListPage is F_Sale
+                && FindHomeFilterModel<SalesManagementViewModel>(activeListPage) is { } sales)
+            {
+                sales.BatchSearchUpdates(() => { sales.StartDate = DateTime.Today; sales.EndDate = DateTime.Today; });
+            }
+            else if (parts[0] == "在庫管理" && activeListPage is F_Stock
+                && FindHomeFilterModel<InventoryManagementViewModel>(activeListPage) is { } stock)
+            {
+                if (activeListPage.Content is InventoryManagementView inventory)
+                {
+                    foreach (var name in new[] { "AllTab", "NormalTab", "LowTab", "EmptyTab" })
+                        if (inventory.FindName(name) is System.Windows.Controls.Primitives.ToggleButton tab)
+                            tab.IsChecked = name == (parts[1] == "empty" ? "EmptyTab" : "LowTab");
+                }
+                await stock.SelectConditionAsync(parts[1] == "empty" ? InventoryCondition.Empty : InventoryCondition.Low);
+            }
+        }, DispatcherPriority.Loaded);
+    }
+
+    private static T? FindHomeFilterModel<T>(DependencyObject root) where T : class
+    {
+        if (root is FrameworkElement { DataContext: T model }) return model;
+        if (root is ContentControl { Content: DependencyObject content }
+            && FindHomeFilterModel<T>(content) is { } contentModel) return contentModel;
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+            if (FindHomeFilterModel<T>(VisualTreeHelper.GetChild(root, i)) is { } childModel) return childModel;
+        return null;
     }
 
     private void SetActiveNavigation(Button button)
