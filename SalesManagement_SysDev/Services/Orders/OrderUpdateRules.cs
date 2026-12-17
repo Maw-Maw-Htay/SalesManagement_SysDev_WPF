@@ -31,6 +31,7 @@ public static class OrderUpdateRules
             && expected.StateFlag == (current.OrStateFlag ?? 0) && expected.ManagementFlag == current.OrFlag
             && expected.CustomerContact == current.ClCharge && expected.HiddenReason == current.OrHidden
             && expected.Lines.Count == currentLines.Count
+            && expected.Lines.Select(line => line.DetailId).Distinct().Count() == expected.Lines.Count
             && expected.Lines.All(line => currentLines.Any(detail => detail.OrDetailId == line.DetailId
                 && detail.PrId == line.ProductId && detail.OrQuantity == line.Quantity && detail.OrTotalPrice == line.Subtotal));
     }

@@ -63,7 +63,17 @@ internal static partial class Program
                 app.Shutdown();
                 return 0;
             }
+            CheckOrderExportSettings();
             CheckSavedOrderPolicy();
+            if (!args.Contains("--database-only")) CheckUpdateEditor();
+            if (args.Contains("--update-only"))
+            {
+                if (!args.Contains("--skip-database")) CheckUpdateDatabase();
+                Check(bindingErrors.Count == 0, "update XAML bindings: " + string.Join(" | ", bindingErrors));
+                Console.WriteLine($"PASS: {checks} update checks. Layout renders: {output}");
+                app.Shutdown();
+                return 0;
+            }
             CheckSearchFilterChips();
             CheckExtendedSearchFilterChips();
             CheckChumonStockDisplay();
@@ -80,7 +90,7 @@ internal static partial class Program
             if (!args.Contains("--database-only")) CheckRegistrationInputs();
             if (!args.Contains("--skip-database"))
             {
-                if (!args.Contains("--draft-only")) CheckDatabase();
+                if (!args.Contains("--draft-only")) { CheckDatabase(); CheckUpdateDatabase(); }
                 CheckDraftDatabase();
             }
             else Console.WriteLine("SKIPPED: database integration tests (--skip-database).");
@@ -120,8 +130,11 @@ internal static partial class Program
         {
             SetRole(role);
             var saved = Sample();
-            Check(!BusinessService.UpdateOrder(saved.OrderId, 1, 1, 1, 1, saved.OrderDate, null, 0, 0, null,
-                "変更", [], saved, out var reason) && reason.Contains("保存済み"), role + " cannot edit a saved order");
+            var vm = new OrderDetailViewModel(saved, () => { }, () => { }, () => { }, () => { });
+            Check(vm.CanUpdate == (role is "管理者" or "営業"), role + " update permission");
+            Check(!new OrderDetailViewModel(Sample(state: 1), () => { }, () => { }, () => { }, () => { }).CanUpdate
+                && !new OrderDetailViewModel(Sample(hidden: 2), () => { }, () => { }, () => { }, () => { }).CanUpdate,
+                role + " cannot edit confirmed or hidden orders");
         }
         SetRole("管理者");
     }
@@ -158,7 +171,8 @@ internal static partial class Program
     private static void CheckRegistrationInputs()
     {
         var source = new QuantityRegistrationSource();
-        using var vm = new OrderRegistrationViewModel(() => { }, () => OrderDraftNavigationChoice.ContinueEditing, source);
+        using var vm = new OrderRegistrationViewModel(() => { }, () => OrderDraftNavigationChoice.ContinueEditing, source,
+            confirmDeleteProduct: _ => true);
         vm.Load(); vm.SelectedClient=source.LoadClients(1)[0]; vm.Remarks="入力内容を保持";
         Check(vm.QuantityLabel=="数量", "unit is hidden until a product is selected");
         Check(!vm.CanRegister && !vm.AddLineCommand.CanExecute(null) && !vm.ShowProductDetailsCommand.CanExecute(null), "empty registration commands disabled");

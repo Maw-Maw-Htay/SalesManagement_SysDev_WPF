@@ -227,12 +227,14 @@ internal static class Program
             var body=(ScrollViewer)view.FindName("DetailBodyScroll");
             var header=(FrameworkElement)view.FindName("DetailHeader");
             var footer=(FrameworkElement)view.FindName("DetailFooter");
-            var actionBar = (Grid)view.FindName("DetailActionBar");
-            var actionButtons = FindVisualChildren<Button>(actionBar).ToArray();
+            Check(view.FindName("DetailActionBar") == null, "original status/action row was removed");
+            var actionBar = header;
+            var actionButtons = new[] { "ConfirmOrderButton", "UpdateOrderButton", "HideOrderButton", "PrintOrderButton" }
+                .Select(name => (Button)view.FindName(name)).ToArray();
             Button[] VisibleActions() => actionButtons.Where(button => button.IsVisible).ToArray();
             var visibleActions = VisibleActions();
-            string[] expectedActions = state == 0 ? ["ConfirmOrderButton", "PrintOrderButton", "HideOrderButton"]
-                : ["PrintOrderButton", "HideOrderButton"];
+            string[] expectedActions = state == 0 ? ["ConfirmOrderButton", "UpdateOrderButton", "HideOrderButton", "PrintOrderButton"]
+                : ["UpdateOrderButton", "HideOrderButton", "PrintOrderButton"];
             var expander=(Expander)view.FindName("DetailHistoryExpander");
             var historyGrid=(DataGrid)view.FindName("DetailHistoryGrid");
             var itemsGrid=(DataGrid)view.FindName("DetailItemsGrid");
@@ -242,8 +244,9 @@ internal static class Program
                 "fixed header uses the selected order number, date and office");
             Check(((TextBlock)view.FindName("DetailHistoryCount")).Text=="24件", "collapsed history shows the actual retrieved count");
             Check(visibleActions.Select(button => button.Name).SequenceEqual(expectedActions)
-                && visibleActions.All(button => button.IsEnabled == (state == 1 || button.Name != "PrintOrderButton")) && !expander.IsExpanded,
-                "compact action bar respects order rules and initially collapses history, state "+state);
+                && visibleActions.All(button => button.IsEnabled == (button.Name == "PrintOrderButton" ? state == 1
+                    : button.Name == "UpdateOrderButton" ? state == 0 : true)) && !expander.IsExpanded,
+                "header and secondary print actions respect order rules and initially collapse history, state "+state);
             var firstAction = visibleActions[0];
             foreach(var (width,height,label) in DetailLayoutSizes())
             {

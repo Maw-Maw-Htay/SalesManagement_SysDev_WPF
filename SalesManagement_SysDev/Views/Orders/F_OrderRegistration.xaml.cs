@@ -1,4 +1,4 @@
-using System.Windows;
+﻿using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Threading;
@@ -17,12 +17,22 @@ public partial class F_OrderRegistration : UserControl, IDisposable
     }
 
     public F_OrderRegistration(Action returnToList, Func<OrderDraftNavigationChoice> confirmNavigation,
-        Action<OrderDetailSnapshot>? showDetails = null, Action? startNextOrder = null, OrderDraftSnapshot? draft = null)
+        Action<OrderDetailSnapshot>? showDetails = null, Action? startNextOrder = null, OrderDraftSnapshot? draft = null,
+        OrderDetailSnapshot? orderToUpdate = null, Action<int>? updated = null)
     {
         InitializeComponent();
         viewModel = new OrderRegistrationViewModel(returnToList, confirmNavigation, showDetails: showDetails,
             startNextOrder: startNextOrder, draft: draft,
-            confirmDeleteAll: () => F_OrderNotice.ConfirmDeleteAll(Window.GetWindow(this)));
+            confirmDeleteAll: () => F_OrderNotice.ConfirmDeleteAll(Window.GetWindow(this)), orderToUpdate: orderToUpdate, updated: updated,
+            confirmDeleteProduct: line => F_OrderNotice.ConfirmDeleteProduct(Window.GetWindow(this), line));
+        if (InputScroll.Parent is Border inputPanel)
+            inputPanel.Margin = new Thickness(12, 12, 6, 10);
+        OrderReviewPanel.Margin = new Thickness(6, 12, 12, 10);
+        if (orderToUpdate != null)
+        {
+            SaveDraftButton.Visibility = Visibility.Collapsed;
+            RegisterButton.SetResourceReference(FrameworkElement.TagProperty, "IconSave");
+        }
         DataContext = viewModel;
         viewModel.PropertyChanged += (_, args) =>
         {
@@ -51,6 +61,8 @@ public partial class F_OrderRegistration : UserControl, IDisposable
     }
 
     public Task<bool> TryApproveNavigationAsync() => viewModel.TryApproveCloseAsync();
+
+    private void ChangeCustomerClick(object sender, RoutedEventArgs e) => CustomerLookup.FocusInput();
 
     public void Dispose()
     {

@@ -58,11 +58,6 @@ public sealed partial class F_OrderManagement
         }
         viewModel.SaveCommand.Refresh();
 
-        if (request.Scope == OrderExportScope.Selected)
-        {
-            dialog.Settings.SetCounts(new OrderExportCounts(0));
-            return;
-        }
         using var cancellation = new CancellationTokenSource();
         exportCountsCancellation = cancellation;
         try
@@ -106,9 +101,8 @@ public sealed partial class F_OrderManagement
                 throw new OrderExportException("受注一覧が更新されました。表示中の一覧から保存し直してください。");
             var format = settings.Format;
             var content = settings.Content;
-            if (settings.Scope != request.Scope)
-                throw new OrderExportException("保存対象が変更されました。受注一覧から保存し直してください。");
-            OrderExportService.ValidateSettings(request, format, content);
+            var exportRequest = request with { Scope = settings.Scope };
+            OrderExportService.ValidateSettings(exportRequest, format, content);
             request.Actor.EnsureCurrent();
             var exportDate = DateTime.Now;
             var extension = OrderExportService.Extension(format);
@@ -132,7 +126,7 @@ public sealed partial class F_OrderManagement
 
             viewModel.IsExporting = true;
             CloseOrderExportSettings();
-            await ExportFileAsync(request, destination, format, content, allowOverwrite, exportDate);
+            await ExportFileAsync(exportRequest, destination, format, content, allowOverwrite, exportDate);
         }
         catch (Exception exception)
         {

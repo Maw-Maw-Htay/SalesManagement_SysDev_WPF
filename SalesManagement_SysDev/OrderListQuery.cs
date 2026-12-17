@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace SalesManagement_SysDev;
 
-public enum OrderListSort { OrderDate, OrderId, CustomerName, LineCount, EmployeeName, Total, Status }
+public enum OrderListSort { OrderDate, OrderId, CustomerName, LineCount, EmployeeName, Total, Status, DeliveryDate, OfficeName }
 
 internal sealed record OrderListRequest(OrderSearchCriteria Criteria, OrderStatusTab Tab, OrderListSort Sort, ListSortDirection Direction);
 
@@ -193,7 +193,9 @@ internal static class OrderListQuery
         {
             OrderListSort.CustomerName => By(row => EF.Functions.Collate(row.CustomerName, JapaneseCollation)),
             OrderListSort.LineCount => By(row => row.LineCount),
-            OrderListSort.EmployeeName => SortEmployeeAndOffice(),
+            OrderListSort.EmployeeName => By(row => EF.Functions.Collate(row.EmployeeName, JapaneseCollation)),
+            OrderListSort.DeliveryDate => By(row => row.DeliveryDate),
+            OrderListSort.OfficeName => By(row => EF.Functions.Collate(row.OfficeName, JapaneseCollation)),
             // Applying the existing rounded tax is monotonic, so sorting by subtotal gives the same order.
             OrderListSort.Total => By(row => row.Subtotal),
             OrderListSort.Status => By(row => row.ManagementFlag == 2 ? 2 : row.StateFlag == 1 ? 1 : 0),
@@ -201,12 +203,5 @@ internal static class OrderListQuery
         };
         return sorted.ThenByDescending(row => row.OrderId);
 
-        IOrderedQueryable<OrderListRow> SortEmployeeAndOffice()
-        {
-            var employees = By(row => EF.Functions.Collate(row.EmployeeName, JapaneseCollation));
-            return direction == ListSortDirection.Descending
-                ? employees.ThenByDescending(row => EF.Functions.Collate(row.OfficeName, JapaneseCollation))
-                : employees.ThenBy(row => EF.Functions.Collate(row.OfficeName, JapaneseCollation));
-        }
     }
 }

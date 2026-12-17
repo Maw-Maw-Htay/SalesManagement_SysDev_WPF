@@ -8,7 +8,7 @@ using Microsoft.EntityFrameworkCore;
 namespace SalesManagement_SysDev;
 
 internal enum OrderExportFormat { Excel, Pdf, Csv }
-internal enum OrderExportScope { Selected, SearchResults }
+internal enum OrderExportScope { Selected, SearchResults, AllOrders }
 internal enum OrderExportContent { List, Details, Combined }
 
 internal sealed class OrderExportException(string message) : Exception(message);
@@ -69,8 +69,15 @@ internal sealed record OrderExportActor(MEmployee Session, int Id, int OfficeId,
 internal sealed record OrderExportRequest(OrderListRequest List, OrderExportScope Scope,
     IReadOnlyList<int> OrderIds, IReadOnlyList<Guid> DraftIds, OrderExportActor Actor)
 {
-    public OrderListRequest EffectiveList => List;
-    public string ReportScope => $"{(Scope == OrderExportScope.Selected ? "選択した行" : "現在の検索結果")}（{TabLabel(List.Tab)}）";
+    public OrderListRequest EffectiveList => Scope == OrderExportScope.AllOrders
+        ? List with { Criteria = new OrderSearchCriteria(), Tab = OrderStatusTab.All }
+        : List;
+    public string ReportScope => Scope switch
+    {
+        OrderExportScope.Selected => $"選択した行（{TabLabel(List.Tab)}）",
+        OrderExportScope.AllOrders => "すべての受注",
+        _ => $"現在の検索結果（{TabLabel(List.Tab)}）"
+    };
 
     internal static string TabLabel(OrderStatusTab tab) => tab switch
     {
@@ -82,7 +89,7 @@ internal sealed record OrderExportRequest(OrderListRequest List, OrderExportScop
     };
 }
 
-internal sealed record OrderExportCounts(int SearchResults);
+internal sealed record OrderExportCounts(int SearchResults, int AllOrders = 0);
 
 internal static class OrderExportService
 {
@@ -116,7 +123,8 @@ internal static class OrderExportService
     internal static void ValidateSettings(OrderExportRequest request, OrderExportFormat format, OrderExportContent content)
     {
         ValidateOutput(format, content);
-        if (request.List.Tab == OrderStatusTab.History || !Enum.IsDefined(request.List.Tab) || !Enum.IsDefined(request.Scope))
+        if (request.List.Tab == OrderStatusTab.History || !Enum.IsDefined(request.List.Tab) || !Enum.IsDefined(request.Scope)
+            || request.Scope == OrderExportScope.AllOrders && request.List.Tab == OrderStatusTab.Draft)
             throw new OrderExportException("保存する受注一覧を表示し直してください。");
         if (request.Scope == OrderExportScope.Selected && (request.List.Tab == OrderStatusTab.Draft
             ? request.DraftIds.Count == 0 : request.OrderIds.Count == 0))
@@ -137,11 +145,14 @@ internal static class OrderExportService
         if (list.Tab != OrderStatusTab.Draft)
         {
             var filtered = OrderListQuery.FilterForExport(db, list, actor.OfficeScope);
-            return new(await filtered.CountAsync(token).ConfigureAwait(false));
+            var currentCount = await filtered.CountAsync(token).ConfigureAwait(false);
+            var allOrders = OrderListQuery.FilterForExport(db,
+                list with { Criteria = new OrderSearchCriteria(), Tab = OrderStatusTab.All }, actor.OfficeScope);
+            return new(currentCount, await allOrders.CountAsync(token).ConfigureAwait(false));
         }
 
         var drafts = await OrderDraftService.ReadExportQueryAsync(db, list, actor.Id, actor.OfficeScope, null, token).ConfigureAwait(false);
-        return new(drafts == null ? 0 : await drafts.CountAsync(token).ConfigureAwait(false));
+        return new(drafts == null ? 0 : await drafts.CountAsync(token).ConfigureAwait(false), 0);
     }
 
     internal static async Task SaveAsync(OrderExportRequest request, string path, OrderExportFormat format, bool overwrite,

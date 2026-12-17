@@ -66,19 +66,21 @@ public sealed class OrderDetailViewModel : INotifyPropertyChanged
     private readonly OrderDetailSnapshot data;
     private readonly DetailCommand confirmCommand;
     private readonly DetailCommand hideCommand;
+    private readonly DetailCommand updateCommand;
     private readonly bool readOnly;
     private bool isBusy;
     private bool historyLoaded;
     private string? historyError;
     private IReadOnlyList<OrderDetailHistoryRow> history = [];
 
-    public OrderDetailViewModel(OrderDetailSnapshot data, Action confirm, Action hide, Action print, Action close, bool readOnly = false)
+    public OrderDetailViewModel(OrderDetailSnapshot data, Action confirm, Action hide, Action print, Action close, bool readOnly = false, Action? update = null)
     {
         this.data = data;
         this.readOnly = readOnly;
         Items = data.Lines.Select((line, index) => new OrderDetailItemRow(line, index + 1)).ToArray();
         confirmCommand = new DetailCommand(() => Run(confirm), () => !IsBusy && CanConfirm);
         hideCommand = new DetailCommand(() => Run(hide), () => !IsBusy && CanHide);
+        updateCommand = new DetailCommand(() => Run(update ?? (() => { })), () => !IsBusy && CanUpdate);
         PrintCommand = new DetailCommand(() => Run(print), () => !IsBusy && CanPrint);
         CloseCommand = new DetailCommand(close);
     }
@@ -117,6 +119,7 @@ public sealed class OrderDetailViewModel : INotifyPropertyChanged
     public bool CanManage => !readOnly && AppSession.CanManageOrders && AppSession.Employee != null
         && (AppSession.IsAdmin || AppSession.Employee.SoId == data.OfficeId);
     public bool CanConfirm => CanManage && data.StateFlag == 0 && data.ManagementFlag == 0;
+    public bool CanUpdate => CanManage && data.StateFlag == 0 && data.ManagementFlag == 0;
     public bool CanHide => CanManage && data.ManagementFlag == 0;
     public bool CanPrint => CanManage && data.StateFlag == 1;
     public string ConfirmButtonText => data.StateFlag == 1 ? "確定済み" : "受注確定";
@@ -149,6 +152,7 @@ public sealed class OrderDetailViewModel : INotifyPropertyChanged
 
     public ICommand ConfirmCommand => confirmCommand;
     public ICommand HideCommand => hideCommand;
+    public ICommand UpdateCommand => updateCommand;
     public ICommand PrintCommand { get; }
     public ICommand CloseCommand { get; }
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -177,6 +181,7 @@ public sealed class OrderDetailViewModel : INotifyPropertyChanged
     {
         confirmCommand.Refresh();
         hideCommand.Refresh();
+        updateCommand.Refresh();
         ((DetailCommand)PrintCommand).Refresh();
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsBusy)));
     }

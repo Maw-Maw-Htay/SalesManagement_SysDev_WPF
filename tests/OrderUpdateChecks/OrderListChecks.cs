@@ -142,7 +142,7 @@ internal static partial class Program
             CheckOrderRowMenus(root, grid, model);
 
             var headers = Descendants<DataGridColumnHeader>(grid).ToArray();
-            var dateHeader = headers.Single(header => Equals(header.Content, "受注日 / 納期"));
+            var dateHeader = headers.Single(header => Equals(header.Content, "受注日"));
             var down = Descendants<Button>(dateHeader).Single(button => Equals(button.Content, "▼"));
             Check(dateHeader.SortDirection == ListSortDirection.Descending && down.Foreground is SolidColorBrush { Color: var color }
                 && color == Color.FromRgb(0x1D, 0x4E, 0xD8), $"default header shows both arrows and highlights descending order ({dateHeader.SortDirection}, {down.Foreground})");
@@ -160,11 +160,9 @@ internal static partial class Program
                 [OrderListSort.CustomerName] = (left, right) => japanese.Compare(customers.Single(customer => customer.ClId == left.ClId).ClName,
                     customers.Single(customer => customer.ClId == right.ClId).ClName),
                 [OrderListSort.LineCount] = (left, right) => left.TOrderDetails.Count.CompareTo(right.TOrderDetails.Count),
-                [OrderListSort.EmployeeName] = (left, right) =>
-                {
-                    var names = japanese.Compare(employeeNames[left.EmId], employeeNames[right.EmId]);
-                    return names != 0 ? names : japanese.Compare(officeNames[left.SoId], officeNames[right.SoId]);
-                },
+                [OrderListSort.EmployeeName] = (left, right) => japanese.Compare(employeeNames[left.EmId], employeeNames[right.EmId]),
+                [OrderListSort.DeliveryDate] = (left, right) => Nullable.Compare(left.OrDeliveryDate, right.OrDeliveryDate),
+                [OrderListSort.OfficeName] = (left, right) => japanese.Compare(officeNames[left.SoId], officeNames[right.SoId]),
                 [OrderListSort.Total] = (left, right) => left.TOrderDetails.Sum(detail => detail.OrTotalPrice)
                     .CompareTo(right.TOrderDetails.Sum(detail => detail.OrTotalPrice)),
                 [OrderListSort.Status] = (left, right) => (left.OrStateFlag ?? 0).CompareTo(right.OrStateFlag ?? 0)
@@ -626,9 +624,10 @@ internal static partial class Program
                 var menuItems = fileButton.ContextMenu!.Items.OfType<MenuItem>().ToArray();
                 Check(searchActions.Children.Contains(fileButton) && fileButton.IsVisible
                     && Math.Abs(fileButton.ActualHeight - 38) < 1
-                    && menuItems.Select(item => item.Header).SequenceEqual(new[] { "CSV取込", "印刷", "保存" })
-                    && Bounds(fileButton).Right <= Bounds(shellRoot).Right,
-                    $"the file menu follows the search field and retains its commands at {width}×{height}");
+                    && menuItems.Select(item => item.Header).SequenceEqual(new[] { "CSV取込", "保存（Excel・PDF・CSV）", "印刷" })
+                    && Bounds(fileButton).Right <= Bounds(shellRoot).Right
+                    && fileButton.ContextMenu is { Width: >= 250, StaysOpen: false, Placement: PlacementMode.Custom },
+                    $"the file menu follows registration, retains all supported commands, and fits at {width}×{height}");
                 Render(shellRoot, $"order-list-{width}x{height}");
             }
         }

@@ -9,11 +9,21 @@ internal sealed class OrderExportSettingsViewModel(OrderStatusTab tab, int selec
     private OrderExportContent content = OrderExportContent.List;
     private string? error;
     private bool isChoosingFile;
+    private OrderExportScope selectedScope = scope;
 
     public OrderExportScope Scope
     {
-        get => scope;
+        get => selectedScope;
+        set
+        {
+            if (value == OrderExportScope.Selected && !CanSelectSelected
+                || value == OrderExportScope.AllOrders && !CanSelectAllOrders) return;
+            if (Set(ref selectedScope, value)) UpdatePreview();
+        }
     }
+
+    public bool CanSelectSelected => selectionCount > 0;
+    public bool CanSelectAllOrders => tab != OrderStatusTab.Draft;
 
     public OrderExportFormat Format
     {
@@ -53,10 +63,9 @@ internal sealed class OrderExportSettingsViewModel(OrderStatusTab tab, int selec
     public bool HasError => Error != null;
     public bool CanCombine => Format != OrderExportFormat.Csv;
     public bool CanSave => counts != null && SelectedScopeCount > 0 && !IsChoosingFile;
-    public string SelectedLabel => $"{SelectedSubject}のみ（{selectionCount:N0}件）";
-    public string ScopeLabel => Scope == OrderExportScope.Selected
-        ? SelectedLabel
-        : $"現在の検索結果（{OrderExportRequest.TabLabel(tab)}）";
+    public string SelectedLabel => $"選択した{(tab == OrderStatusTab.Draft ? "下書き" : "受注")}のみ（{selectionCount:N0}件）";
+    public string SearchResultsLabel => $"現在の検索結果すべて（{counts?.SearchResults ?? 0:N0}件）";
+    public string AllOrdersLabel => $"すべての受注（{counts?.AllOrders ?? 0:N0}件）";
     public string? TabHint => tab switch
     {
         OrderStatusTab.Draft => "選択行と検索結果は下書きが対象です。",
@@ -70,6 +79,7 @@ internal sealed class OrderExportSettingsViewModel(OrderStatusTab tab, int selec
     {
         OrderExportScope.Selected => selectionCount,
         OrderExportScope.SearchResults => counts?.SearchResults ?? 0,
+        OrderExportScope.AllOrders => counts?.AllOrders ?? 0,
         _ => 0
     };
 
@@ -83,6 +93,7 @@ internal sealed class OrderExportSettingsViewModel(OrderStatusTab tab, int selec
             var subject = Scope switch
             {
                 OrderExportScope.Selected => SelectedSubject,
+                OrderExportScope.AllOrders => "すべての受注",
                 _ => $"現在の検索結果（{OrderExportRequest.TabLabel(tab)}）"
             };
             var destination = Format switch
@@ -106,14 +117,16 @@ internal sealed class OrderExportSettingsViewModel(OrderStatusTab tab, int selec
     internal void SetCounts(OrderExportCounts value)
     {
         counts = value;
-        Notify(nameof(ScopeLabel));
+        Notify(nameof(SearchResultsLabel));
+        Notify(nameof(AllOrdersLabel));
         UpdatePreview();
     }
 
     internal void SetCountError(string message)
     {
         Error = message;
-        Notify(nameof(ScopeLabel));
+        Notify(nameof(SearchResultsLabel));
+        Notify(nameof(AllOrdersLabel));
         UpdatePreview();
     }
 

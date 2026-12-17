@@ -351,7 +351,7 @@ public partial class F_Main : Window
         DisposeOrderRegistrationIfLeaving(view);
         Title = title;
         var isOrderPage = title is "受注管理" or "受注履歴";
-        var isOrderEntryPage = title == "受注登録";
+        var isOrderEntryPage = title is "受注登録" or "受注更新";
         mainHeaderTitle.Text = title;
         ApplyStandardHeaderStyle();
         if (view is F_Product { Content: ProductManagementView product } && ProductService.CanEdit)
@@ -394,12 +394,10 @@ public partial class F_Main : Window
             mainHeaderTitle.SetResourceReference(TextBlock.ForegroundProperty, "ThemeOrderEntryNavy");
             mainHeaderTitle.FontSize = 18;
             status.Visibility = Visibility.Collapsed;
-            orderEntrySession.Content = OrderEntrySession.Create();
-            orderEntrySession.Visibility = Visibility.Visible;
         }
         HideLoginManagement();
         pageHost.Content = view;
-        mainHeader.Visibility = Visibility.Visible;
+        mainHeader.Visibility = isOrderEntryPage ? Visibility.Collapsed : Visibility.Visible;
         mainSidebar.Visibility = Visibility.Visible;
     }
 
@@ -498,6 +496,51 @@ public partial class F_Main : Window
     {
         ShowOrders(false);
         ShowOrderRegistration();
+    }
+
+    internal void ShowOrderUpdate(int orderId)
+    {
+        if (!AppSession.CanManageOrders) return;
+        try
+        {
+            using var source = new OrderRegistrationDataSource();
+            var original = source.LoadRegisteredOrder(orderId);
+            if (original is not { StateFlag: 0, ManagementFlag: 0 })
+            {
+                F_OrderNotice.Show(this, "受注更新", "未確定・通常表示の受注だけ更新できます。一覧を確認してください。", OrderNoticeKind.Warning);
+                return;
+            }
+            activeOrderRegistration?.Dispose();
+            activeOrderRegistration = new F_OrderRegistration(
+                () => ShowOrders(false),
+                () => F_OrderNotice.ConfirmUpdateNavigation(this)
+                    ? OrderDraftNavigationChoice.DiscardAndLeave : OrderDraftNavigationChoice.ContinueEditing,
+                orderToUpdate: original, updated: ShowUpdatedOrderDetails);
+            ShowBusinessView("受注更新", activeOrderRegistration);
+        }
+        catch (Exception exception)
+        {
+            System.Diagnostics.Trace.TraceError("受注更新画面を開けませんでした: {0}", exception);
+            F_OrderNotice.Show(this, "受注更新", "受注を取得できませんでした。接続を確認して、画面を開き直してください。", OrderNoticeKind.Error);
+        }
+    }
+
+    private void ShowUpdatedOrderDetails(int orderId)
+    {
+        ShowOrders(false);
+        try
+        {
+            using var source = new OrderRegistrationDataSource();
+            var snapshot = source.LoadRegisteredOrder(orderId);
+            if (snapshot == null) throw new InvalidOperationException("保存後の受注を取得できませんでした。");
+            F_OrderNotice.Show(this, "受注更新完了", $"受注 ORD-{orderId:000000} の変更を保存しました。", OrderNoticeKind.Success);
+            new F_OrderDetail(snapshot, this).ShowDialog();
+        }
+        catch (Exception exception)
+        {
+            System.Diagnostics.Trace.TraceError("更新済みの受注詳細を開けませんでした: {0}", exception);
+            F_OrderNotice.Show(this, "受注更新完了", "変更は保存済みです。受注一覧から詳細を開いて確認してください。", OrderNoticeKind.Information);
+        }
     }
 
     private void ShowRegisteredOrderDetails(OrderDetailSnapshot snapshot)

@@ -69,6 +69,16 @@ public sealed partial class F_OrderNotice : Window
         return dialog.ShowDialog() == true;
     }
 
+    public static bool ConfirmDeleteProduct(Window? owner, RegistrationLine line)
+    {
+        var dialog = new F_OrderNotice("商品を削除しますか？",
+            $"受注明細から『{line.ProductName}』を削除します。\n\n数量：{line.Quantity:N0} 個\n小計（税抜）：¥{line.Amount:N0}",
+            OrderNoticeKind.Danger, "削除する", "キャンセル", showCancel: true, allowDiscard: false, isDeleteAllPrompt: true);
+        AttachOwner(dialog, owner);
+        if (owner == null) dialog.WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        return dialog.ShowDialog() == true;
+    }
+
     public static bool ConfirmUpdateNavigation(Window? owner) =>
         ConfirmOrderNavigation(owner, canSaveDraft: false) == OrderDraftNavigationChoice.DiscardAndLeave;
 

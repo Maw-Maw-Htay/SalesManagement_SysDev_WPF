@@ -21,10 +21,10 @@ public partial class F_OrderDetail : Window
         this.data = data;
         this.readOnly = readOnly;
         Owner = owner;
-        viewModel = new OrderDetailViewModel(data, ConfirmOrder, HideOrder, PrintSlip, Close, readOnly);
+        viewModel = new OrderDetailViewModel(data, ConfirmOrder, HideOrder, PrintSlip, Close, readOnly, UpdateOrder);
         DataContext = viewModel;
         if (readOnly)
-            ConfirmOrderButton.Visibility = HideOrderButton.Visibility = PrintOrderButton.Visibility = Visibility.Collapsed;
+            ConfirmOrderButton.Visibility = UpdateOrderButton.Visibility = HideOrderButton.Visibility = PrintOrderButton.Visibility = Visibility.Collapsed;
         Title = $"受注詳細 - ORD-{data.OrderId:000000}";
         _ = new RegistrationWindowPlacement(this, preferredWidth: 900, preferredHeight: 640, minimumWidth: 760, minimumHeight: 460);
         Loaded += async (_, _) =>
@@ -113,6 +113,16 @@ public partial class F_OrderDetail : Window
         catch (Exception ex)
         {
             F_OrderNotice.Show(Owner ?? this, "伝票印刷", "受注伝票を読み込めませんでした。\n" + ex.Message, OrderNoticeKind.Error);
+        }
+    }
+
+    private void UpdateOrder()
+    {
+        if (!viewModel.CanUpdate) return;
+        if (Owner is F_Main shell)
+        {
+            Close();
+            shell.Dispatcher.BeginInvoke(new Action(() => shell.ShowOrderUpdate(data.OrderId)));
         }
     }
 

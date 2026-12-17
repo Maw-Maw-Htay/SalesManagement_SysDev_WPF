@@ -36,7 +36,7 @@ internal static partial class Program
         menu.PlacementTarget = fileButton;
         menu.IsOpen = true;
         FlushBindings();
-        var save = menu.Items.OfType<MenuItem>().Single(item => (string)item.Header == "保存");
+        var save = menu.Items.OfType<MenuItem>().Single(item => (string)item.Header == "保存（Excel・PDF・CSV）");
         Check(save.IsEnabled && save.Command == model.SaveCommand,
             "the file menu retains the existing native-dialog save command");
         model.IsExporting = true;
@@ -148,7 +148,6 @@ internal static partial class Program
 
     private static void CheckOrderExportFiles(bool benchmark)
     {
-        CheckOrderExportSettings();
         var directory = ExportDirectory();
         foreach (var (format, extension) in new[] { (OrderExportFormat.Csv, ".csv"), (OrderExportFormat.Excel, ".xlsx"), (OrderExportFormat.Pdf, ".pdf") })
         {
@@ -194,13 +193,18 @@ internal static partial class Program
     private static void CheckOrderExportSettings()
     {
         var settings = new OrderExportSettingsViewModel(OrderStatusTab.All, 2, OrderExportScope.Selected);
-        settings.SetCounts(new OrderExportCounts(25));
+        settings.SetCounts(new OrderExportCounts(25, 109));
         Check(settings.Scope == OrderExportScope.Selected && settings.SelectedLabel.Contains("2件", StringComparison.Ordinal)
             && settings.Preview.Contains("2件", StringComparison.Ordinal) && settings.CanSave,
             "export settings automatically target checked rows in the preview");
         var dialog = new OrderExportDialog(settings);
-        Check(Descendants<RadioButton>(dialog).All(button => button.GroupName != "ExportScope"),
-            "export dialog does not expose a save-scope switch");
+        FlushBindings();
+        Check(dialog.DataContext == settings
+            && new[] { "selectedScopeChoice", "searchResultsScopeChoice", "allOrdersScopeChoice" }
+                .All(name => dialog.FindName(name) is RadioButton { GroupName: "ExportScope" })
+            && settings.SelectedLabel == "選択した受注のみ（2件）" && settings.SearchResultsLabel == "現在の検索結果すべて（25件）"
+            && settings.AllOrdersLabel == "すべての受注（109件）",
+            "export dialog offers checked rows, current results, and all orders with each count");
         settings.Content = OrderExportContent.Combined;
         Check(settings.Preview.Contains("2件", StringComparison.Ordinal) && settings.Preview.Contains("2シート", StringComparison.Ordinal),
             "combined Excel preview keeps the checked-row target");
@@ -211,9 +215,15 @@ internal static partial class Program
         Check(settings.Preview.Contains("商品別明細", StringComparison.Ordinal), "CSV preview identifies a product-detail-only output");
 
         var searchSettings = new OrderExportSettingsViewModel(OrderStatusTab.All, 0, OrderExportScope.SearchResults);
-        searchSettings.SetCounts(new OrderExportCounts(25));
+        searchSettings.SetCounts(new OrderExportCounts(25, 109));
         Check(searchSettings.Scope == OrderExportScope.SearchResults && searchSettings.Preview.Contains("25件", StringComparison.Ordinal),
             "export settings automatically target the full filtered result when nothing is checked");
+        searchSettings.Scope = OrderExportScope.AllOrders;
+        Check(searchSettings.CanSave && searchSettings.Preview.Contains("すべての受注109件", StringComparison.Ordinal)
+            && new OrderExportRequest(new OrderListRequest(new OrderSearchCriteria { QuickSearch = "条件" }, OrderStatusTab.Pending,
+                OrderListSort.OrderDate, ListSortDirection.Descending), searchSettings.Scope, [], [], OrderExportActor.Capture()).EffectiveList
+                is { Tab: OrderStatusTab.All, Criteria.QuickSearch: "" },
+            "all-orders scope clears search filters and exports the all tab while retaining authorization scope");
     }
 
     private static void CheckCombinedOrderExport(string directory)

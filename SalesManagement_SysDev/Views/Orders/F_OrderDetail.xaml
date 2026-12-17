@@ -12,35 +12,30 @@
             <Border x:Name="DetailHeader" Background="{StaticResource ThemePrimary}" Padding="12,8" MouseLeftButtonDown="HeaderMouseDown">
                 <DockPanel>
                     <Button x:Name="DetailCloseButton" DockPanel.Dock="Right" Command="{Binding CloseCommand}" Style="{StaticResource ThemeIconButton}" Width="30" Height="30" MinWidth="30" MinHeight="30" VerticalAlignment="Top" ToolTip="閉じる" AutomationProperties.Name="受注詳細を閉じる"><local:LucideIcon Data="{StaticResource IconX}" Width="14" Height="14" Stroke="White" /></Button>
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,10,0">
+                        <Button x:Name="ConfirmOrderButton" Command="{Binding ConfirmCommand}" Margin="0,0,6,0" ToolTip="{Binding ConfirmHint}" ToolTipService.ShowOnDisabled="True" AutomationProperties.Name="受注確定">
+                            <Button.Style><Style TargetType="Button" BasedOn="{StaticResource DetailCompactSecondary}"><Style.Triggers><DataTrigger Binding="{Binding IsConfirmed}" Value="True"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger></Style.Triggers></Style></Button.Style>
+                            <StackPanel Orientation="Horizontal"><local:LucideIcon Data="{StaticResource IconCheck}" Width="14" Height="14" Stroke="{StaticResource ThemePrimary}" Margin="0,0,5,0" /><TextBlock Text="受注確定" /></StackPanel>
+                        </Button>
+                        <Button x:Name="UpdateOrderButton" Command="{Binding UpdateCommand}" Style="{StaticResource DetailCompactSecondary}" Margin="0,0,6,0" ToolTip="未確定・通常表示の受注内容を更新します" ToolTipService.ShowOnDisabled="True" AutomationProperties.Name="受注内容を更新">
+                            <StackPanel Orientation="Horizontal"><local:LucideIcon Data="{StaticResource IconEdit}" Width="14" Height="14" Stroke="{StaticResource ThemePrimary}" Margin="0,0,5,0" /><TextBlock Text="受注内容を更新" /></StackPanel>
+                        </Button>
+                        <Button x:Name="HideOrderButton" Command="{Binding HideCommand}" Style="{StaticResource DetailCompactAction}" Background="{StaticResource ThemeSurface}" BorderBrush="{StaticResource ThemeDanger}" Foreground="{StaticResource ThemeDangerText}" AutomationProperties.Name="非表示">
+                            <StackPanel Orientation="Horizontal"><local:LucideIcon Data="{StaticResource IconEyeOff}" Width="14" Height="14" Stroke="{StaticResource ThemeDangerText}" Margin="0,0,5,0" /><TextBlock Text="非表示" /></StackPanel>
+                        </Button>
+                    </StackPanel>
                     <StackPanel Margin="0,0,8,0">
-                        <WrapPanel><TextBlock Text="受注詳細" Foreground="White" FontSize="17" FontWeight="Bold" /><TextBlock x:Name="DetailHeaderOrderNumber" Text="{Binding OrderNumber}" Foreground="White" Opacity="0.85" FontSize="16" FontWeight="SemiBold" Margin="12,0,0,0" VerticalAlignment="Center" /></WrapPanel>
+                        <WrapPanel>
+                            <TextBlock Text="受注詳細" Foreground="White" FontSize="17" FontWeight="Bold" />
+                            <TextBlock x:Name="DetailHeaderOrderNumber" Text="{Binding OrderNumber}" Foreground="White" Opacity="0.85" FontSize="16" FontWeight="SemiBold" Margin="12,0,0,0" VerticalAlignment="Center" />
+                            <ContentControl x:Name="HeaderStatusBadge" Content="{Binding HeaderStatus}" ContentTemplate="{StaticResource DetailStatusBadge}" VerticalAlignment="Center" Margin="8,0,0,0" />
+                        </WrapPanel>
                         <TextBlock x:Name="DetailHeaderSummary" Text="{Binding HeaderSummary}" Foreground="White" Opacity="0.8" FontSize="11" TextWrapping="Wrap" Margin="0,3,0,0" />
                     </StackPanel>
                 </DockPanel>
             </Border>
             <ScrollViewer x:Name="DetailBodyScroll" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="12,8">
                 <StackPanel>
-                    <Grid x:Name="DetailActionBar" Margin="0,0,0,8">
-                        <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                            <ContentControl x:Name="HeaderStatusBadge" Content="{Binding HeaderStatus}" ContentTemplate="{StaticResource DetailStatusBadge}" VerticalAlignment="Center" />
-                        </StackPanel>
-                        <StackPanel Grid.Column="1">
-                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                                <Button x:Name="ConfirmOrderButton" Command="{Binding ConfirmCommand}" Margin="0,0,6,0" ToolTip="{Binding ConfirmHint}" ToolTipService.ShowOnDisabled="True" AutomationProperties.Name="受注確定">
-                                    <Button.Style><Style TargetType="Button" BasedOn="{StaticResource DetailCompactPrimary}"><Style.Triggers><DataTrigger Binding="{Binding IsConfirmed}" Value="True"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger></Style.Triggers></Style></Button.Style>
-                                    <StackPanel Orientation="Horizontal"><local:LucideIcon Data="{StaticResource IconCheck}" Width="14" Height="14" Stroke="White" Margin="0,0,5,0" /><TextBlock Text="受注確定" /></StackPanel>
-                                </Button>
-                                <Button x:Name="PrintOrderButton" Command="{Binding PrintCommand}" Style="{StaticResource DetailCompactSecondary}" ToolTip="{Binding PrintHint}" ToolTipService.ShowOnDisabled="True" AutomationProperties.Name="伝票印刷">
-                                    <StackPanel Orientation="Horizontal"><local:LucideIcon Data="{StaticResource DetailPrintIcon}" Width="14" Height="14" Stroke="{StaticResource ThemePrimary}" Margin="0,0,5,0" /><TextBlock Text="伝票印刷" /></StackPanel>
-                                </Button>
-                                <Button x:Name="HideOrderButton" Command="{Binding HideCommand}" Style="{StaticResource DetailCompactAction}" Margin="12,0,0,0" Background="{StaticResource ThemeSurface}" BorderBrush="{StaticResource ThemeDanger}" Foreground="{StaticResource ThemeDangerText}" AutomationProperties.Name="非表示">
-                                    <StackPanel Orientation="Horizontal"><local:LucideIcon Data="{StaticResource IconEyeOff}" Width="14" Height="14" Stroke="{StaticResource ThemeDangerText}" Margin="0,0,5,0" /><TextBlock Text="非表示" /></StackPanel>
-                                </Button>
-                            </StackPanel>
-                            <TextBlock Text="受注確定後に印刷できます" FontSize="10" Foreground="{StaticResource ThemeSecondaryText}" HorizontalAlignment="Right" Margin="0,3,0,0" Visibility="{Binding ShowPrintHint, Converter={StaticResource BooleanVisibility}}" />
-                        </StackPanel>
-                    </Grid>
                     <Grid x:Name="DetailInformationCards" Margin="0,0,0,8" SizeChanged="InformationSizeChanged">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
                         <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
@@ -120,7 +115,13 @@
                 </StackPanel>
             </ScrollViewer>
             <Border x:Name="DetailFooter" Grid.Row="2" Style="{StaticResource DialogFooter}" MinHeight="0" Padding="12,0">
-                <DockPanel><Button x:Name="DetailFooterCloseButton" DockPanel.Dock="Right" Content="閉じる" Command="{Binding CloseCommand}" Style="{StaticResource DetailCompactAction}" MinWidth="80" VerticalAlignment="Center" Margin="12,0,0,0" /><TextBlock Text="{Binding FooterSummary}" ToolTip="{Binding FooterSummary}" Foreground="{StaticResource ThemeSecondaryText}" FontSize="10" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" /></DockPanel>
+                <DockPanel>
+                    <Button x:Name="DetailFooterCloseButton" DockPanel.Dock="Right" Content="閉じる" Command="{Binding CloseCommand}" Style="{StaticResource DetailCompactAction}" MinWidth="80" VerticalAlignment="Center" Margin="12,0,0,0" />
+                    <Button x:Name="PrintOrderButton" DockPanel.Dock="Right" Command="{Binding PrintCommand}" Style="{StaticResource DetailCompactSecondary}" ToolTip="{Binding PrintHint}" ToolTipService.ShowOnDisabled="True" VerticalAlignment="Center" AutomationProperties.Name="伝票印刷" Margin="8,0,0,0">
+                        <StackPanel Orientation="Horizontal"><local:LucideIcon Data="{StaticResource DetailPrintIcon}" Width="14" Height="14" Stroke="{StaticResource ThemePrimary}" Margin="0,0,5,0" /><TextBlock Text="伝票印刷" /></StackPanel>
+                    </Button>
+                    <TextBlock Text="{Binding FooterSummary}" ToolTip="{Binding FooterSummary}" Foreground="{StaticResource ThemeSecondaryText}" FontSize="10" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                </DockPanel>
             </Border>
         </Grid>
     </Border>
