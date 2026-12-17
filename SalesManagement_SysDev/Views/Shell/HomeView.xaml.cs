@@ -20,10 +20,10 @@ public partial class HomeView : UserControl
         IsWide = ActualWidth >= 1050;
         KpiColumns = compact ? 2 : 4;
         ShortcutColumns = compact ? 1 : 3;
-        Dashboard.MinHeight = Math.Max(0, ActualHeight - 48);
-        Dashboard.RowDefinitions[2].Height = new GridLength(compact ? 224 : 120);
-        Dashboard.RowDefinitions[4].MinHeight = compact ? 440 : 200;
-        Dashboard.RowDefinitions[7].Height = new GridLength(compact
+        Dashboard.MinHeight = Math.Max(0, ActualHeight - 28);
+        Dashboard.RowDefinitions[0].Height = new GridLength(compact ? 232 : 112);
+        Dashboard.RowDefinitions[2].MinHeight = compact ? 560 : 270;
+        Dashboard.RowDefinitions[5].Height = new GridLength(compact
             ? Math.Max(1, (DataContext as HomeViewModel)?.Groups.Count ?? 3) * 128 : 112);
         MiddleGrid.ColumnDefinitions[1].Width = new GridLength(compact ? 0 : 16);
         MiddleGrid.ColumnDefinitions[2].Width = compact ? new GridLength(0) : new GridLength(1, GridUnitType.Star);

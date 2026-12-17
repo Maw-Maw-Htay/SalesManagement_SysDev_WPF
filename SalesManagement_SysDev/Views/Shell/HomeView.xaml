@@ -30,58 +30,57 @@
   </Style>
  </UserControl.Resources>
  <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" HorizontalContentAlignment="Stretch">
- <Grid x:Name="Dashboard" Margin="24">
-  <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="16"/><RowDefinition Height="120"/><RowDefinition Height="16"/><RowDefinition Height="*" MinHeight="200"/><RowDefinition Height="16"/><RowDefinition Height="Auto"/><RowDefinition Height="112"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-  <Grid>
-   <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-   <StackPanel><TextBlock Text="{Binding Greeting}" FontSize="21" FontWeight="Bold" TextTrimming="CharacterEllipsis"/><TextBlock Text="今日の業務状況を確認しましょう。" FontSize="13" Foreground="#4D6380" Margin="0,4,0,0"/></StackPanel>
-   <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0"><local:LucideIcon Data="{StaticResource IconCalendar}" Width="18" Height="18" Stroke="#0C1E3C" Margin="0,0,6,0"/><TextBlock Text="{Binding Today}" FontSize="13"/></StackPanel>
-  </Grid>
-  <ItemsControl Grid.Row="2" ItemsSource="{Binding Metrics}" Margin="0,0,-16,0">
+ <Grid x:Name="Dashboard" Margin="24,12,24,16">
+  <Grid.RowDefinitions><RowDefinition Height="112"/><RowDefinition Height="12"/><RowDefinition Height="*" MinHeight="200"/><RowDefinition Height="12"/><RowDefinition Height="Auto"/><RowDefinition Height="112"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+  <ItemsControl Grid.Row="0" ItemsSource="{Binding Metrics}" Margin="0,0,-16,0">
    <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="{Binding KpiColumns, RelativeSource={RelativeSource AncestorType=local:HomeView}}"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
    <ItemsControl.ItemTemplate><DataTemplate><Button Style="{StaticResource HomeButton}" Margin="0,0,16,0" Background="{Binding Background}" BorderBrush="{Binding BorderColor}" IsEnabled="{Binding Enabled}" ToolTip="{Binding Hint}" ToolTipService.ShowOnDisabled="True"
-     Command="{Binding DataContext.NavigateCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding Target}" Padding="12,9">
+     Command="{Binding DataContext.NavigateCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding Target}" Padding="12,7">
     <Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+     <local:LucideIcon Grid.RowSpan="4" Data="{Binding Icon, Converter={StaticResource HomeIcon}}" Stroke="{Binding Color}" Width="48" Height="48" HorizontalAlignment="Right" VerticalAlignment="Center" Opacity="0.12" IsHitTestVisible="False" Focusable="False"/>
      <StackPanel Orientation="Horizontal"><local:LucideIcon Data="{Binding Icon, Converter={StaticResource HomeIcon}}" Stroke="{Binding Color}" Width="21" Height="21" Margin="0,0,7,0"/><TextBlock Text="{Binding Title}" FontSize="14" FontWeight="SemiBold"/></StackPanel>
-     <Viewbox Grid.Row="1" Stretch="Uniform" StretchDirection="DownOnly" HorizontalAlignment="Left"><TextBlock Text="{Binding Value}" Foreground="{Binding ValueColor}" FontSize="28" FontWeight="Bold" Margin="0,3"/></Viewbox>
+     <Viewbox Grid.Row="1" Stretch="Uniform" StretchDirection="DownOnly" HorizontalAlignment="Left"><TextBlock Text="{Binding Value}" Foreground="{Binding ValueColor}" FontSize="28" FontWeight="Bold" Margin="0,1"/></Viewbox>
      <TextBlock Grid.Row="2" Text="{Binding Detail}" FontSize="12" Foreground="{Binding Color}" TextTrimming="CharacterEllipsis"/>
-     <ProgressBar Grid.Row="3" Value="{Binding Progress}" Maximum="100" Height="6" Margin="0,5,0,0" Foreground="#0085D5" Background="#DFE7F0" BorderThickness="0" Visibility="{Binding ShowProgress, Converter={StaticResource BooleanVisibility}}"/>
+     <ProgressBar Grid.Row="3" Value="{Binding Progress}" Maximum="100" Height="6" Margin="0,3,0,0" Foreground="#0085D5" Background="#DFE7F0" BorderThickness="0" Visibility="{Binding ShowProgress, Converter={StaticResource BooleanVisibility}}"/>
     </Grid></Button></DataTemplate></ItemsControl.ItemTemplate>
   </ItemsControl>
-  <Grid x:Name="MiddleGrid" Grid.Row="4"><Grid.RowDefinitions><RowDefinition/><RowDefinition Height="0"/><RowDefinition Height="0"/></Grid.RowDefinitions><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="16"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+  <Grid x:Name="MiddleGrid" Grid.Row="2"><Grid.RowDefinitions><RowDefinition/><RowDefinition Height="0"/><RowDefinition Height="0"/></Grid.RowDefinitions><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="16"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
    <Border Style="{StaticResource Panel}" Padding="12"><Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
     <StackPanel Orientation="Horizontal" Margin="0,0,0,8"><local:LucideIcon Data="{StaticResource IconInfo}" Stroke="#E54850" Width="21" Height="21" Margin="0,0,8,0"/><TextBlock Text="優先対応・アラート" Style="{StaticResource Heading}"/></StackPanel>
     <ItemsControl Grid.Row="1" ItemsSource="{Binding Alerts}"><ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="1"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-     <ItemsControl.ItemTemplate><DataTemplate><Button Style="{StaticResource HomeButton}" Padding="6,2" Margin="0,0,0,3" IsEnabled="{Binding Enabled}" Command="{Binding DataContext.NavigateCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding Target}" ToolTip="{Binding Description}">
+     <ItemsControl.ItemTemplate><DataTemplate><Button Style="{StaticResource HomeButton}" Padding="6,2" Margin="0,0,0,4" IsEnabled="{Binding Enabled}" Command="{Binding DataContext.NavigateCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding Target}" ToolTip="{Binding StatusDescription}">
       <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="32"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="20"/></Grid.ColumnDefinitions>
-       <Border Background="{Binding Background}" CornerRadius="6" Width="27" Height="27"><local:LucideIcon Data="{StaticResource IconInfo}" Stroke="{Binding Color}" Width="19" Height="19"/></Border>
-       <StackPanel Grid.Column="1" VerticalAlignment="Center"><TextBlock Text="{Binding Title}" FontSize="13" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/><TextBlock Text="{Binding Description}" FontSize="12" Foreground="#4D6380" TextTrimming="CharacterEllipsis"/></StackPanel>
-       <TextBlock Grid.Column="2" Text="{Binding Value}" Foreground="{Binding Color}" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" Margin="6,0"/><TextBlock Grid.Column="3" Text="›" FontSize="22" VerticalAlignment="Center"/>
+       <Border Background="{Binding DisplayBackground}" CornerRadius="6" Width="27" Height="27"><local:LucideIcon Stroke="{Binding DisplayColor}" Width="19" Height="19"><local:LucideIcon.Style><Style TargetType="local:LucideIcon"><Setter Property="Data" Value="{StaticResource IconInfo}"/><Style.Triggers><DataTrigger Binding="{Binding Count}" Value="0"><Setter Property="Data" Value="{StaticResource IconCheckCircle}"/></DataTrigger></Style.Triggers></Style></local:LucideIcon.Style></local:LucideIcon></Border>
+       <StackPanel Grid.Column="1" VerticalAlignment="Center"><TextBlock Text="{Binding Title}" FontSize="13" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/><TextBlock Text="{Binding StatusDescription}" FontSize="12" Foreground="#4D6380" TextTrimming="CharacterEllipsis"/></StackPanel>
+       <TextBlock Grid.Column="2" Text="{Binding Value}" Foreground="{Binding DisplayColor}" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" Margin="6,0"/><TextBlock Grid.Column="3" Text="›" FontSize="22" VerticalAlignment="Center"/>
       </Grid></Button></DataTemplate></ItemsControl.ItemTemplate>
     </ItemsControl>
    </Grid></Border>
    <Border x:Name="SalesPanel" Grid.Column="2" Style="{StaticResource Panel}" Padding="12"><Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
     <DockPanel><StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right"><RadioButton Content="直近7日間" Style="{StaticResource PeriodButton}" IsChecked="{Binding IsWeek}" GroupName="HomePeriod"/><RadioButton Content="今月" Style="{StaticResource PeriodButton}" IsChecked="{Binding IsMonth}" GroupName="HomePeriod"/></StackPanel>
      <StackPanel Orientation="Horizontal"><local:LucideIcon Data="{StaticResource IconSales}" Stroke="#0C1E3C" Width="21" Height="21" Margin="0,0,8,0"/><TextBlock Text="売上推移" Style="{StaticResource Heading}"/></StackPanel></DockPanel>
-    <local:HomeSalesChart Grid.Row="1" Points="{Binding ChartPoints}" Margin="0,6,0,0"/>
+    <Grid Grid.Row="1"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+     <StackPanel Margin="0,8,0,2"><TextBlock Text="{Binding PeriodSalesLabel}" FontSize="12" Foreground="#4D6380"/><TextBlock Text="{Binding PeriodSalesTotal}" FontSize="26" FontWeight="Bold"/></StackPanel>
+     <local:HomeSalesChart Grid.Row="1" Points="{Binding ChartPoints}" Margin="0,4,0,0"/>
+    </Grid>
    </Grid></Border>
   </Grid>
-  <StackPanel Grid.Row="6" Orientation="Horizontal" Margin="0,0,0,8"><local:LucideIcon Data="{StaticResource IconBoxes}" Width="21" Height="21" Stroke="#0C1E3C" Margin="0,0,8,0"/><TextBlock Text="業務ショートカット" Style="{StaticResource Heading}"/></StackPanel>
-  <ItemsControl Grid.Row="7" ItemsSource="{Binding Groups}" Margin="0,0,-16,0"><ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="{Binding ShortcutColumns, RelativeSource={RelativeSource AncestorType=local:HomeView}}"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+  <StackPanel Grid.Row="4" Orientation="Horizontal" Margin="0,0,0,8"><local:LucideIcon Data="{StaticResource IconBoxes}" Width="21" Height="21" Stroke="#0C1E3C" Margin="0,0,8,0"/><TextBlock Text="業務ショートカット" Style="{StaticResource Heading}"/></StackPanel>
+  <ItemsControl Grid.Row="5" ItemsSource="{Binding Groups}" Margin="0,0,-16,0"><ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="{Binding ShortcutColumns, RelativeSource={RelativeSource AncestorType=local:HomeView}}"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
    <ItemsControl.ItemTemplate><DataTemplate><Border Style="{StaticResource Panel}" Margin="0,0,16,0"><Grid><Grid.RowDefinitions><RowDefinition Height="30"/><RowDefinition Height="*"/></Grid.RowDefinitions>
     <Border Background="#E8F4FF" CornerRadius="7,7,0,0" Padding="10,4"><StackPanel Orientation="Horizontal"><local:LucideIcon Data="{Binding Icon, Converter={StaticResource HomeIcon}}" Stroke="#0085D5" Width="20" Height="20" Margin="0,0,6,0"/><TextBlock Text="{Binding Title}" FontSize="14" FontWeight="SemiBold"/></StackPanel></Border>
     <ItemsControl Grid.Row="1" ItemsSource="{Binding Items}" Margin="5"><ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid><UniformGrid.Style><Style TargetType="UniformGrid"><Setter Property="Columns" Value="3"/>
-      <Style.Triggers><DataTrigger Binding="{Binding Items.Count}" Value="2"><Setter Property="Columns" Value="2"/></DataTrigger>
+      <Style.Triggers><DataTrigger Binding="{Binding Title}" Value="マスタ・その他"><Setter Property="Columns" Value="2"/></DataTrigger><DataTrigger Binding="{Binding Items.Count}" Value="2"><Setter Property="Columns" Value="2"/></DataTrigger>
        <DataTrigger Binding="{Binding Items.Count}" Value="4"><Setter Property="Columns" Value="2"/></DataTrigger>
-       <MultiDataTrigger><MultiDataTrigger.Conditions><Condition Binding="{Binding Items.Count}" Value="4"/><Condition Binding="{Binding IsWide, RelativeSource={RelativeSource AncestorType=local:HomeView}}" Value="True"/></MultiDataTrigger.Conditions><Setter Property="Columns" Value="4"/></MultiDataTrigger>
+
       </Style.Triggers></Style></UniformGrid.Style></UniformGrid></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-     <ItemsControl.ItemTemplate><DataTemplate><Button Style="{StaticResource HomeButton}" Padding="3" Margin="2" ToolTip="{Binding Title}" Command="{Binding DataContext.NavigateCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding Target}">
-      <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center"><StackPanel.Style><Style TargetType="StackPanel"><Style.Triggers><DataTrigger Binding="{Binding IsHorizontal}" Value="True"><Setter Property="Orientation" Value="Horizontal"/></DataTrigger></Style.Triggers></Style></StackPanel.Style><local:LucideIcon Data="{Binding Icon, Converter={StaticResource HomeIcon}}" Stroke="#0085D5" Width="20" Height="20" HorizontalAlignment="Center" Margin="0,0,4,0"/><TextBlock Text="{Binding Title}" VerticalAlignment="Center" FontSize="13" FontWeight="SemiBold" HorizontalAlignment="Center"/></StackPanel>
+     <ItemsControl.ItemTemplate><DataTemplate><Button Style="{StaticResource HomeButton}" Height="34" Padding="2,5" Margin="1" ToolTip="{Binding Title}" Command="{Binding DataContext.NavigateCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding Target}">
+      <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center"><local:LucideIcon Data="{Binding Icon, Converter={StaticResource HomeIcon}}" Stroke="#0085D5" Width="18" Height="18" Margin="0,0,4,0"/><TextBlock Text="{Binding Title}" VerticalAlignment="Center" FontSize="12" FontWeight="SemiBold"/></StackPanel>
      </Button></DataTemplate></ItemsControl.ItemTemplate>
     </ItemsControl>
    </Grid></Border></DataTemplate></ItemsControl.ItemTemplate>
   </ItemsControl>
-  <Grid Grid.Row="8" Margin="0,6,0,0"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+  <Grid Grid.Row="6" Margin="0,6,0,0"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
    <TextBlock Text="{Binding Updated}" FontSize="12" Foreground="#4D6380" VerticalAlignment="Center"/>
    <Button Grid.Column="1" Style="{StaticResource HomeButton}" Command="{Binding RefreshCommand}" Padding="10,4" Margin="12,0"><StackPanel Orientation="Horizontal"><local:LucideIcon Data="{StaticResource IconRefresh}" Stroke="#4D6380" Width="16" Height="16" Margin="0,0,6,0"/><TextBlock Text="更新" FontSize="12"/></StackPanel></Button>
    <TextBlock Grid.Column="2" Text="{Binding Feedback}" FontSize="12" Foreground="#9B5415" VerticalAlignment="Center" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>

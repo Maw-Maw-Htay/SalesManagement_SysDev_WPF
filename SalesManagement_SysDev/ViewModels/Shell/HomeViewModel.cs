@@ -1,11 +1,7 @@
-using System.Globalization;
 
 namespace SalesManagement_SysDev;
 
-public sealed record HomeAction(string Title, string Icon, string Target)
-{
-    public bool IsHorizontal => Target is not ("受注管理" or "注文管理" or "売上管理");
-}
+public sealed record HomeAction(string Title, string Icon, string Target);
 public sealed record HomeActionGroup(string Title, string Icon, IReadOnlyList<HomeAction> Items);
 public sealed record HomeMetric(string Title, string Icon, string Value, string Detail, string Color,
     string Background, string Target, bool Enabled, string Hint, double Progress = 0, bool ShowProgress = false)
@@ -14,7 +10,12 @@ public sealed record HomeMetric(string Title, string Icon, string Value, string 
     public string ValueColor => Color == "#C52C35" ? Color : "#0C1E3C";
 }
 public sealed record HomeAlert(string Title, string Description, string Value, string Color, string Background,
-    string Target, bool Enabled);
+    string Target, bool Enabled, int? Count = null)
+{
+    public string DisplayColor => Count == 0 ? "#208040" : Count == null ? "#64748B" : Color;
+    public string DisplayBackground => Count == 0 ? "#EDF8F0" : Count == null ? "#F1F4F8" : Background;
+    public string StatusDescription => Count == 0 ? "現在、対象の項目はありません。" : Count == null ? "データ未取得、または閲覧権限がありません。" : Description;
+}
 
 public sealed class HomeViewModel : ViewModelBase
 {
@@ -26,8 +27,6 @@ public sealed class HomeViewModel : ViewModelBase
     private IReadOnlyList<HomeMetric> metrics = [];
     private IReadOnlyList<HomeAlert> alerts = [];
     private IReadOnlyList<HomeSalesPoint> chartPoints = [];
-    public string Greeting => $"{AppSession.Employee?.EmName} さん、おかえりなさい";
-    public string Today => DateTime.Today.ToString("yyyy年M月d日 (ddd)", CultureInfo.GetCultureInfo("ja-JP"));
     public string Updated { get => updated; private set => Set(ref updated, value); }
     public string Feedback { get => feedback; private set => Set(ref feedback, value); }
     public bool IsLoading { get => isLoading; private set { Set(ref isLoading, value); RefreshCommand.Refresh(); } }
@@ -35,7 +34,13 @@ public sealed class HomeViewModel : ViewModelBase
     public bool IsWeek { get => !month; set { if (value) IsMonth = false; } }
     public IReadOnlyList<HomeMetric> Metrics { get => metrics; private set => Set(ref metrics, value); }
     public IReadOnlyList<HomeAlert> Alerts { get => alerts; private set => Set(ref alerts, value); }
-    public IReadOnlyList<HomeSalesPoint> ChartPoints { get => chartPoints; private set => Set(ref chartPoints, value); }
+    public IReadOnlyList<HomeSalesPoint> ChartPoints
+    {
+        get => chartPoints;
+        private set { Set(ref chartPoints, value); Notify(nameof(PeriodSalesTotal)); Notify(nameof(PeriodSalesLabel)); }
+    }
+    public string PeriodSalesLabel => IsMonth ? "今月の売上合計" : "直近7日間の売上合計";
+    public string PeriodSalesTotal => data != null && CanNavigate("売上管理") ? $"¥{ChartPoints.Sum(p => p.Amount):N0}" : "—";
     public IReadOnlyList<HomeActionGroup> Groups { get; }
     public RelayCommand NavigateCommand { get; }
     public RelayCommand RefreshCommand { get; }
@@ -76,7 +81,6 @@ public sealed class HomeViewModel : ViewModelBase
             data = await HomeDashboardService.LoadAsync(request.Token);
             Updated = $"最終更新：{DateTime.Now:HH:mm}";
             Feedback = "";
-            Notify(nameof(Today));
             UpdateCards(); UpdateChart();
         }
         catch (OperationCanceledException) { Feedback = "更新を中断しました。更新ボタンで再取得できます。"; }
@@ -107,10 +111,10 @@ public sealed class HomeViewModel : ViewModelBase
         };
         Alerts = new HomeAlert[]
         {
-            new("納期超過の受注", "納期を過ぎた未出荷の受注です。", Count(data?.Overdue), "#C52C35", "#FFF0F1", "受注管理|overdue", sales),
-            new("在庫切れの商品", "在庫数が0の商品です。", Count(data?.EmptyStock, "商品"), "#C52C35", "#FFF0F1", "在庫管理|empty", inventory),
-            new("安全在庫未満の商品", "補充・発注が必要な商品です。", Count(data?.LowStock, "商品"), "#B87500", "#FFF6E5", "在庫管理|low", inventory),
-            new("本日中に出荷が必要", "本日納品希望の未出荷受注です。", Count(data?.Due), "#007CC8", "#EAF5FF", "受注管理|due", sales)
+            new("納期超過の受注", "納期を過ぎた未出荷の受注です。", Count(data?.Overdue), "#C52C35", "#FFF0F1", "受注管理|overdue", sales, data?.Overdue),
+            new("在庫切れの商品", "在庫数が0の商品です。", Count(data?.EmptyStock, "商品"), "#C52C35", "#FFF0F1", "在庫管理|empty", inventory, data?.EmptyStock),
+            new("安全在庫未満の商品", "補充・発注が必要な商品です。", Count(data?.LowStock, "商品"), "#B87500", "#FFF6E5", "在庫管理|low", inventory, data?.LowStock),
+            new("本日中に出荷が必要", "本日納品希望の未出荷受注です。", Count(data?.Due), "#007CC8", "#EAF5FF", "受注管理|due", sales, data?.Due)
         };
     }
     private void UpdateChart()
