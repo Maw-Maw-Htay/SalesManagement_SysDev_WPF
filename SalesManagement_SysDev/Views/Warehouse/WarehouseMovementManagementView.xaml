@@ -61,7 +61,7 @@
                     <StackPanel Orientation="Horizontal"><local:LucideIcon Data="{StaticResource IconRefresh}" Width="15" Height="15" Margin="0,0,6,0"/>
                         <TextBlock Text="再読込" VerticalAlignment="Center"/></StackPanel>
                 </Button>
-            <Button x:Name="HistoryButton" Content="{Binding InboundHistoryButtonText}" Click="History_Click" Padding="9,2"    Height="40"  FontSize="13"  Margin="8,0,0,0" /></WrapPanel>
+            </WrapPanel>
         </local:SearchToolbarGrid>
         <Border Grid.Row="2" Background="{StaticResource OrderSurface}" BorderBrush="{StaticResource OrderDivider}" BorderThickness="1"
                 CornerRadius="8" Padding="8,8,8,2" Margin="0,0,0,8" Visibility="{Binding IsFiltersExpanded, Converter={StaticResource BooleanVisibility}}">
@@ -180,18 +180,7 @@
                     </StackPanel>
                 </MenuItem.Header>
             </MenuItem>
-            <MenuItem x:Name="HiddenTab" Click="HiddenTab_Click" Visibility="{Binding CanViewHidden, Converter={StaticResource BooleanVisibility}}" Style="{StaticResource Issue45StatusTab}">
-                <MenuItem.Header>
-                    <StackPanel Orientation="Horizontal">
-                        <local:LucideIcon Data="{StaticResource IconHidden}"
-                                          Tag="{StaticResource OrderDanger}" Width="16"  Height="16"  Margin="0,0,8,0"  Style="{StaticResource Issue45TabIcon}" />
-                        <TextBlock Text="非表示" Tag="{StaticResource OrderDanger}" Style="{StaticResource Issue45TabText}" />
-                        <Border Tag="{StaticResource OrderDangerSurface}" Style="{StaticResource ManagementStatusCount}">
-                            <TextBlock Text="{Binding HiddenCount, StringFormat={}{0:N0}}" Tag="{StaticResource OrderDanger}" Style="{StaticResource ManagementStatusCountText}" />
-                        </Border>
-                    </StackPanel>
-                </MenuItem.Header>
-            </MenuItem>
+
             </Menu>
         </DockPanel>
         <Border Grid.Row="3" Style="{StaticResource ManagementListCard}">
@@ -209,9 +198,6 @@
                             <TextBlock Text="{Binding CountText}" Style="{StaticResource ManagementListCount}" />
                         </WrapPanel>
                     </DockPanel>
-                    <TextBlock Text="確定済みの入庫記録です。入庫の操作履歴は記録されていません。" FontSize="12"
-                               Foreground="{StaticResource ThemeSecondaryText}" Margin="0,4,0,0" TextWrapping="Wrap"
-                               Visibility="{Binding ShowingInboundHistory, Converter={StaticResource BooleanVisibility}}"/>
                     <TextBlock Text="{Binding Feedback}" Foreground="{StaticResource ThemeSecondaryText}" TextWrapping="Wrap">
                         <TextBlock.Style><Style TargetType="TextBlock"><Style.Triggers><DataTrigger Binding="{Binding Feedback}" Value="">
                             <Setter Property="Visibility" Value="Collapsed"/>

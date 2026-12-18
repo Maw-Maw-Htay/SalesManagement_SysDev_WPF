@@ -94,7 +94,7 @@ public sealed partial class ProductManagementViewModel : ViewModelBase
     public bool HasConditions => HasAdvancedConditions || !string.IsNullOrWhiteSpace(QuickSearch) || HasFilterError;
     public int SelectedCount => filteredRows.Count(x => x.IsSelected);
     public IReadOnlyList<ProductRow> SelectedRows => filteredRows.Where(x => x.IsSelected && x.IsSelectable).ToArray();
-    public int AllCount => sourceRows.Count;
+    public int AllCount => VisibleCount;
     public int VisibleCount => sourceRows.Count(x => x.Data.ManagementFlag == ProductService.ActiveFlag);
     public int HiddenCount => CanViewHidden ? sourceRows.Count(x => x.Data.ManagementFlag != ProductService.ActiveFlag) : 0;
     public string AllTabText => $"すべて　{AllCount:N0}";
@@ -322,6 +322,7 @@ public sealed partial class ProductManagementViewModel : ViewModelBase
         {
             if (HasFilterError) return false;
             var data = row.Data;
+            if (data.ManagementFlag != ProductService.ActiveFlag) return false;
             if (ActiveTab == ProductStatusTab.Visible && data.ManagementFlag != ProductService.ActiveFlag) return false;
             if (ActiveTab == ProductStatusTab.Hidden && data.ManagementFlag == ProductService.ActiveFlag) return false;
             if (VisibilitySelection >= 0 && (data.ManagementFlag == ProductService.ActiveFlag ? 0 : 1) != VisibilitySelection) return false;

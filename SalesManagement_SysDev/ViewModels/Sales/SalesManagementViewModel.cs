@@ -111,7 +111,7 @@ public sealed partial class SalesManagementViewModel : ViewModelBase, IDisposabl
     public bool HasConditions => !string.IsNullOrWhiteSpace(Keyword) || StartDate.HasValue || EndDate.HasValue
         || EmployeeSelection > 0 || OfficeSelection > 0 || !string.IsNullOrWhiteSpace(MinimumAmount)
         || !string.IsNullOrWhiteSpace(MaximumAmount);
-    public int TotalCount => sourceRows.Count;
+    public int TotalCount => VisibleCount;
     public int VisibleCount => sourceRows.Count(x => x.Data.ManagementFlag == SalesService.ActiveFlag);
     public int HiddenCount => sourceRows.Count(x => x.Data.ManagementFlag == SalesService.HiddenFlag);
     public int CurrentTabCount => ActiveTab switch
@@ -273,7 +273,8 @@ public sealed partial class SalesManagementViewModel : ViewModelBase, IDisposabl
             OfficeSelection > 0 ? OfficeSelection : null, minimum, maximum);
         SearchError = parseError ?? SalesFilter.Validate(criteria) ?? "";
         IEnumerable<SalesRow> filtered = string.IsNullOrWhiteSpace(SearchError)
-            ? sourceRows.Where(row => SalesFilter.Matches(row.Data, criteria, ActiveTab))
+            ? sourceRows.Where(row => row.Data.ManagementFlag == SalesService.ActiveFlag
+                && SalesFilter.Matches(row.Data, criteria, ActiveTab))
             : [];
         var matches = filtered.ToArray();
         var ids = matches.Select(x => x.Data.Id).ToHashSet();

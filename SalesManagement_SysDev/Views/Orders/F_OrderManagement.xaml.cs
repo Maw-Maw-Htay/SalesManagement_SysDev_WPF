@@ -1,4 +1,4 @@
-using System.Windows;
+﻿using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Media;
@@ -205,8 +205,6 @@ public sealed partial class F_OrderManagement
         pendingMenuItem.IsChecked = viewModel.SelectedTab == OrderStatusTab.Pending;
         confirmedMenuItem.IsChecked = viewModel.SelectedTab == OrderStatusTab.Confirmed;
         draftsMenuItem.IsChecked = viewModel.IsDraftTab;
-        hiddenMenuItem.IsChecked = viewModel.SelectedTab == OrderStatusTab.Hidden;
-        historyMenuItem.IsChecked = viewModel.SelectedTab == OrderStatusTab.History;
         pageTitle.Text = isHistoryView ? "受注履歴" : viewModel.IsDraftTab ? "下書き一覧" : "受注一覧";
         UpdateHistoryViewState();
     }

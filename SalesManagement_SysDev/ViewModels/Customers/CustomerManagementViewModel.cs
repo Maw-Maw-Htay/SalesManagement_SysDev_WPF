@@ -136,7 +136,7 @@ public sealed partial class CustomerManagementViewModel : ViewModelBase
     public bool CanSelectAll => CanEditCustomers && filteredRows.Any(x => x.IsSelectable);
     public int VisibleCount => sourceRows.Count(x => x.Data.ManagementFlag == CustomerService.ActiveFlag);
     public int HiddenCount => CanViewHidden ? sourceRows.Count(x => x.Data.ManagementFlag != CustomerService.ActiveFlag) : 0;
-    public int AllCount => VisibleCount + HiddenCount;
+    public int AllCount => VisibleCount;
     public string AllTabText => $"すべて　{AllCount:N0}";
     public string VisibleTabText => $"表示中　{VisibleCount:N0}";
     public string HiddenTabText => $"非表示　{HiddenCount:N0}";
@@ -314,7 +314,8 @@ public sealed partial class CustomerManagementViewModel : ViewModelBase
         debounce.Stop();
         var criteria = new CustomerSearchCriteria(CodeFilter, NameFilter, PhoneFilter, AddressFilter, OfficeFilterId,
             QuickSearch, VisibilitySelection >= 0 ? VisibilitySelection : null);
-        var matches = sourceRows.Where(row => CustomerFilter.Matches(row.Data, criteria, ActiveTab, CanViewHidden));
+        var matches = sourceRows.Where(row => row.Data.ManagementFlag == CustomerService.ActiveFlag
+            && CustomerFilter.Matches(row.Data, criteria, ActiveTab, CanViewHidden));
         Func<CustomerRow, IComparable> key = sortColumn switch
         {
             nameof(CustomerRow.Name) => x => x.Name,

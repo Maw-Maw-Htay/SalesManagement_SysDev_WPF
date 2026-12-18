@@ -81,8 +81,9 @@ public sealed class ShipmentManagementViewModel : ViewModelBase, IDisposable
     public int PendingStateCount => CountState(ShipmentStateFilter.Unconfirmed);
     public int ConfirmedStateCount => CountState(ShipmentStateFilter.Confirmed);
     public int AllStateCount => CountState(ShipmentStateFilter.All);
-    private int CountState(ShipmentStateFilter state) => source.Count(x => ShipmentFilter.Matches(x, new("", null, null, state), ActiveTab, CanViewHidden));
-    public int TotalCount => source.Count;
+    private int CountState(ShipmentStateFilter state) => source.Count(x => x.ManagementFlag == ShipmentService.ActiveFlag
+        && ShipmentFilter.Matches(x, new("", null, null, state), ActiveTab, CanViewHidden));
+    public int TotalCount => VisibleCount;
     public int VisibleCount => source.Count(x => x.ManagementFlag == ShipmentService.ActiveFlag);
     public int HiddenCount => CanViewHidden ? source.Count(x => x.ManagementFlag == ShipmentService.HiddenFlag) : 0;
     public string CountText => $"{Rows.Count:N0} 件表示 / 全 {CurrentTabCount:N0} 件";
@@ -178,7 +179,8 @@ public sealed class ShipmentManagementViewModel : ViewModelBase, IDisposable
         }
         await Task.Yield();
         if (revision != Volatile.Read(ref searchRevision) || isDisposed) return;
-        var filtered = source.Where(x => ShipmentFilter.Matches(x, criteria, ActiveTab, CanViewHidden)).ToArray();
+        var filtered = source.Where(x => x.ManagementFlag == ShipmentService.ActiveFlag
+            && ShipmentFilter.Matches(x, criteria, ActiveTab, CanViewHidden)).ToArray();
         Rows.Clear();
         foreach (var shipment in filtered) Rows.Add(new ShipmentRow(shipment));
         SearchError = "";

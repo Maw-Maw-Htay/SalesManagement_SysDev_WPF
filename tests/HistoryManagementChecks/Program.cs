@@ -55,6 +55,15 @@ internal static class Program
         var modules = (ComboBox)view.FindName("ModuleFilter")!;
         var operations = (ComboBox)view.FindName("OperationFilter")!;
         var grid = (DataGrid)view.FindName("HistoryGrid")!;
+        var hiddenPanel = (HiddenDataPanel)view.FindName("HiddenPanel")!;
+        var hiddenGrid = (DataGrid)hiddenPanel.FindName("HiddenGrid")!;
+        Check(view.FindName("HiddenTab") is Button && hiddenGrid.Columns.Count == 9
+            && hiddenGrid.Columns[0] is DataGridTemplateColumn
+            && !((Button)hiddenPanel.FindName("RestoreButton")!).IsEnabled,
+            "history management contains the selectable hidden-data tab with restore disabled until selection");
+        Check(new HiddenSelectionRow(new HiddenHistoryRow("注文管理", 1, "CH-000001", "対象", "理由", null), false)
+            is { CanSelect: false, IsSelected: false },
+            "modules without an existing restore path remain visible but cannot be selected");
 
         Check(modules.Items.Contains(HistoryManagementService.OrdersModule) && modules.Items.Contains("注文管理") && !modules.Items.Contains("発注管理"),
             "sales history exposes authorized module choices, including modules without an audit source");
@@ -72,8 +81,23 @@ internal static class Program
             "central history grid has the read-only columns and stable server ordering");
         Check(grid.EnableRowVirtualization && grid.EnableColumnVirtualization,
             "central history grid virtualizes rows and columns");
-        Check(((TextBlock)view.FindName("SearchPlaceholder")!).Text == "伝票番号・商品名・顧客名・担当者・変更内容で検索...",
+        Check(((TextBlock)view.FindName("SearchPlaceholder")!).Text == "対象番号・対象名・担当者・変更内容で検索...",
             "central history keeps one primary search field with the requested prompt");
+        var operationFilters = (Border)view.FindName("AdvancedFilters")!;
+        Check(operationFilters.Child is ResponsiveFilterGrid { MaximumColumns: 5 } && operationFilters.Visibility == Visibility.Collapsed,
+            "operation filters start collapsed and fit five controls in one row");
+        var hiddenFilters = (Border)hiddenPanel.FindName("AdvancedFilters")!;
+        Check(hiddenFilters.Child is ResponsiveFilterGrid { MaximumColumns: 5 } && hiddenFilters.Visibility == Visibility.Collapsed,
+            "hidden-data filters start collapsed and fit five controls in one row");
+        foreach (var panel in new[] { (ResponsiveFilterGrid)operationFilters.Child, (ResponsiveFilterGrid)hiddenFilters.Child })
+        {
+            panel.Measure(new Size(1000, 300));
+            Check(panel.ColumnDefinitions.Count == 5 && panel.RowDefinitions.Count == 1,
+                "history filters fit one horizontal row at standard width");
+            panel.Measure(new Size(700, 300));
+            Check(panel.ColumnDefinitions.Count == 3 && panel.RowDefinitions.Count == 2,
+                "history filters wrap without leaving clear alone at narrower width");
+        }
 
         var fMain = new F_Main();
         var sidebar = (FrameworkElement)fMain.FindName("mainSidebar")!;
@@ -227,10 +251,9 @@ internal static class Program
             "administrator history filters expose both recorded sources");
         Check(operations.Items.Contains(HistoryManagementService.EmployeeOperations[0]),
             "administrator history filters include recorded employee operations");
-        var menu = (Menu)view.FindName("ModuleTabs")!;
-        Check(menu.Items.Count == 11 && menu.Items.Cast<MenuItem>().Count(x => x.IsChecked) == 1
+        Check(modules.SelectedItem as string == "すべて"
             && ((ComboBox)view.FindName("PageSizePicker")!).Items.Cast<int>().SequenceEqual(new[] { 20, 50 }),
-            "central history exposes all administrator tabs and 20/50-row pagination with one selected module");
+            "central history defaults to all modules and preserves 20/50-row pagination");
         Check(((FrameworkElement)view.FindName("AdvancedFilters")!).Visibility == Visibility.Collapsed,
             "advanced history conditions start collapsed");
 

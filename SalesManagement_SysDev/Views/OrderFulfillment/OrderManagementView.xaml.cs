@@ -1,4 +1,4 @@
-using System.ComponentModel;
+﻿using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -61,7 +61,7 @@ public partial class OrderManagementView : UserControl
     }
     private void UpdateTabVisuals(int active)
     {
-        var tabs = new[] { AllTab, PendingTab, ConfirmedTab, HiddenTab };
+        var tabs = new[] { AllTab, PendingTab, ConfirmedTab };
         for (var i = 0; i < tabs.Length; i++)
             tabs[i].IsChecked = i == active;
     }

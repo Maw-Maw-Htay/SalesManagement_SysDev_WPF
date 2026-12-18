@@ -125,11 +125,7 @@
                     <TextBlock Text="住所" Style="{StaticResource OrderFilterLabel}"/>
                     <TextBox Text="{Binding AddressFilter, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource FilterInput}" Height="34" AutomationProperties.Name="住所"/>
                 </StackPanel>
-                <StackPanel Grid.Row="1" Grid.Column="1" Margin="4,0,4,7">
-                    <TextBlock Text="管理状態" Style="{StaticResource OrderFilterLabel}"/>
-                    <ComboBox ItemsSource="{Binding VisibilityOptions}" DisplayMemberPath="Name" SelectedValuePath="Id"
-                              SelectedValue="{Binding VisibilitySelection, Mode=TwoWay}" Style="{StaticResource FilterCombo}" Height="34" AutomationProperties.Name="管理状態"/>
-                </StackPanel>
+
                 <Button Grid.Row="1" Grid.Column="3" Content="条件クリア" Style="{StaticResource OrderToolbarButton}" Click="ClearConditions_Click"
                         HorizontalAlignment="Right" VerticalAlignment="Bottom" IsEnabled="{Binding HasConditions}" Margin="4,0,4,7"/>
             </Grid>
@@ -150,12 +146,7 @@
                         <local:StatusFilterCaption Text="{Binding VisibleTabText}" Style="{StaticResource ManagementStatusCaption}" VerticalAlignment="Center" />
                     </StackPanel>
                 </Button>
-                <Button x:Name="HiddenTab" Style="{StaticResource ManagementStatusButton}" Click="HiddenTab_Click" Visibility="{Binding CanViewHidden, Converter={StaticResource BooleanVisibility}}">
-                    <StackPanel Orientation="Horizontal">
-                        <local:LucideIcon Data="{StaticResource IconEyeOff}" Style="{StaticResource ManagementStatusButtonIcon}"/>
-                        <local:StatusFilterCaption Text="{Binding HiddenTabText}" Style="{StaticResource ManagementStatusCaption}" VerticalAlignment="Center" />
-                    </StackPanel>
-                </Button>
+
             </StackPanel>
         </StackPanel>
         <Border Grid.Row="3" Style="{StaticResource ManagementListCard}">

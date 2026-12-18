@@ -10,23 +10,24 @@
         <Style x:Key="HistoryFilterCombo" TargetType="ComboBox" BasedOn="{StaticResource FilterCombo}" />
         <Style x:Key="HistoryFilterText" TargetType="TextBox" BasedOn="{StaticResource FilterInput}" />
         <Style x:Key="HistoryFilterDate" TargetType="DatePicker" BasedOn="{StaticResource FilterDate}" />
+        <Style x:Key="HistorySearchInput" TargetType="TextBox" BasedOn="{StaticResource ManagementSearchInput}">
+            <Setter Property="FontSize" Value="14" />
+        </Style>
+        <Style x:Key="HistoryTabButton" TargetType="Button" BasedOn="{StaticResource OrderToolbarButton}">
+            <Setter Property="Height" Value="40" />
+            <Setter Property="MinWidth" Value="140" />
+            <Setter Property="FontSize" Value="15" />
+            <Setter Property="FontWeight" Value="{StaticResource TypographySemiBold}" />
+        </Style>
         <Style x:Key="HistoryCellText" TargetType="TextBlock">
-            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontSize" Value="13" />
             <Setter Property="Foreground" Value="{StaticResource ThemeText}" />
             <Setter Property="VerticalAlignment" Value="Center" />
             <Setter Property="Margin" Value="7,4" />
             <Setter Property="TextTrimming" Value="CharacterEllipsis" />
             <Setter Property="ToolTip" Value="{Binding RelativeSource={RelativeSource Self}, Path=Text}" />
         </Style>
-        <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource OrderTableHeader}">
-
-
-
-
-
-
-
-        </Style>
+        <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource OrderTableHeader}" />
         <Style TargetType="DataGridCell">
             <Setter Property="BorderThickness" Value="0" />
             <Setter Property="Padding" Value="0" />
@@ -53,86 +54,72 @@
     </UserControl.Resources>
 
     <Grid Margin="12">
-        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+        <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,10">
+            <Button x:Name="OperationTab" Content="操作履歴" Click="OperationTab_Click" Margin="0,0,8,0" Style="{StaticResource HistoryTabButton}" />
+            <Button x:Name="HiddenTab" Content="非表示データ" Click="HiddenTab_Click" Style="{StaticResource HistoryTabButton}" />
+        </StackPanel>
 
 
 
-        <Border Margin="0,0,0,8" Background="Transparent" BorderThickness="0" Padding="0" Grid.Row="0">
-            <local:SearchToolbarGrid x:Name="QuickSearchRow"><Border x:Name="QuickSearchField" Style="{StaticResource ManagementSearchFrame}">
+        <Border x:Name="OperationToolbar" Margin="0,0,0,8" Background="Transparent" BorderThickness="0" Padding="0" Grid.Row="1">
+        <local:SearchToolbarGrid x:Name="QuickSearchRow"><Border x:Name="QuickSearchField" Style="{StaticResource ManagementSearchFrame}">
                     <Grid>
                         <TextBox x:Name="SearchBox" TextChanged="SearchBox_TextChanged"
-                                 ToolTip="記録済みの伝票番号・商品名・顧客名・担当者・変更内容で検索します"
-                                 AutomationProperties.Name="履歴キーワード検索"  Style="{StaticResource ManagementSearchInput}" />
+                                 ToolTip="対象番号・対象名・担当者・変更内容で検索します"
+                                 AutomationProperties.Name="履歴キーワード検索" Style="{StaticResource HistorySearchInput}" />
                         <local:LucideIcon Data="{StaticResource IconSearch}" Margin="12,0,0,0"
                                           HorizontalAlignment="Left" IsHitTestVisible="False" Stroke="{StaticResource ThemeSecondaryText}"  Width="17" Height="17" />
-                        <TextBlock x:Name="SearchPlaceholder" Text="伝票番号・商品名・顧客名・担当者・変更内容で検索..."
+                        <TextBlock x:Name="SearchPlaceholder" Text="対象番号・対象名・担当者・変更内容で検索..."
                                    Margin="38,0,8,0" VerticalAlignment="Center" Foreground="{StaticResource ThemeSecondaryText}"
-                                   IsHitTestVisible="False"  FontSize="13" />
+                                   IsHitTestVisible="False" TextTrimming="CharacterEllipsis" FontSize="14" />
+                        <Button x:Name="ClearSearchButton" Click="ClearSearch_Click" HorizontalAlignment="Right" Width="30" Height="30" Margin="0,0,3,0"
+                                Background="Transparent" BorderBrush="Transparent" ToolTip="キーワードを消去" AutomationProperties.Name="キーワードを消去">
+                            <local:LucideIcon Data="{StaticResource IconX}" Width="15" Height="15" Stroke="{StaticResource ThemeSecondaryText}" />
+                            <Button.Style><Style TargetType="Button" BasedOn="{StaticResource ThemeIconButton}"><Setter Property="Visibility" Value="Visible"/><Style.Triggers><DataTrigger Binding="{Binding Text, ElementName=SearchBox}" Value=""><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></Button.Style>
+                        </Button>
                     </Grid>
-                </Border><StackPanel x:Name="SearchActions" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center"><Button Click="ToggleFilters_Click"
-                        AutomationProperties.Name="詳細条件の表示切替" Height="40" FontSize="13" Style="{StaticResource OrderToolbarButton}" Margin="0,0,8,0">
+                </Border><StackPanel x:Name="SearchActions" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center"><ComboBox x:Name="ModuleFilter" SelectionChanged="Filter_SelectionChanged" Height="40" MinWidth="150" Margin="0,0,8,0" Style="{StaticResource HistoryFilterCombo}" AutomationProperties.Name="業務区分" /><Button x:Name="ToggleFiltersButton" Click="ToggleFilters_Click"
+                        AutomationProperties.Name="詳細条件の表示切替" Style="{StaticResource OrderToolbarButton}" Margin="0,0,8,0">
                     <StackPanel Orientation="Horizontal">
                         <local:LucideIcon Data="{StaticResource IconDetails}" Width="15" Height="15" Margin="0,0,6,0" Stroke="{StaticResource ThemePrimary}" />
-                        <TextBlock x:Name="AdvancedCaption" Text="詳細条件" VerticalAlignment="Center" />
+                        <TextBlock x:Name="AdvancedCaption" Text="詳細条件" VerticalAlignment="Center" /><TextBlock x:Name="AdvancedChevron" Text="⌄" Margin="7,0,0,0" />
                     </StackPanel>
-                </Button><Button Click="Reload_Click" AutomationProperties.Name="再読込" Height="40" FontSize="13" Style="{StaticResource OrderToolbarButton}" Margin="0">
+                </Button><Button x:Name="BusinessHistoryButton" Click="BusinessHistory_Click" Content="業務履歴" Margin="0,0,8,0" Style="{StaticResource OrderToolbarButton}" /><Button Click="Reload_Click" AutomationProperties.Name="再読込" Style="{StaticResource OrderToolbarButton}" Margin="0">
                     <StackPanel Orientation="Horizontal"><local:LucideIcon Data="{StaticResource IconRefresh}" Width="15" Height="15" Margin="0,0,6,0" /><TextBlock Text="再読込" /></StackPanel>
                 </Button></StackPanel></local:SearchToolbarGrid>
         </Border>
 
-        <Border x:Name="AdvancedFilters" Background="{StaticResource ThemeSurface}" BorderBrush="{StaticResource ThemeBorder}"
-                BorderThickness="1" CornerRadius="8" Padding="12" Margin="0,0,0,8" Visibility="Collapsed" Grid.Row="2">
-            <ScrollViewer Style="{StaticResource ManagementFilterScroll}">
-                <ScrollViewer.MaxHeight>
-                    <MultiBinding Converter="{StaticResource ManagementFilterHeight}">
-                        <Binding Path="ActualHeight" RelativeSource="{RelativeSource AncestorType=UserControl}" />
-                        <Binding Path="ActualHeight" ElementName="QuickSearchRow" />
-                        <Binding Path="ActualHeight" ElementName="HistoryStatusRow" />
-                    </MultiBinding>
-                </ScrollViewer.MaxHeight><local:ResponsiveFilterGrid>
+        <Border x:Name="AdvancedFilters" Background="{StaticResource ThemePaleBlue}" BorderBrush="{StaticResource ThemeBorder}"
+                BorderThickness="1" CornerRadius="8" Padding="12" Margin="0,0,0,8" Visibility="Collapsed" Grid.Row="3">
+            <local:ResponsiveFilterGrid MinimumColumnWidth="165" MaximumColumns="5">
 
 
-                <StackPanel Grid.Column="0" Margin="0,0,12,12">
-                    <TextBlock Text="業務区分" Style="{StaticResource OrderFilterLabel}" />
-                    <ComboBox x:Name="ModuleFilter" SelectionChanged="Filter_SelectionChanged" Style="{StaticResource HistoryFilterCombo}"
-                              AutomationProperties.Name="対象管理で絞り込み" />
-                </StackPanel>
-                <StackPanel Grid.Column="1" Margin="0,0,12,12">
+                <StackPanel Grid.Column="0" Margin="0,0,8,0">
                     <TextBlock Text="操作種別" Style="{StaticResource OrderFilterLabel}" />
                     <ComboBox x:Name="OperationFilter" SelectionChanged="Filter_SelectionChanged" Style="{StaticResource HistoryFilterCombo}"
                               AutomationProperties.Name="操作種別で絞り込み" />
                 </StackPanel>
-                <StackPanel Grid.Column="2" Margin="0,0,12,12"><TextBlock Text="対象番号" Style="{StaticResource OrderFilterLabel}" />
-                    <TextBox x:Name="TargetNumberFilter" TextChanged="ActorFilter_TextChanged" Style="{StaticResource HistoryFilterText}" AutomationProperties.Name="対象番号" /></StackPanel>
-                <StackPanel Grid.Column="3" Margin="0,0,12,12"><TextBlock Text="対象名" Style="{StaticResource OrderFilterLabel}" />
-                    <TextBox x:Name="TargetNameFilter" TextChanged="ActorFilter_TextChanged" Style="{StaticResource HistoryFilterText}" AutomationProperties.Name="対象名" /></StackPanel>
-                <StackPanel Grid.Row="1" Margin="0,0,12,12">
+                <StackPanel Grid.Column="1" Margin="0,0,8,0">
                     <TextBlock Text="操作日時（開始）" Style="{StaticResource OrderFilterLabel}" />
                     <DatePicker x:Name="FromDate" SelectedDateChanged="DateFilter_Changed" DateValidationError="DateFilter_Invalid" Style="{StaticResource HistoryFilterDate}"
                                 AutomationProperties.Name="履歴開始日" />
                 </StackPanel>
-                <StackPanel Grid.Row="1" Grid.Column="1" Margin="0,0,12,12">
+                <StackPanel Grid.Column="2" Margin="0,0,8,0">
                     <TextBlock Text="操作日時（終了）" Style="{StaticResource OrderFilterLabel}" />
                     <DatePicker x:Name="ToDate" SelectedDateChanged="DateFilter_Changed" DateValidationError="DateFilter_Invalid" Style="{StaticResource HistoryFilterDate}"
                                 AutomationProperties.Name="履歴終了日" />
                 </StackPanel>
-                <StackPanel Grid.Row="1" Grid.Column="2" Margin="0,0,12,12">
+                <StackPanel Grid.Column="3" Margin="0,0,8,0">
                     <TextBlock Text="操作担当者" Style="{StaticResource OrderFilterLabel}" />
                     <TextBox x:Name="ActorFilter" TextChanged="ActorFilter_TextChanged" Style="{StaticResource HistoryFilterText}"
                              AutomationProperties.Name="操作担当者で絞り込み" />
                 </StackPanel>
-                <StackPanel Grid.Row="1" Grid.Column="3" Margin="0,0,12,12"><TextBlock Text="処理結果" Style="{StaticResource OrderFilterLabel}" />
-                    <TextBox Text="未記録" IsReadOnly="True" IsEnabled="False" Style="{StaticResource HistoryFilterText}" AutomationProperties.Name="処理結果は未記録" /></StackPanel>
-                <Button local:ResponsiveFilterGrid.FieldSpan="4" Content="条件クリア" Click="ClearFilters_Click" HorizontalAlignment="Right" Margin="0,8,0,0" Style="{StaticResource OrderToolbarButton}" />
-            </local:ResponsiveFilterGrid></ScrollViewer>
+                <Button Grid.Column="4" Content="条件クリア" Click="ClearFilters_Click" VerticalAlignment="Bottom" Style="{StaticResource OrderToolbarButton}" />
+            </local:ResponsiveFilterGrid>
         </Border>
 
-        <local:ResponsiveToolbarGrid x:Name="HistoryStatusRow" Grid.Row="1" Margin="0,0,0,8">
-            <Menu x:Name="ModuleTabs" Background="Transparent" IsMainMenu="False" AutomationProperties.Name="対象の業務区分"  Padding="0"><Menu.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></Menu.ItemsPanel></Menu>
-            <WrapPanel HorizontalAlignment="Right" VerticalAlignment="Center"><Button x:Name="BusinessHistoryButton" Click="BusinessHistory_Click" Content="業務履歴" Margin="8,0,0,0" Style="{StaticResource OrderToolbarButton}" /><Button Click="HiddenHistory_Click" Content="非表示一覧" Margin="8,0,0,0" Style="{StaticResource OrderToolbarButton}" /></WrapPanel>
-        </local:ResponsiveToolbarGrid>
-
-        <Border ClipToBounds="True" Style="{StaticResource ManagementListCard}" Grid.Row="3">
+        <Border x:Name="OperationList" ClipToBounds="True" Style="{StaticResource ManagementListCard}" Grid.Row="4">
             <Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto" /></Grid.RowDefinitions><StackPanel><StackPanel Orientation="Horizontal" Margin="0,0,0,6"><TextBlock Text="履歴一覧" Style="{StaticResource ManagementListTitle}"/><TextBlock x:Name="ResultCount" Text="0件"  Style="{StaticResource ManagementListCount}" /></StackPanel><TextBlock Text="各管理業務の操作履歴を検索・確認できます"
                    Style="{StaticResource PageSubtitle}"  Margin="0,0,0,6" /></StackPanel><Grid Grid.Row="1">
                 <DataGrid x:Name="HistoryGrid" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" CanUserSortColumns="False"
@@ -188,6 +175,8 @@
                 <ComboBox x:Name="PageSizePicker" Margin="8,0,0,0" ItemStringFormat="{}{0}件 / ページ" SelectionChanged="PageSize_Changed" AutomationProperties.Name="1ページの表示件数"  Height="34" MinWidth="96" Width="Auto" />
             </StackPanel><Button x:Name="TimelineButton" Content="タイムライン" Click="Timeline_Click" IsEnabled="False" Margin="8,0,0,0" Style="{StaticResource OrderToolbarButton}" /></local:ResponsiveToolbarGrid></Grid>
         </Border>
+
+        <local:HiddenDataPanel x:Name="HiddenPanel" Grid.Row="1" Grid.RowSpan="4" Visibility="Collapsed" />
 
 
     </Grid>

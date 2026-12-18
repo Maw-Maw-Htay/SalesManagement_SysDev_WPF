@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
@@ -405,7 +405,6 @@ public sealed partial class F_OrderManagement : Window
                 pendingCount.Text = "0 件";
                 confirmedCount.Text = "0 件";
                 draftCount.Text = "0 件";
-                hiddenCount.Text = "0 件";
                 allCount.Text = "0 件";
                 historyResultCount.Text = "検索条件を確認";
                 historyEmptyState.Text = message;
@@ -468,7 +467,6 @@ public sealed partial class F_OrderManagement : Window
             pendingCount.Text = $"{page.Counts.Pending:N0}";
             confirmedCount.Text = $"{page.Counts.Confirmed:N0}";
             draftCount.Text = drafts?.TotalCount.ToString("N0") ?? "—";
-            hiddenCount.Text = $"{page.Counts.Hidden:N0}";
             return true;
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
@@ -488,7 +486,6 @@ public sealed partial class F_OrderManagement : Window
             pendingCount.Text = "—";
             confirmedCount.Text = "—";
             draftCount.Text = "—";
-            hiddenCount.Text = "—";
             allCount.Text = "—";
             if (isHistoryView)
             {

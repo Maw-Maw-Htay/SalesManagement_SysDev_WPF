@@ -29,14 +29,12 @@ public partial class SalesManagementView : UserControl
 
     private void AllTab_Click(object sender, RoutedEventArgs e) => SetTab(SalesStatusTab.All);
     private void VisibleTab_Click(object sender, RoutedEventArgs e) => SetTab(SalesStatusTab.Visible);
-    private void HiddenTab_Click(object sender, RoutedEventArgs e) => SetTab(SalesStatusTab.Hidden);
     private void SetTab(SalesStatusTab tab) { ViewModel.SelectTab(tab); UpdateTabs(tab); }
 
     private void UpdateTabs(SalesStatusTab active)
     {
         AllTab.IsChecked = active == SalesStatusTab.All;
         VisibleTab.IsChecked = active == SalesStatusTab.Visible;
-        HiddenTab.IsChecked = active == SalesStatusTab.Hidden;
     }
 
     private void ClearQuickSearch_Click(object sender, RoutedEventArgs e) { ViewModel.Keyword = ""; QuickSearch.Focus(); }

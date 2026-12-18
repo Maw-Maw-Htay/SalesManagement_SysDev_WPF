@@ -281,20 +281,9 @@ internal static class Program
             Check(itemsGrid.ItemContainerGenerator.ContainerFromItem(vm.Items[^1]) is DataGridRow,
                 "the final item remains accessible without dropping any products");
             Render(root,"order-detail-items-"+state);
-            expander.IsExpanded=true;host.UpdateLayout();body.ScrollToBottom();Pump();
-            var historyScroll=FindVisualChild<ScrollViewer>(historyGrid)!;
-            Check(historyGrid.ActualHeight<=180 && historyScroll.ScrollableHeight>0 && vm.History.Count==24,
-                "expanded detail history is bounded and keeps all recorded entries accessible");
-            Check(historyGrid.Columns.Select(column=>column.Header.ToString()).SequenceEqual(new[] {"日時","操作者","操作内容","変更内容"}),
-                "recorded history is displayed in the reference four-column table");
-            historyGrid.SelectedItem=vm.History[0];host.UpdateLayout();Pump();
-            var selectedRow=historyGrid.ItemContainerGenerator.ContainerFromItem(vm.History[0]) as DataGridRow;
-            Check(selectedRow?.DetailsVisibility==Visibility.Visible && vm.History[0].RecordedDetails=="保存された備考の更新記録",
-                "selecting a history row retains access to the original detailed audit presentation");
-            historyGrid.SelectedItem=null;host.UpdateLayout();
-            Render(root,"order-detail-history-"+state);
-            expander.IsExpanded=false;host.UpdateLayout();
-            Check(!expander.IsExpanded && vm.History.Count==24, "collapsing history preserves recorded entries");
+            Check(!expander.IsVisible && vm.History.Count==24
+                && vm.History[0].RecordedDetails=="保存された備考の更新記録",
+                "order detail hides duplicated audit UI while retaining recorded entries");
             if(state==1)
             {
                 var slipData = new OrderSlipPrintData

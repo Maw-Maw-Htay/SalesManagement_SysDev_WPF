@@ -121,11 +121,7 @@
                     <ComboBox ItemsSource="{Binding ClassificationOptions}" DisplayMemberPath="Name" SelectedValuePath="Id"
                               SelectedValue="{Binding ClassificationSelection, Mode=TwoWay}" Style="{StaticResource FilterCombo}" Height="34" AutomationProperties.Name="カテゴリ"/>
                 </StackPanel>
-                <StackPanel Grid.Row="0" Grid.Column="3" Margin="4,0,4,7">
-                    <TextBlock Text="管理状態" Style="{StaticResource OrderFilterLabel}"/>
-                    <ComboBox ItemsSource="{Binding VisibilityOptions}" DisplayMemberPath="Name" SelectedValuePath="Id"
-                              SelectedValue="{Binding VisibilitySelection, Mode=TwoWay}" Style="{StaticResource FilterCombo}" Height="34" AutomationProperties.Name="管理状態"/>
-                </StackPanel>
+
                 <StackPanel Grid.Row="1" Grid.Column="0" Margin="4,0,4,7">
                     <TextBlock Text="販売単価（下限）" Style="{StaticResource OrderFilterLabel}"/>
                     <TextBox Text="{Binding MinimumPrice, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource FilterInput}" Height="34" AutomationProperties.Name="販売単価（下限）"/>
@@ -184,12 +180,7 @@
                     <local:StatusFilterCaption Text="{Binding VisibleTabText}" Style="{StaticResource ManagementStatusCaption}" VerticalAlignment="Center" />
                 </StackPanel>
             </Button>
-            <Button x:Name="HiddenTab" Style="{StaticResource ManagementStatusButton}" Click="HiddenTab_Click" Visibility="{Binding CanViewHidden, Converter={StaticResource BooleanVisibility}}">
-                <StackPanel Orientation="Horizontal">
-                    <local:LucideIcon Data="{StaticResource IconEyeOff}" Style="{StaticResource ManagementStatusButtonIcon}"/>
-                    <local:StatusFilterCaption Text="{Binding HiddenTabText}" Style="{StaticResource ManagementStatusCaption}" VerticalAlignment="Center" />
-                </StackPanel>
-            </Button>
+
             </StackPanel>
         </StackPanel>
         <Border Grid.Row="3" Style="{StaticResource ManagementListCard}">

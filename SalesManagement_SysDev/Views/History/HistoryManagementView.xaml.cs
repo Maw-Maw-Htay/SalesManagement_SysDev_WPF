@@ -17,13 +17,12 @@ public partial class HistoryManagementView : UserControl
     private readonly Action? onHistoryViewed;
     private readonly string defaultModule;
     private readonly DispatcherTimer searchTimer;
-    private readonly Dictionary<string, (MenuItem Item, TextBlock Count)> moduleItems = [];
     private CancellationTokenSource? loadCancellation;
     private int pageIndex;
     private bool initializing = true;
     private bool updatingFilters;
     private DatePicker? invalidDate;
-    private const string EmployeeHistoryPrompt = "社員番号・社員名・変更内容で検索...";
+    private const string EmployeeHistoryPrompt = "対象番号・対象名・担当者・変更内容で検索...";
 
     public HistoryManagementView(Action<int> openOrder, Action? onHistoryViewed = null,
         bool startInEmployeeHistory = false, int? employeeId = null)
@@ -40,9 +39,7 @@ public partial class HistoryManagementView : UserControl
             modules = [new(HistoryManagementService.EmployeesModule, "社員", true)];
         ModuleFilter.ItemsSource = modules.Select(x => x.Key.Length == 0 ? "すべて" : x.Key)
             .Concat(AppSession.IsAdmin && !employeeScope.HasValue ? [HistoryManagementService.EmployeesModule] : Array.Empty<string>()).ToArray();
-        foreach (var module in modules) AddModuleTab(module);
         ModuleFilter.SelectedItem = defaultModule;
-        UpdateModuleTabs();
         PageSizePicker.ItemsSource = new[] { 20, 50 };
         PageSizePicker.SelectedIndex = 0;
         if (useEmployeeHistory && employeeId is { } id)
@@ -60,11 +57,35 @@ public partial class HistoryManagementView : UserControl
         Loaded += View_Loaded;
         Unloaded += View_Unloaded;
         UpdateSearchPlaceholder();
+        SetSelectedTab(AppSession.IsLogistics);
+    }
+
+    private void OperationTab_Click(object sender, RoutedEventArgs e) => SetSelectedTab(false);
+    private void HiddenTab_Click(object sender, RoutedEventArgs e) => SetSelectedTab(true);
+
+    private void SetSelectedTab(bool hidden)
+    {
+        OperationTab.Visibility = AppSession.IsLogistics ? Visibility.Collapsed : Visibility.Visible;
+        OperationToolbar.Visibility = hidden ? Visibility.Collapsed : Visibility.Visible;
+        OperationList.Visibility = hidden ? Visibility.Collapsed : Visibility.Visible;
+        HiddenPanel.Visibility = hidden ? Visibility.Visible : Visibility.Collapsed;
+        if (hidden)
+        {
+            AdvancedFilters.Visibility = Visibility.Collapsed;
+            UpdateFilterToggle();
+        }
+        OperationTab.Background = hidden ? (Brush)FindResource("ThemeSurface") : (Brush)FindResource("ThemePrimary");
+        OperationTab.Foreground = hidden ? (Brush)FindResource("ThemeText") : Brushes.White;
+        OperationTab.BorderBrush = hidden ? (Brush)FindResource("OrderInputBorder") : (Brush)FindResource("ThemePrimary");
+        HiddenTab.Background = hidden ? (Brush)FindResource("ThemePrimary") : (Brush)FindResource("ThemeSurface");
+        HiddenTab.Foreground = hidden ? Brushes.White : (Brush)FindResource("ThemeText");
+        HiddenTab.BorderBrush = hidden ? (Brush)FindResource("ThemePrimary") : (Brush)FindResource("OrderInputBorder");
+        if (hidden && IsLoaded) _ = HiddenPanel.ReloadAsync();
     }
 
     private void View_Loaded(object sender, RoutedEventArgs e)
     {
-        _ = ReloadAsync();
+        if (!AppSession.IsLogistics) _ = ReloadAsync();
     }
 
     private void View_Unloaded(object sender, RoutedEventArgs e)
@@ -78,6 +99,8 @@ public partial class HistoryManagementView : UserControl
         UpdateSearchPlaceholder();
         if (!initializing && !updatingFilters) ScheduleReload(resetPage: true);
     }
+
+    private void ClearSearch_Click(object sender, RoutedEventArgs e) => SearchBox.Clear();
 
     private void ActorFilter_TextChanged(object sender, TextChangedEventArgs e)
     {
@@ -94,7 +117,6 @@ public partial class HistoryManagementView : UserControl
             if (previous != null && OperationFilter.Items.Contains(previous)) OperationFilter.SelectedItem = previous;
             else OperationFilter.SelectedIndex = 0;
             UpdateSearchPlaceholder();
-            UpdateModuleTabs();
         }
         ScheduleReload(resetPage: true, immediate: true);
     }
@@ -131,6 +153,15 @@ public partial class HistoryManagementView : UserControl
     private void ToggleFilters_Click(object sender, RoutedEventArgs e)
     {
         AdvancedFilters.Visibility = AdvancedFilters.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
+        UpdateFilterToggle();
+    }
+
+    private void UpdateFilterToggle()
+    {
+        var expanded = AdvancedFilters.Visibility == Visibility.Visible;
+        AdvancedChevron.Text = expanded ? "⌃" : "⌄";
+        ToggleFiltersButton.Background = (Brush)FindResource(expanded ? "ThemePaleBlue" : "OrderInput");
+        ToggleFiltersButton.BorderBrush = (Brush)FindResource(expanded ? "ThemePrimary" : "OrderInputBorder");
     }
 
     private void ClearFilters_Click(object sender, RoutedEventArgs e)
@@ -144,12 +175,11 @@ public partial class HistoryManagementView : UserControl
         FromDate.Text = ToDate.Text = "";
         invalidDate = null;
         ActorFilter.Clear();
-        TargetNumberFilter.Clear(); TargetNameFilter.Clear();
         SearchBox.Clear();
         updatingFilters = false;
         UpdateSearchPlaceholder();
-        UpdateModuleTabs();
         AdvancedFilters.Visibility = Visibility.Collapsed;
+        UpdateFilterToggle();
         ScheduleReload(resetPage: true, immediate: true);
     }
 
@@ -174,39 +204,6 @@ public partial class HistoryManagementView : UserControl
     }
 
     private string SelectedModule => ModuleFilter.SelectedItem is string value && value != "すべて" ? value : "";
-
-    private void AddModuleTab(HistoryModule module)
-    {
-        var icon = new LucideIcon { Data = (Geometry)FindResource("IconHistory"), Width = 16, Height = 16,
-            Margin = new Thickness(0, 0, 8, 0), Style = (Style)FindResource("Issue45TabIcon") };
-        var label = new TextBlock { Text = module.Label, VerticalAlignment = VerticalAlignment.Center,
-            Style = (Style)FindResource("Issue45TabText") };
-        var count = new TextBlock { Text = "", VerticalAlignment = VerticalAlignment.Center,
-            Style = (Style)FindResource("ManagementStatusCountText") };
-        var countBadge = new Border { Child = count, Style = (Style)FindResource("ManagementStatusCount"),
-            Visibility = Visibility.Collapsed };
-        var header = new StackPanel { Orientation = Orientation.Horizontal };
-        header.Children.Add(icon); header.Children.Add(label); header.Children.Add(countBadge);
-        var item = new MenuItem { Header = header, Style = (Style)FindResource("Issue45StatusTab"), Tag = module,
-            ToolTip = module.Key == HistoryManagementService.MasterModule && module.HasAuditSource
-                ? "社員登録・所属／権限変更。顧客・商品マスタの変更は未記録です。"
-                : module.HasAuditSource ? module.Label + "の操作履歴" : "操作履歴は記録されていません" };
-        AutomationProperties.SetName(item, module.Label);
-        item.Click += (_, _) =>
-        {
-            ModuleFilter.SelectedItem = module.Key.Length == 0 ? "すべて" : module.Key;
-            UpdateModuleTabs();
-        };
-        ModuleTabs.Items.Add(item);
-        moduleItems.Add(module.Key, (item,count));
-    }
-
-    private void UpdateModuleTabs()
-    {
-        var key = SelectedModule;
-        if (key == HistoryManagementService.EmployeesModule && !employeeScope.HasValue) key = HistoryManagementService.MasterModule;
-        foreach (var (module, item) in moduleItems) item.Item.IsChecked = key == module;
-    }
 
     private void SetPageButtons(int index, int pages)
     {
@@ -263,7 +260,7 @@ public partial class HistoryManagementView : UserControl
             To = ToDate.SelectedDate,
             Actor = ActorFilter.Text,
             Keyword = SearchBox.Text,
-            TargetNumber = TargetNumberFilter.Text, TargetName = TargetNameFilter.Text, EmployeeId = employeeScope,
+            EmployeeId = employeeScope,
             PageIndex = pageIndex,
             PageSize = PageSizePicker.SelectedItem is int size ? size : 20
         };
@@ -296,12 +293,6 @@ public partial class HistoryManagementView : UserControl
             var last = result.Total == 0 ? 0 : Math.Min(result.Total, result.PageIndex * result.PageSize + result.Rows.Count);
             ResultCount.Text = !hasSource ? "—" : result.Total == 0 ? "0件" : $"{first:N0}～{last:N0}件 / 全{result.Total:N0}件";
             SetPageButtons(result.PageIndex, result.Total == 0 ? 0 : (result.Total - 1) / result.PageSize + 1);
-            foreach (var (key, tab) in moduleItems)
-            {
-                var visible = result.Counts.TryGetValue(key, out var count);
-                tab.Count.Text = visible ? count.ToString("N0") : "";
-                ((Border)tab.Count.Parent).Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
-            }
             PreviousPageButton.IsEnabled = result.PageIndex > 0;
             NextPageButton.IsEnabled = (result.PageIndex + 1) * result.PageSize < result.Total;
             if (hasSource) onHistoryViewed?.Invoke();
@@ -329,7 +320,7 @@ public partial class HistoryManagementView : UserControl
     {
         var prompt = Equals(ModuleFilter?.SelectedItem, HistoryManagementService.EmployeesModule)
             ? EmployeeHistoryPrompt
-            : "伝票番号・商品名・顧客名・担当者・変更内容で検索...";
+            : "対象番号・対象名・担当者・変更内容で検索...";
         if (SearchPlaceholder == null || SearchBox == null) return;
         SearchPlaceholder.Text = prompt;
         AutomationProperties.SetName(SearchBox, prompt);
@@ -358,11 +349,6 @@ public partial class HistoryManagementView : UserControl
     {
         if (HistoryGrid.SelectedItem is HistoryEventRow row && Window.GetWindow(this) is { } owner)
             new HistoryTimelineWindow(owner, row, ShowDetails).ShowDialog();
-    }
-
-    private void HiddenHistory_Click(object sender, RoutedEventArgs e)
-    {
-        if (Window.GetWindow(this) is { } owner) new HiddenHistoryWindow(owner).ShowDialog();
     }
 
     private void BusinessHistory_Click(object sender, RoutedEventArgs e)

@@ -126,9 +126,9 @@ internal static partial class Program
                 "compact grid fits the normal content width and scrolls while filters start collapsed");
             Check(grid.Columns.Single(x => Equals(x.Header, "カテゴリ")).ActualWidth > 100,
                 "the category column uses spare room to keep names readable");
-            Check(vm.AllCount == 47 && vm.VisibleCount == 45 && vm.HiddenCount == 2 && vm.Rows.Count == 20, "all counts and default page are data-driven");
+            Check(vm.AllCount == 45 && vm.VisibleCount == 45 && vm.HiddenCount == 2 && vm.Rows.Count == 20, "management counts only currently visible products");
             vm.PageNumber = 3;
-            Check(vm.Rows.Count == 7 && !vm.CanGoForward, "last page shows its remaining records");
+            Check(vm.Rows.Count == 5 && !vm.CanGoForward, "last page shows the remaining visible products");
             vm.PageSize = 10;
             Check(vm.PageNumber == 1 && vm.Rows.Count == 10, "page size resets the first page");
             vm.IsFiltersExpanded = true;
@@ -138,7 +138,9 @@ internal static partial class Program
             if (renderPreview) SavePreview(view, "product-filters");
             vm.IsFiltersExpanded = false;
 
-            foreach (var name in new[] { "VisibleTab", "HiddenTab", "AllTab" })
+            Check(view.FindName("HiddenTab") == null,
+                "hidden products are accessed from history management");
+            foreach (var name in new[] { "VisibleTab", "AllTab" })
             {
                 var tab = (Button)view.FindName(name);
                 tab.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
@@ -181,14 +183,10 @@ internal static partial class Program
             var detail = (Window)Create(dialogType, rows[^1], true, host);
             detail.Show(); detail.UpdateLayout();
             var tabs = Descendants(detail).OfType<TabControl>().Single();
-            Check(tabs.Items.Cast<TabItem>().Select(x => x.Header).SequenceEqual(new[] { "基本情報", "在庫情報", "取引履歴（受注）", "変更履歴" }),
-                "product detail shows the four coordinated tabs");
-            var related = (UserControl)((TabItem)tabs.Items[2]).Content;
-            var relatedGrid = (DataGrid)related.FindName("OrdersGrid");
-            Check(relatedGrid.IsReadOnly && relatedGrid.Columns.Count == 8 && relatedGrid.Columns.Any(x => Equals(x.Header, "顧客名")),
-                "related orders reuse the read-only history grid with line-level columns");
-            Check(Descendants(detail).OfType<Button>().Any(x => Equals(x.Content, "表示を復元"))
-                && !Descendants(detail).OfType<Button>().Any(x => Equals(x.Content, "非表示にする")), "hidden detail without a reason offers restore");
+            Check(tabs.Items.Cast<TabItem>().Select(x => x.Header).SequenceEqual(new[] { "基本情報", "在庫情報" }),
+                "product detail leaves history browsing to history management");
+            Check(!Descendants(detail).OfType<Button>().Any(x => Equals(x.Content, "表示を復元"))
+                && !Descendants(detail).OfType<Button>().Any(x => Equals(x.Content, "非表示にする")), "hidden product detail has no restore action");
             tabs.SelectedIndex = 1; detail.UpdateLayout();
             Check(Descendants(detail).OfType<TextBlock>().Any(x => x.Text == "安全在庫数"), "stock tab exposes the stored threshold");
             if (renderPreview) SavePreview(detail, "product-stock");
