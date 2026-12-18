@@ -1,4 +1,4 @@
-using System.Windows;
+﻿using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.ComponentModel;
@@ -37,18 +37,6 @@ internal sealed class EmployeeDetailDialog : Window
             ("管理状態", employee.ManagementLabel), ("非表示理由", employee.HiddenReason ?? "—")));
         AddTab(tabs, "権限情報", DetailCard("アカウント・権限", ("ログインID", employee.LoginId),
             ("権限ロール", employee.RoleLabel), ("ログイン状態", loginState)));
-        var historyCard = DetailCard("所属・権限の変更履歴");
-        var historyPanel = (StackPanel)historyCard.Child;
-        if (detail.Assignments.Count == 0) historyPanel.Children.Add(new TextBlock { Text = "記録済みの変更履歴はありません。", Foreground = AppTheme.SecondaryText });
-        else foreach (var item in detail.Assignments)
-        {
-            historyPanel.Children.Add(new TextBlock { Text = $"{item.RecordedAt.ToOffset(OrderHistoryService.JapanOffset):yyyy/MM/dd HH:mm}　{item.Operation}　実行者：{item.ActorName}", FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 4) });
-            historyPanel.Children.Add(new TextBlock { Text = $"営業所：{item.BeforeOffice} → {item.AfterOffice}　権限：{EmployeeService.RoleLabel(item.BeforeRole)} → {EmployeeService.RoleLabel(item.AfterRole)}", Foreground = AppTheme.SecondaryText, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 10) });
-        }
-        var history = new Button { Content = "履歴管理で開く", HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 8, 0, 0) };
-        history.Click += (_, _) => { NextAction = EmployeeDetailAction.History; Close(); };
-        historyPanel.Children.Add(history);
-        AddTab(tabs, "変更履歴", historyCard);
         Grid.SetRow(tabs, 1); root.Children.Add(tabs);
         var actions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(18, 10, 20, 14) };
         if (canManage && employee.ManagementFlag == EmployeeService.ActiveFlag)

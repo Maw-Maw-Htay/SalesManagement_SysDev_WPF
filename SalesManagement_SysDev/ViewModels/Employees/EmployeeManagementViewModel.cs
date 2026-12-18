@@ -100,7 +100,7 @@ public sealed partial class EmployeeManagementViewModel : ViewModelBase
     public bool HasFilterError => FilterError.Length != 0;
     public bool IsEmpty => Rows.Count == 0;
     public bool ShowEmptyState => hasLoaded && !IsLoading && IsEmpty && !HasFilterError;
-    public int TotalCount => sourceRows.Count;
+    public int TotalCount => VisibleCount;
     public int VisibleCount => sourceRows.Count(x => x.Data.ManagementFlag == EmployeeService.ActiveFlag);
     public int HiddenCount => sourceRows.Count(x => x.Data.ManagementFlag == EmployeeService.HiddenFlag);
     public string AllTabText => $"すべて　{TotalCount:N0}";
@@ -279,7 +279,7 @@ public sealed partial class EmployeeManagementViewModel : ViewModelBase
         debounce.Stop();
         FilterError = SearchUi.HasInvalidDates ? "有効な入社日を指定してください。無効な入力は適用されません。"
             : criteria.IsDateRangeValid ? "" : "入社日の開始日は終了日以前を指定してください。";
-        var flag = ActiveTab switch { EmployeeStatusTab.Visible => EmployeeService.ActiveFlag, EmployeeStatusTab.Hidden => EmployeeService.HiddenFlag, _ => (int?)null };
+        int? flag = ActiveTab switch { EmployeeStatusTab.Hidden => EmployeeService.HiddenFlag, _ => EmployeeService.ActiveFlag };
         var matches = sourceRows.Where(x => (!flag.HasValue || x.Data.ManagementFlag == flag) && criteria.Matches(x.Data));
         Func<EmployeeRow, IComparable> key = sortColumn switch
         {

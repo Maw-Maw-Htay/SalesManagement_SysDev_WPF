@@ -139,11 +139,7 @@
                     <ComboBox Style="{StaticResource FilterCombo}" Height="34" ItemsSource="{Binding RoleOptions}" DisplayMemberPath="Label"
                               SelectedValuePath="Value" SelectedValue="{Binding RoleFilter, Mode=TwoWay}" AutomationProperties.Name="権限ロール"/>
                 </StackPanel>
-                <StackPanel Grid.Row="1" Grid.Column="0" Margin="4,0,4,7">
-                    <TextBlock Text="管理状態" Style="{StaticResource OrderFilterLabel}"/>
-                    <ComboBox Style="{StaticResource FilterCombo}" Height="34" ItemsSource="{Binding ManagementOptions}" DisplayMemberPath="Label"
-                              SelectedValuePath="Value" SelectedValue="{Binding ManagementFilter, Mode=TwoWay}" AutomationProperties.Name="管理状態"/>
-                </StackPanel>
+
                 <StackPanel Grid.Row="1" Grid.Column="1" Margin="4,0,4,7">
                     <TextBlock Text="ログイン状態" Style="{StaticResource OrderFilterLabel}"/>
                     <ComboBox Style="{StaticResource FilterCombo}" Height="34" ItemsSource="{Binding LoginOptions}" DisplayMemberPath="Label"
@@ -187,16 +183,11 @@
                     <local:StatusFilterCaption Text="{Binding VisibleTabText}" Style="{StaticResource ManagementStatusCaption}" VerticalAlignment="Center" />
                 </StackPanel>
             </Button>
-            <Button x:Name="HiddenTab" Style="{StaticResource ManagementStatusButton}" Click="HiddenTab_Click">
-                <StackPanel Orientation="Horizontal">
-                    <local:LucideIcon Data="{StaticResource IconEyeOff}" Style="{StaticResource ManagementStatusButtonIcon}"/>
-                    <local:StatusFilterCaption Text="{Binding HiddenTabText}" Style="{StaticResource ManagementStatusCaption}" VerticalAlignment="Center" />
-                </StackPanel>
-            </Button>
+
             </StackPanel>
             <StackPanel x:Name="EmployeeTools" Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" Margin="8,0,0,0">
-                <Button Content="権限管理" Style="{StaticResource OrderToolbarButton}" Click="Roles_Click" IsEnabled="{Binding CanViewRoles}" Margin="0,0,8,0"/>
-                <Button Content="社員変更履歴" Style="{StaticResource OrderToolbarButton}" Click="EmployeeHistory_Click"/>
+                <Button Content="権限管理" Style="{StaticResource OrderToolbarButton}" Click="Roles_Click" IsEnabled="{Binding CanViewRoles}" Margin="0"/>
+
             </StackPanel>
         </Grid>
 

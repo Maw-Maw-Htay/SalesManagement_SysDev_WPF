@@ -1,4 +1,4 @@
-using System.Collections.Specialized;
+﻿using System.Collections.Specialized;
 using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
@@ -37,12 +37,11 @@ public partial class OutboundManagementView : UserControl
         SelectTab(PendingTab, WarehouseManagementTab.Visible, WarehouseBusinessStatusFilter.Unconfirmed);
     private void ConfirmedTab_Click(object sender, RoutedEventArgs e) =>
         SelectTab(ConfirmedTab, WarehouseManagementTab.Visible, WarehouseBusinessStatusFilter.Confirmed);
-    private void HiddenTab_Click(object sender, RoutedEventArgs e) => SelectTab(HiddenTab, WarehouseManagementTab.Hidden);
 
     private void SelectTab(MenuItem item, WarehouseManagementTab tab, WarehouseBusinessStatusFilter status = WarehouseBusinessStatusFilter.All)
     {
         viewModel.SelectTab(tab, status);
-        foreach (var menuItem in new[] { AllTab, PendingTab, ConfirmedTab, HiddenTab })
+        foreach (var menuItem in new[] { AllTab, PendingTab, ConfirmedTab })
             menuItem.IsChecked = ReferenceEquals(menuItem, item);
     }
 

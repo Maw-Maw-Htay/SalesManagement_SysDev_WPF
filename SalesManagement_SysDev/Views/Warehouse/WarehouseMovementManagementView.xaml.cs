@@ -35,7 +35,6 @@ public partial class WarehouseMovementManagementView : UserControl
     private void AllTab_Click(object sender, RoutedEventArgs e) => SelectTab(WarehouseManagementTab.Visible);
     private void PendingTab_Click(object sender, RoutedEventArgs e) => SelectTab(WarehouseManagementTab.Visible, WarehouseBusinessStatusFilter.Unconfirmed);
     private void ConfirmedTab_Click(object sender, RoutedEventArgs e) => SelectTab(WarehouseManagementTab.Visible, WarehouseBusinessStatusFilter.Confirmed);
-    private void HiddenTab_Click(object sender, RoutedEventArgs e) => SelectTab(WarehouseManagementTab.Hidden);
 
     private void SelectTab(WarehouseManagementTab tab, WarehouseBusinessStatusFilter status = WarehouseBusinessStatusFilter.All)
     {
@@ -63,7 +62,6 @@ public partial class WarehouseMovementManagementView : UserControl
         AllTab.IsChecked = !hidden && statusTab == WarehouseBusinessStatusFilter.All;
         PendingTab.IsChecked = !hidden && statusTab == WarehouseBusinessStatusFilter.Unconfirmed;
         ConfirmedTab.IsChecked = !hidden && statusTab == WarehouseBusinessStatusFilter.Confirmed;
-        HiddenTab.IsChecked = hidden;
     }
 
     private void ReceivingView_SizeChanged(object sender, SizeChangedEventArgs e)

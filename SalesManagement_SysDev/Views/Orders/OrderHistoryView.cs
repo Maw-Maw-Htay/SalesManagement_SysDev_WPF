@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -173,7 +173,6 @@ public sealed partial class F_OrderManagement
         pendingBadge.Visibility = isHistoryView ? Visibility.Collapsed : Visibility.Visible;
         confirmedBadge.Visibility = isHistoryView ? Visibility.Collapsed : Visibility.Visible;
         draftsBadge.Visibility = isHistoryView ? Visibility.Collapsed : Visibility.Visible;
-        hiddenBadge.Visibility = isHistoryView ? Visibility.Collapsed : Visibility.Visible;
         allBadge.Visibility = isHistoryView ? Visibility.Collapsed : Visibility.Visible;
         listActions.Visibility = isHistoryView ? Visibility.Collapsed : Visibility.Visible;
         resultCount.Visibility = isHistoryView ? Visibility.Collapsed : Visibility.Visible;

@@ -25,11 +25,10 @@ public partial class EmployeeManagementView : UserControl
 
     private void AllTab_Click(object sender, RoutedEventArgs e) => SetTab(EmployeeStatusTab.All);
     private void VisibleTab_Click(object sender, RoutedEventArgs e) => SetTab(EmployeeStatusTab.Visible);
-    private void HiddenTab_Click(object sender, RoutedEventArgs e) => SetTab(EmployeeStatusTab.Hidden);
     private void SetTab(EmployeeStatusTab tab) { ViewModel.SelectTab(tab); UpdateTabs(tab); }
     private void UpdateTabs(EmployeeStatusTab active)
     {
-        foreach (var (button, tab) in new[] { (AllTab, EmployeeStatusTab.All), (VisibleTab, EmployeeStatusTab.Visible), (HiddenTab, EmployeeStatusTab.Hidden) })
+        foreach (var (button, tab) in new[] { (AllTab, EmployeeStatusTab.All), (VisibleTab, EmployeeStatusTab.Visible) })
         {
             var selected = active == tab;
             button.Tag = selected ? "StatusActive" : null;

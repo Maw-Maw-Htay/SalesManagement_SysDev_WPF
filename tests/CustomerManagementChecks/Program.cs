@@ -168,13 +168,15 @@ internal static partial class Program
             var scroll = Descendants(grid).OfType<ScrollViewer>().First();
             Check(scroll.ScrollableHeight > 0 && scroll.ScrollableWidth < 1 && grid.IsReadOnly && !vm.IsFiltersExpanded,
                 "list scrolls vertically, fits the normal content width and starts with filters collapsed");
-            Check(vm.AllCount == 47 && vm.VisibleCount == 45 && vm.HiddenCount == 2 && vm.Rows.Count == 20, "counts and default paging reflect the authorized directory");
+            Check(vm.AllCount == 45 && vm.VisibleCount == 45 && vm.HiddenCount == 2 && vm.Rows.Count == 20, "management counts only currently visible customers");
             vm.PageNumber = 3;
-            Check(vm.Rows.Count == 7 && !vm.CanGoForward, "last page contains only the remaining customers");
+            Check(vm.Rows.Count == 5 && !vm.CanGoForward, "last page contains only the remaining visible customers");
             var visibleIcon = Descendants((Button)view.FindName("VisibleTab")).OfType<LucideIcon>().Single();
             Check(((SolidColorBrush)visibleIcon.Stroke).Color == System.Windows.Media.Color.FromRgb(11, 35, 74),
                 "unselected visible icon uses the reference navy");
-            foreach (var name in new[] { "VisibleTab", "HiddenTab", "AllTab" })
+            Check(view.FindName("HiddenTab") == null,
+                "hidden customers are accessed from history management");
+            foreach (var name in new[] { "VisibleTab", "AllTab" })
             {
                 var button = (Button)view.FindName(name);
                 button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
@@ -209,10 +211,10 @@ internal static partial class Program
             Check(Descendants(detail).OfType<TextBlock>().Where(x => x.Text is "会社情報" or "取引・担当情報")
                 .Count(x => x.Foreground is SolidColorBrush brush && brush.Color != Colors.White) == 2,
                 "both detail headings stay readable on the white cards");
-            Check(tabs.Items.Cast<TabItem>().Select(x => x.Header).SequenceEqual(new[] { "基本情報", "取引履歴（受注）", "変更履歴" })
-                && ((TabItem)tabs.Items[1]).Content is CustomerOrderHistoryView, "detail tabs include the paged related-orders view");
-            Check(Descendants(detail).OfType<Button>().Any(x => Equals(x.Content, "表示を復元"))
-                && !Descendants(detail).OfType<Button>().Any(x => Equals(x.Content, "非表示にする")), "hidden detail only offers restore");
+            Check(tabs.Items.Cast<TabItem>().Select(x => x.Header).SequenceEqual(new[] { "基本情報" }),
+                "customer detail leaves history browsing to history management");
+            Check(!Descendants(detail).OfType<Button>().Any(x => Equals(x.Content, "表示を復元"))
+                && !Descendants(detail).OfType<Button>().Any(x => Equals(x.Content, "非表示にする")), "hidden customer detail has no restore action");
             detail.Close();
 
             var sampleOrder = new OrderDetailSnapshot { OrderId = 1, OfficeId = 4, CustomerId = 3 };

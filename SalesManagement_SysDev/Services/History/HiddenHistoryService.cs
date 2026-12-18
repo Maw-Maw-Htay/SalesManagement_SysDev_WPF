@@ -5,11 +5,86 @@ namespace SalesManagement_SysDev;
 public sealed record HiddenHistoryRow(string Module, int Id, string Number, string Name, string Reason, DateTimeOffset? HiddenAt)
 {
     public string Timestamp => HiddenAt?.ToOffset(TimeSpan.FromHours(9)).ToString("yyyy/MM/dd HH:mm:ss") ?? "未記録";
+    // The existing hidden flags do not consistently retain the actor or office that hid a row.
+    public string ActorName => "未記録";
+    public string OfficeName => "未記録";
 }
 
 /// <summary>Read-only current hidden records. Identifiers below are a fixed trusted catalog.</summary>
 public static class HiddenHistoryService
 {
+    // Only modules with an existing restore operation are selectable. The operation itself
+    // rechecks permissions, current state and business constraints in its owning service.
+    public static IReadOnlySet<(string Module, int Id)> RestorableRows(IReadOnlyList<HiddenHistoryRow> visibleRows)
+    {
+        var keys = new HashSet<(string, int)>();
+        bool Has(string module) => visibleRows.Any(x => x.Module == module);
+        static void TryLoad(Action action)
+        {
+            try { action(); }
+            catch (Exception error) { System.Diagnostics.Trace.TraceError("復元可能な非表示データを確認できませんでした: {0}", error); }
+        }
+        if (AppSession.IsAdmin)
+        {
+            // Order restoration is already guarded by BusinessService.SetOrderVisibility.
+            foreach (var row in visibleRows.Where(x => x.Module == "受注管理")) keys.Add((row.Module, row.Id));
+            if (Has("発注管理") && PurchaseOrderService.CanRestore)
+                TryLoad(() => { foreach (var row in PurchaseOrderService.Load().Orders.Where(x => x.ManagementFlag == PurchaseOrderService.HiddenFlag
+                    && x.WarehouseFlag == 0 && !x.HasLinkedReceipt)) keys.Add(("発注管理", row.Id)); });
+            if (Has("入庫管理") && WarehousingService.CanRestore)
+                TryLoad(() => { foreach (var row in WarehousingService.Load().Records.Where(WarehousingService.IsRestorable)) keys.Add(("入庫管理", row.Id)); });
+            if (Has("在庫管理") && InventoryService.CanRestore)
+                TryLoad(() => { foreach (var row in InventoryService.LoadHiddenStocks()) keys.Add(("在庫管理", row.Id)); });
+        }
+        if (Has("顧客管理") && CustomerService.CanViewHidden)
+            TryLoad(() => { foreach (var row in CustomerService.Load().Customers.Where(x => CustomerService.IsRestorable(x.ManagementFlag, x.HiddenReason)))
+                keys.Add(("顧客管理", row.Id)); });
+        if (Has("商品管理") && ProductService.CanViewHidden)
+            TryLoad(() => { foreach (var row in ProductService.Load().Products.Where(x => ProductService.IsRestorable(x.ManagementFlag)))
+                keys.Add(("商品管理", row.Id)); });
+        return keys;
+    }
+
+    public static (bool Succeeded, string Message) Restore(HiddenHistoryRow row)
+    {
+        if (AppSession.Employee is not { } actor) return (false, "ログイン状態を確認してください。");
+        try
+        {
+            switch (row.Module)
+            {
+                case "発注管理":
+                    var purchase = PurchaseOrderService.Load().Orders.SingleOrDefault(x => x.Id == row.Id);
+                    if (purchase == null) break;
+                    var purchaseResult = PurchaseOrderService.Restore(actor.EmId, purchase);
+                    return (purchaseResult.Succeeded, purchaseResult.Message);
+                case "入庫管理":
+                    var receipt = WarehousingService.Load().Records.SingleOrDefault(x => x.Id == row.Id);
+                    if (receipt == null) break;
+                    var receiptResult = WarehousingService.Restore(actor.EmId, receipt);
+                    return (receiptResult.Succeeded, receiptResult.Message);
+                case "在庫管理":
+                    var stock = InventoryService.LoadHiddenStocks().SingleOrDefault(x => x.Id == row.Id);
+                    if (stock == null) break;
+                    return InventoryService.Restore(stock);
+                case "顧客管理":
+                    var customer = CustomerService.ReadDetail(row.Id);
+                    if (customer == null) break;
+                    var customerResult = CustomerService.Restore(actor.EmId, customer);
+                    return (customerResult.Succeeded, customerResult.Message);
+                case "商品管理":
+                    var product = ProductService.ReadDetail(row.Id);
+                    if (product == null) break;
+                    var productResult = ProductService.Restore(actor.EmId, product);
+                    return (productResult.Succeeded, productResult.Message);
+            }
+            return (false, "このデータは現在の管理状態では復元できません。再読込してください。");
+        }
+        catch (Exception error)
+        {
+            System.Diagnostics.Trace.TraceError("非表示データの復元に失敗しました: {0}", error);
+            return (false, "復元できませんでした。状態と権限を確認して再読込してください。");
+        }
+    }
     private sealed record Source(string Module, string Table, string Prefix, string Code, int Digits, string Name,
         string Join = "", string? Office = null);
     private static readonly Source[] Sources =

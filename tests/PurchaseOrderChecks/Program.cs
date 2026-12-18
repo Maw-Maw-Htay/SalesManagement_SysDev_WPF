@@ -369,8 +369,8 @@ internal static class Program
             var restoreDetail = new F_HattyuDetail(pending) { Owner = host };
             restoreDetail.Show();
             Pump();
-            Check(Descendants<Button>(restoreDetail).Single(x => Equals(x.Content, "発注を復元")).IsVisible,
-                "administrator can recover a hidden purchase awaiting arrival from its detail");
+            Check(!Descendants<Button>(restoreDetail).Any(x => Equals(x.Content, "発注を復元")),
+                "purchase detail leaves restore to history management");
             restoreDetail.Close();
             var receivedHidden = pending with { Order = pending.Order with { WarehouseFlag = 1, HasLinkedReceipt = true } };
             Check(!new PurchaseOrderDetailViewModel(receivedHidden, canHide: false, canRestore: true).CanRestore,

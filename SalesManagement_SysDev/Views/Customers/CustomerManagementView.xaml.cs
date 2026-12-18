@@ -23,7 +23,6 @@ public partial class CustomerManagementView : UserControl
 
     private void AllTab_Click(object sender, RoutedEventArgs e) => SelectTab(CustomerStatusTab.All);
     private void VisibleTab_Click(object sender, RoutedEventArgs e) => SelectTab(CustomerStatusTab.Visible);
-    private void HiddenTab_Click(object sender, RoutedEventArgs e) => SelectTab(CustomerStatusTab.Hidden);
     private void SelectTab(CustomerStatusTab tab)
     {
         ViewModel.SelectTab(tab);
@@ -32,7 +31,7 @@ public partial class CustomerManagementView : UserControl
 
     private void UpdateTabVisuals(CustomerStatusTab active)
     {
-        var tabs = new[] { (AllTab, CustomerStatusTab.All), (VisibleTab, CustomerStatusTab.Visible), (HiddenTab, CustomerStatusTab.Hidden) };
+        var tabs = new[] { (AllTab, CustomerStatusTab.All), (VisibleTab, CustomerStatusTab.Visible) };
         foreach (var (button, tab) in tabs)
         {
             var selected = tab == active;
@@ -411,10 +410,6 @@ internal sealed class CustomerDetailDialog : Window
             Source = new Uri("/SalesManagement_SysDev;component/Resources/EmployeeDetail.xaml", UriKind.Relative)
         });
         tabs.Items.Add(new TabItem { Header = "基本情報", Content = scroll });
-        tabs.Items.Add(new TabItem { Header = "取引履歴（受注）", Content = CustomerService.CanViewOrders
-            ? new CustomerOrderHistoryView(customer.Id)
-            : Notice("受注の参照には管理者または営業担当者の権限が必要です。") });
-        tabs.Items.Add(new TabItem { Header = "変更履歴", Content = Notice("顧客マスタの変更履歴は記録されていません。") });
         Grid.SetRow(tabs, 1); root.Children.Add(tabs);
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(18, 10, 20, 14) };
         if (visible && canEdit)
@@ -423,12 +418,6 @@ internal sealed class CustomerDetailDialog : Window
             hide.Click += (_, _) => { NextAction = "hide"; Close(); }; buttons.Children.Add(hide);
             var edit = new Button { Content = "編集", Padding = new Thickness(16, 8, 16, 8), Margin = new Thickness(0, 0, 8, 0), Background = AppTheme.Primary, Foreground = Brushes.White, BorderBrush = AppTheme.Primary };
             edit.Click += (_, _) => { NextAction = "edit"; Close(); }; buttons.Children.Add(edit);
-        }
-        else if (canEdit && CustomerService.IsRestorable(customer.ManagementFlag, customer.HiddenReason))
-        {
-            var restore = new Button { Content = "表示を復元", Padding = new Thickness(16, 8, 16, 8), Margin = new Thickness(0, 0, 8, 0),
-                Background = AppTheme.Primary, Foreground = Brushes.White, BorderBrush = AppTheme.Primary };
-            restore.Click += (_, _) => { NextAction = "restore"; Close(); }; buttons.Children.Add(restore);
         }
         buttons.Children.Add(new Button { Content = "閉じる", Padding = new Thickness(16, 8, 16, 8), IsCancel = true, BorderBrush = AppTheme.Border });
         var footer = new Border { BorderBrush = AppTheme.Border, BorderThickness = new Thickness(0, 1, 0, 0), Child = buttons };

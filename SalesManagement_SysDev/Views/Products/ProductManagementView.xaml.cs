@@ -29,7 +29,6 @@ public partial class ProductManagementView : UserControl
 
     private void AllTab_Click(object sender, RoutedEventArgs e) => SelectTab(ProductStatusTab.All);
     private void VisibleTab_Click(object sender, RoutedEventArgs e) => SelectTab(ProductStatusTab.Visible);
-    private void HiddenTab_Click(object sender, RoutedEventArgs e) => SelectTab(ProductStatusTab.Hidden);
 
     private void SelectTab(ProductStatusTab tab)
     {
@@ -41,7 +40,7 @@ public partial class ProductManagementView : UserControl
     {
         foreach (var (button, tab) in new[]
         {
-            (AllTab, ProductStatusTab.All), (VisibleTab, ProductStatusTab.Visible), (HiddenTab, ProductStatusTab.Hidden)
+            (AllTab, ProductStatusTab.All), (VisibleTab, ProductStatusTab.Visible)
         })
         {
             var selected = tab == active;
@@ -477,9 +476,6 @@ internal sealed class ProductDetailDialog : Window
         });
         tabs.Items.Add(new TabItem { Header = "基本情報", Content = Scroll(cards) });
         tabs.Items.Add(new TabItem { Header = "在庫情報", Content = Scroll(stock) });
-        tabs.Items.Add(new TabItem { Header = "取引履歴（受注）", Content = ProductService.CanViewOrders
-            ? CustomerOrderHistoryView.ForProduct(product.Id) : Notice("受注の参照には管理者または営業担当者の権限が必要です。") });
-        tabs.Items.Add(new TabItem { Header = "変更履歴", Content = Notice("商品マスタの変更履歴は記録されていません。") });
         Grid.SetRow(tabs, 1); root.Children.Add(tabs);
 
         var actions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(16, 9, 16, 10) };
@@ -496,8 +492,6 @@ internal sealed class ProductDetailDialog : Window
             AddAction("編集", "edit", true);
             AddAction("非表示にする", "hide", false);
         }
-        else if (canEdit && ProductService.IsRestorable(product.ManagementFlag))
-            AddAction("表示を復元", "restore", true);
         actions.Children.Add(new Button { Content = "閉じる", IsCancel = true });
         var footer = new Border { BorderBrush = AppTheme.Border, BorderThickness = new Thickness(0, 1, 0, 0), Child = actions };
         Grid.SetRow(footer, 2); root.Children.Add(footer);

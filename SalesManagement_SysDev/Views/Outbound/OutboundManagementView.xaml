@@ -90,14 +90,7 @@
                     </StackPanel>
                 </Button>
                 <Button Content="再読込" Click="Reload_Click" Style="{StaticResource OutboundButton}" IsEnabled="{Binding CanReload}"  Height="40" FontSize="13" />
-            <Button x:Name="HistoryButton" Click="History_Click" HorizontalAlignment="Right" Height="40" FontSize="13" Margin="8,0,0,0">
-                <Button.Style><Style TargetType="Button" BasedOn="{StaticResource OutboundButton}">
-                    <Setter Property="Content" Value="出庫履歴" />
-                    <Style.Triggers>
-                        <DataTrigger Binding="{Binding ShowingOutboundHistory}" Value="True"><Setter Property="Content" Value="出庫一覧に戻る" /></DataTrigger>
-                    </Style.Triggers>
-                </Style></Button.Style>
-            </Button></WrapPanel>
+            </WrapPanel>
         </local:SearchToolbarGrid>
 
         <Border Background="{StaticResource OrderSurface}" BorderBrush="{StaticResource OrderDivider}" BorderThickness="1"
@@ -242,20 +235,8 @@
                         </StackPanel>
                     </MenuItem.Header>
                 </MenuItem>
-            <MenuItem x:Name="HiddenTab" Click="HiddenTab_Click" Visibility="{Binding CanViewHidden, Converter={StaticResource OrderBooleanVisibility}}" Style="{StaticResource Issue45StatusTab}">
-                    <MenuItem.Header>
-                        <StackPanel Orientation="Horizontal">
-                            <local:LucideIcon Data="{StaticResource IconHidden}" Tag="{StaticResource OrderDanger}"  Width="16"  Height="16"  Margin="0,0,8,0"  Style="{StaticResource Issue45TabIcon}" />
-                            <TextBlock Text="非表示" Tag="{StaticResource OrderDanger}" VerticalAlignment="Center"  Style="{StaticResource Issue45TabText}" />
-                            <Border Tag="{StaticResource OrderInput}" Style="{StaticResource ManagementStatusCount}">
-                                <TextBlock Text="{Binding HiddenCount, StringFormat={}{0:N0}}" Tag="{StaticResource OrderDanger}"  Style="{StaticResource ManagementStatusCountText}" />
-                            </Border>
-                        </StackPanel>
-                    </MenuItem.Header>
-                </MenuItem>
+
             </Menu>
-            <TextBlock Text="操作履歴は未記録です。" Foreground="{StaticResource OrderSecondaryText}" VerticalAlignment="Center"
-                       Visibility="{Binding ShowingOutboundHistory, Converter={StaticResource OrderBooleanVisibility}}" />
 
         </Grid>
 

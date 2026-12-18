@@ -34,9 +34,17 @@ public sealed class AdvancedFilterPanel : HeaderedContentControl
     public object? ClearAction { get => GetValue(ClearActionProperty); set => SetValue(ClearActionProperty, value); }
 }
 
-/// <summary>Uses the screen's fields in reading order, with at most four columns.</summary>
+/// <summary>Uses the screen's fields in reading order with a configurable column limit.</summary>
 public sealed class ResponsiveFilterGrid : Grid
 {
+    public static readonly DependencyProperty MaximumColumnsProperty = DependencyProperty.Register(nameof(MaximumColumns), typeof(int),
+        typeof(ResponsiveFilterGrid), new FrameworkPropertyMetadata(4, FrameworkPropertyMetadataOptions.AffectsMeasure),
+        value => value is int count && count > 0);
+    public int MaximumColumns
+    {
+        get => (int)GetValue(MaximumColumnsProperty);
+        set => SetValue(MaximumColumnsProperty, value);
+    }
     public static readonly DependencyProperty MinimumColumnWidthProperty = DependencyProperty.Register(nameof(MinimumColumnWidth), typeof(double),
         typeof(ResponsiveFilterGrid), new FrameworkPropertyMetadata(215d, FrameworkPropertyMetadataOptions.AffectsMeasure),
         value => value is double width && double.IsFinite(width) && width > 0);
@@ -52,7 +60,9 @@ public sealed class ResponsiveFilterGrid : Grid
     public static void SetFieldSpan(DependencyObject element, int value) => element.SetValue(FieldSpanProperty, value);
     protected override Size MeasureOverride(Size constraint)
     {
-        var columns = double.IsFinite(constraint.Width) ? (int)Math.Clamp(constraint.Width / MinimumColumnWidth, 1, 4) : 4;
+        var columns = double.IsFinite(constraint.Width) ? (int)Math.Clamp(constraint.Width / MinimumColumnWidth, 1, MaximumColumns) : MaximumColumns;
+        // With five fields, avoid leaving the final clear action alone below four fields.
+        if (MaximumColumns == 5 && Children.Count == 5 && columns == 4) columns = 3;
         if (ColumnDefinitions.Count != columns)
         {
             ColumnDefinitions.Clear();

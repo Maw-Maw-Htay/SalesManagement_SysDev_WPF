@@ -246,10 +246,8 @@ internal static partial class Program
             model.StartDate = new(2026, 12, 6); model.EndDate = new(2026, 12, 5);
             Pump(380);
             Check(model.Rows.Count == 0 && model.SearchError.Length > 0, "Reversed dates are rejected");
-            ((Button)view.FindName("HistoryButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            Pump();
-            Check(model.ShowingOutboundHistory && model.Rows.All(x => x.Data.IsConfirmed)
-                && Visuals<TextBlock>(view).Any(t => t.IsVisible && t.Text == "操作履歴は未記録です。"), "Business history contains completed records and identifies missing audit history");
+            Check(view.FindName("HistoryButton") == null && !model.ShowingOutboundHistory,
+                "outbound history navigation is confined to history management");
 
             var arrival = new ArrivalRecord(73, 88, 44, "取引先", 7, "大阪", null, "未記録", null, 0, 0, null, 1, 5);
             var outbound = Record(WarehouseMovementKind.Outbound, 7, 1, 0) with { RelatedOrderId = 210, RelatedArrival = arrival };
@@ -276,8 +274,6 @@ internal static partial class Program
             confirm.IsProcessing = true;
             Check(!confirm.CanConfirm, "Confirmation cannot submit twice while processing");
             host.Width = 790; host.Height = 550;
-            ((Button)view.FindName("HistoryButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            Pump();
             Check(grid.ActualHeight > 145 && scroll.ScrollableWidth < 3, "Compact list keeps its important columns inside a smaller window");
         }
         finally { host.Close(); app.Shutdown(); }

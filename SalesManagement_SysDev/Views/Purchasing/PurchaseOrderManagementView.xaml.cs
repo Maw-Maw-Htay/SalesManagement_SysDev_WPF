@@ -1,4 +1,4 @@
-using System.Collections.Specialized;
+﻿using System.Collections.Specialized;
 using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
@@ -49,7 +49,6 @@ public partial class PurchaseOrderManagementView : UserControl
     private void ClearQuickSearch_Click(object sender, RoutedEventArgs e) { viewModel.Keyword = ""; QuickSearch.Focus(); }
     private void AllTab_Click(object sender, RoutedEventArgs e) => SelectTab(AllTab, PurchaseManagementTab.All);
     private void VisibleTab_Click(object sender, RoutedEventArgs e) => SelectTab(VisibleTab, PurchaseManagementTab.Visible);
-    private void HiddenTab_Click(object sender, RoutedEventArgs e) => SelectTab(HiddenTab, PurchaseManagementTab.Hidden);
     private void WaitingTab_Click(object sender, RoutedEventArgs e) => SelectTab(WaitingTab, PurchaseManagementTab.Visible, PurchaseProgressFilter.Waiting);
     private void PartialTab_Click(object sender, RoutedEventArgs e) => SelectTab(PartialTab, PurchaseManagementTab.Visible, PurchaseProgressFilter.Partial);
     private void ReceivedTab_Click(object sender, RoutedEventArgs e) => SelectTab(ReceivedTab, PurchaseManagementTab.Visible, PurchaseProgressFilter.Received);
@@ -62,7 +61,7 @@ public partial class PurchaseOrderManagementView : UserControl
 
     private void UpdateTabs(MenuItem active)
     {
-        foreach (var tab in new[] { AllTab, VisibleTab, HiddenTab, WaitingTab, PartialTab, ReceivedTab })
+        foreach (var tab in new[] { AllTab, VisibleTab, WaitingTab, PartialTab, ReceivedTab })
             tab.IsChecked = ReferenceEquals(tab, active);
     }
 

@@ -145,7 +145,7 @@ public sealed class WarehouseMovementViewModel : ViewModelBase, IDisposable
         + (PurchaseFrom.HasValue ? 1 : 0) + (PurchaseTo.HasValue ? 1 : 0) + (PrimarySelection > 0 ? 1 : 0)
         + (EmployeeSelection > 0 ? 1 : 0) + (SelectedStatus != WarehouseBusinessStatusFilter.All ? 1 : 0);
     public bool HasInboundAdvanced => InboundAdvancedCount > 0;
-    public int TotalCount => source.Count;
+    public int TotalCount => VisibleCount;
     public int VisibleCount => source.Count(x => x.ManagementFlag == WarehousingService.ActiveFlag);
     public int HiddenCount => CanViewHidden ? source.Count(x => x.ManagementFlag == WarehousingService.HiddenFlag) : 0;
     public string CountText => $"{filtered.Count:N0} 件表示 / 全 {CurrentTabCount:N0} 件";
@@ -321,7 +321,8 @@ public sealed class WarehouseMovementViewModel : ViewModelBase, IDisposable
         await Task.Yield();
         if (revision != Volatile.Read(ref searchRevision) || isDisposed) return;
         var tab = ShowingOutboundHistory || ShowingInboundHistory ? WarehouseManagementTab.All : ActiveTab;
-        var results = source.Where(x => WarehouseMovementRules.Matches(x, criteria, tab, CanViewHidden));
+        var results = source.Where(x => x.ManagementFlag == WarehousingService.ActiveFlag
+            && WarehouseMovementRules.Matches(x, criteria, tab, CanViewHidden));
         if (Kind == WarehouseMovementKind.Inbound)
             results = results.Where(x => ShowingInboundHistory ? x.IsConfirmed : MatchesTabStatus(x));
         else

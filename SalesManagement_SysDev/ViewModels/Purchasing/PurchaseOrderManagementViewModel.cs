@@ -116,7 +116,7 @@ public sealed partial class PurchaseOrderManagementViewModel : ViewModelBase, ID
     public bool CanClearSelection => SelectedRow != null;
     public string SelectionText => SelectedRow == null ? "選択なし" : "選択 1 件";
     public bool CanViewHidden => PurchaseOrderService.CanViewHidden;
-    public int TotalCount => source.Count;
+    public int TotalCount => VisibleCount;
     public int VisibleCount => source.Count(x => x.ManagementFlag == PurchaseOrderService.ActiveFlag);
     public int HiddenCount => CanViewHidden ? source.Count(x => x.ManagementFlag == PurchaseOrderService.HiddenFlag) : 0;
     public int WaitingCount => source.Count(x => x.ManagementFlag == PurchaseOrderService.ActiveFlag && x.IsOutstanding);
@@ -318,7 +318,8 @@ public sealed partial class PurchaseOrderManagementViewModel : ViewModelBase, ID
                 advancedProductOrders = string.Equals(criteria.Product.Trim(), criteria.Keyword.Trim(), StringComparison.OrdinalIgnoreCase)
                     ? productOrderIds : await Task.Run(() => PurchaseOrderService.FindProductOrderIds(criteria.Product));
             if (revision != Volatile.Read(ref searchRevision) || isDisposed) return;
-            var filtered = source.Where(x => PurchaseOrderFilter.Matches(x, criteria, tab,
+            var filtered = source.Where(x => x.ManagementFlag == PurchaseOrderService.ActiveFlag
+                && PurchaseOrderFilter.Matches(x, criteria, tab,
                 CanViewHidden, productOrderIds, advancedProductOrders)
                 && PurchaseOrderFilter.MatchesProgress(x, tabProgress));
             matches = (sortKey == null ? filtered : sortDescending ? filtered.OrderByDescending(sortKey) : filtered.OrderBy(sortKey)).ToArray();

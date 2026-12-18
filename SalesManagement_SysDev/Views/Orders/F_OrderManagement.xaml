@@ -62,8 +62,7 @@
                     <Separator Style="{StaticResource OrderRowMenuSeparator}" />
                     <MenuItem Header="非表示にする" Icon="{StaticResource IconEyeOff}" Style="{StaticResource OrderHideMenuItem}"
                               IsEnabled="{Binding CanHide}" Click="RowHideClick" />
-                    <MenuItem Header="復元する" Icon="{StaticResource IconOrderReset}" Style="{StaticResource OrderRowMenuItem}"
-                              Visibility="{Binding CanRestore, Converter={StaticResource OrderBooleanVisibility}}" Click="RowRestoreClick" />
+
                     <MenuItem Header="下書きを削除する" Icon="{StaticResource IconTrash}" Style="{StaticResource OrderDeleteDraftMenuItem}" Click="RowDeleteDraftClick" />
                 </ContextMenu>
             </Grid.Resources>
@@ -348,27 +347,8 @@
                             </StackPanel>
                         </MenuItem.Header>
                     </MenuItem>
-                    <MenuItem x:Name="hiddenMenuItem" Click="StatusTabClick" Tag="{x:Static local:OrderStatusTab.Hidden}"
-                              ToolTip="非表示の受注を表示" AutomationProperties.Name="非表示" Style="{StaticResource Issue45StatusTab}">
-                        <MenuItem.Header>
-                            <StackPanel Orientation="Horizontal">
-                                <local:LucideIcon Data="{StaticResource IconEyeOff}"  Width="16"  Height="16"  Margin="0,0,8,0"  Style="{StaticResource Issue45TabIcon}" />
-                                <TextBlock Text="非表示" VerticalAlignment="Center"  Style="{StaticResource Issue45TabText}" />
-                                <Border x:Name="hiddenBadge" Style="{StaticResource ManagementStatusCount}">
-                                    <TextBlock x:Name="hiddenCount" Text="—"  Style="{StaticResource ManagementStatusCountText}" />
-                                </Border>
-                            </StackPanel>
-                        </MenuItem.Header>
-                    </MenuItem>
-                    <MenuItem x:Name="historyMenuItem" Click="StatusTabClick" Tag="{x:Static local:OrderStatusTab.History}"
-                              ToolTip="受注の操作履歴を表示" AutomationProperties.Name="受注履歴" Style="{StaticResource Issue45StatusTab}">
-                        <MenuItem.Header>
-                            <StackPanel Orientation="Horizontal">
-                                <local:LucideIcon Data="{StaticResource IconHistory}"  Width="16"  Height="16"  Margin="0,0,8,0"  Style="{StaticResource Issue45TabIcon}" />
-                                <TextBlock Text="受注履歴" VerticalAlignment="Center"  Style="{StaticResource Issue45TabText}" />
-                            </StackPanel>
-                        </MenuItem.Header>
-                    </MenuItem>
+
+
                 </Menu>
 
                 </Grid>
@@ -422,9 +402,7 @@
                         <Button Content="選択を非表示" Tag="{StaticResource IconEyeOff}" Command="{Binding HideSelectedCommand}"
                                 Visibility="{Binding ShowsActiveOrderActions, Converter={StaticResource OrderBooleanVisibility}}"
                                 ToolTip="チェックした受注を理由付きで非表示" Style="{StaticResource OrderBulkDangerButton}" Margin="5,0,0,0" />
-                        <Button Content="復元" Tag="{StaticResource IconOrderReset}" Command="{Binding RestoreSelectedCommand}"
-                                Visibility="{Binding ShowsRestoreAction, Converter={StaticResource OrderBooleanVisibility}}"
-                                ToolTip="全ページでチェックした非表示受注を復元" Style="{StaticResource OrderBulkButton}" />
+
                         <Button Content="選択を削除" Tag="{StaticResource IconTrash}" Command="{Binding DeleteSelectedDraftsCommand}"
                                 Visibility="{Binding IsDraftTab, Converter={StaticResource OrderBooleanVisibility}}"
                                 ToolTip="全ページでチェックした下書きを削除" Style="{StaticResource OrderBulkDangerButton}" />

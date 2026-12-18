@@ -232,11 +232,6 @@ public partial class F_Main : Window
 
     private void ShowHistoryManagement()
     {
-        if (AppSession.IsLogistics)
-        {
-            new HiddenHistoryWindow(this).ShowDialog();
-            return;
-        }
         ShowHistoryManagement(new HistoryManagementView(OpenOrderFromHistory, HistoryNotificationService.MarkAllRead));
     }
 

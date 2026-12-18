@@ -106,19 +106,21 @@ internal static class Program
             SavePreview(view, "employee-list");
             var grid = (DataGrid)view.FindName("EmployeeGrid");
             var scroll = Descendants(grid).OfType<ScrollViewer>().First();
-            Check(vm.PageSize == 20 && vm.Rows.Count == 20 && vm.PageCount == 3 && vm.CanGoForward,
-                "list defaults to 20 of the 42 records with more pages available");
+            Check(vm.PageSize == 20 && vm.Rows.Count == 20 && vm.PageCount == 2 && vm.CanGoForward,
+                "list defaults to 20 of the active records with more pages available");
             Check(scroll.ScrollableHeight > 0 && scroll.ScrollableWidth < 1,
                 "the grid provides vertical scrolling and fits at the normal sidebar content width");
-            Check(vm.TotalCount == 42 && vm.VisibleCount == 40 && vm.HiddenCount == 2, "status counts use real row flags");
-            vm.PageNumber = 3;
-            Check(vm.Rows.Select(x => x.Data.Id).SequenceEqual(new[] { 41, 42 }) && !vm.CanGoForward, "last page shows its two remaining rows");
+            Check(vm.TotalCount == 40 && vm.VisibleCount == 40 && vm.HiddenCount == 2, "management count excludes hidden employees");
+            vm.PageNumber = 2;
+            Check(vm.Rows.All(x => x.Data.ManagementFlag == EmployeeService.ActiveFlag) && !vm.CanGoForward, "last page contains no hidden employees");
             vm.PageSize = 10;
-            Check(vm.PageNumber == 1 && vm.Rows.Count == 10 && vm.PageCount == 5, "page size resets to the first page");
+            Check(vm.PageNumber == 1 && vm.Rows.Count == 10 && vm.PageCount == 4, "page size resets to the first page");
             vm.SortBy(nameof(EmployeeRow.Code), ListSortDirection.Descending);
-            Check(vm.Rows[0].Data.Id == 42, "sort runs across every filtered page");
+            Check(vm.Rows[0].Data.Id == 42, "sort runs across active employee pages");
 
-            foreach (var (name, expected) in new[] { ("HiddenTab", 2), ("VisibleTab", 40), ("AllTab", 42) })
+            Check(view.FindName("HiddenTab") == null,
+                "hidden employee tab is not available in employee management");
+            foreach (var (name, expected) in new[] { ("VisibleTab", 40), ("AllTab", 40) })
             {
                 var tab = (Button)view.FindName(name);
                 tab.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
@@ -180,8 +182,8 @@ internal static class Program
             detailDialog.UpdateLayout();
             SavePreview(detailDialog, "employee-detail");
             var detailsTabs = Descendants(detailDialog).OfType<TabControl>().Single();
-            Check(detailsTabs.Items.Cast<TabItem>().Select(x => x.Header).SequenceEqual(new[] { "基本情報", "権限情報", "変更履歴" }),
-                "employee detail exposes separate basic, permission and history tabs");
+            Check(detailsTabs.Items.Cast<TabItem>().Select(x => x.Header).SequenceEqual(new[] { "基本情報", "権限情報" }),
+                "employee detail leaves history browsing to history management");
             Check(((SolidColorBrush)((TabItem)detailsTabs.SelectedItem).Foreground).Color == Colors.White,
                 "the selected detail tab uses the shared white foreground");
             detailDialog.Close();

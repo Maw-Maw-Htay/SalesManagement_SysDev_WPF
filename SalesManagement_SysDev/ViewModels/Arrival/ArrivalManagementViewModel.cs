@@ -86,8 +86,9 @@ public sealed class ArrivalManagementViewModel : ViewModelBase, IDisposable
     public int PendingStateCount => CountState(ArrivalStateFilter.Unconfirmed);
     public int ConfirmedStateCount => CountState(ArrivalStateFilter.Confirmed);
     public int AllStateCount => CountState(ArrivalStateFilter.All);
-    private int CountState(ArrivalStateFilter state) => source.Count(x => ArrivalFilter.Matches(x, new("", null, null, null, null, state), ActiveTab, CanViewHidden));
-    public int TotalCount => source.Count;
+    private int CountState(ArrivalStateFilter state) => source.Count(x => x.ManagementFlag == ArrivalService.ActiveFlag
+        && ArrivalFilter.Matches(x, new("", null, null, null, null, state), ActiveTab, CanViewHidden));
+    public int TotalCount => VisibleCount;
     public int VisibleCount => source.Count(x => x.ManagementFlag == ArrivalService.ActiveFlag);
     public int HiddenCount => CanViewHidden ? source.Count(x => x.ManagementFlag == ArrivalService.HiddenFlag) : 0;
     public string CountText => $"{Rows.Count:N0} 件表示 / 全 {CurrentTabCount:N0} 件";
@@ -193,7 +194,8 @@ public sealed class ArrivalManagementViewModel : ViewModelBase, IDisposable
         // not dynamically generated SQL, and the debounce prevents an update for every keystroke.
         await Task.Yield();
         if (revision != Volatile.Read(ref searchRevision) || isDisposed) return;
-        var filtered = source.Where(x => ArrivalFilter.Matches(x, criteria, ActiveTab, CanViewHidden)).ToArray();
+        var filtered = source.Where(x => x.ManagementFlag == ArrivalService.ActiveFlag
+            && ArrivalFilter.Matches(x, criteria, ActiveTab, CanViewHidden)).ToArray();
         Rows.Clear();
         foreach (var arrival in filtered) Rows.Add(new ArrivalRow(arrival));
         SearchError = "";
