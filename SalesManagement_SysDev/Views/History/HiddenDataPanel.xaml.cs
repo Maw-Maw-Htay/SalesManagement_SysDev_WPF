@@ -44,6 +44,16 @@ public partial class HiddenDataPanel : UserControl
         Unloaded += (_, _) => { version++; searchTimer.Stop(); };
     }
 
+    internal void ShowOrders(int? orderId)
+    {
+        initialized = false;
+        ModuleBox.SelectedItem = "受注管理";
+        SearchBox.Text = orderId is int id ? $"ORD-{id:000000}" : "";
+        page = 0;
+        initialized = true;
+        if (IsLoaded) _ = ReloadAsync();
+    }
+
     private int PageSize => PageSizeBox.SelectedItem is int count ? count : 20;
     private void SearchChanged(object sender, TextChangedEventArgs e)
     {

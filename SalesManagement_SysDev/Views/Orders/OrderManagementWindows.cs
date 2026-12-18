@@ -42,10 +42,16 @@ public sealed partial class F_OrderManagement : Window
     private void UpdateSortHeaders()
     {
         var active = viewModel.SortColumn.ToString();
+        var sortableHeading = (DataTemplate)FindResource("OrderSortableHeading");
+        var plainHeading = (DataTemplate)FindResource("OrderDraftPlainHeading");
         foreach (var column in grid.Columns)
         {
-            column.SortDirection = column.SortMemberPath == active ? viewModel.SortDirection : null;
-            if (column.SortMemberPath == nameof(OrderListSort.OrderId)) column.CanUserSort = !viewModel.IsDraftTab;
+            if (column.HeaderTemplate == null || string.IsNullOrEmpty(column.SortMemberPath)) continue;
+            var canSort = !viewModel.IsDraftTab ||
+                (Enum.TryParse<OrderListSort>(column.SortMemberPath, out var sort) && OrderManagementViewModel.IsDraftSortable(sort));
+            column.CanUserSort = canSort;
+            column.HeaderTemplate = canSort ? sortableHeading : plainHeading;
+            column.SortDirection = canSort && column.SortMemberPath == active ? viewModel.SortDirection : null;
         }
     }
 
@@ -804,6 +810,15 @@ public sealed partial class F_OrderManagement : Window
             {
                 viewModel.UncheckOrders(dialog.SuccessfulOrderIds);
                 await LoadRowsAsync(viewModel.PageNumber);
+                if (!restore)
+                {
+                    var successfulIds = dialog.SuccessfulOrderIds;
+                    var result = new ManagementCompletionDialog(successfulIds.Count, dialog.FailureCount, dialog.FailureDetails)
+                    {
+                        Owner = NavigationOwner ?? this
+                    };
+                    result.ShowDialog();
+                }
             }
         }
         finally
@@ -873,6 +888,13 @@ public sealed partial class F_OrderManagement : Window
         if (snapshot == null) return;
         new F_OrderDetail(snapshot, NavigationOwner ?? this).ShowDialog();
         _ = LoadRowsAsync(viewModel.PageNumber);
+    }
+
+    private void RowUpdateClick(object? sender, RoutedEventArgs e)
+    {
+        if (TakeRowAction(sender) is not { CanUpdate: true } row || NavigationOwner is not F_Main owner
+            || !owner.IsOrderWorkspaceActive) return;
+        owner.ShowOrderUpdate(row.OrderId);
     }
 
     private async void RowOpenDraftClick(object sender, RoutedEventArgs e)

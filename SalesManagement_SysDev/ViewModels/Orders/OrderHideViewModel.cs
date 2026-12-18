@@ -53,7 +53,7 @@ public sealed class OrderHideViewModel : ViewModelBase
     public string DialogTitle => IsRestore ? "受注を復元" : "受注を非表示";
     public string ReasonLabel => IsRestore ? "復元理由" : "非表示理由";
     public string ReasonExample => IsRestore ? "例：誤って非表示にしたため復元する" : "例：重複登録のため非表示にする";
-    public string VisibilityHelp => IsRestore ? "復元した受注は、受注一覧に再表示されます。" : "非表示にした受注は、非表示一覧から再表示できます。";
+    public string VisibilityHelp => IsRestore ? "復元した受注は、受注一覧に表示されます。" : "履歴管理の『非表示データ』から確認・復元できます。";
     public string TargetText => orderIds.Length == 1 ? $"対象受注：ORD-{orderIds[0]:000000}" : $"対象：選択した受注 {orderIds.Length}件";
     public string ConfirmationMessage => $"{(orderIds.Length == 1 ? "この受注" : "選択した受注")}を{ActionPhrase}しますか？";
     public string Reason
@@ -77,6 +77,7 @@ public sealed class OrderHideViewModel : ViewModelBase
     public bool HasFailures => failures.Count > 0 || (Feedback.Length > 0 && !IsComplete);
     public string FailureDetails => string.Join("\n", orderIds.Where(failures.ContainsKey).Select(id => $"ORD-{id:000000}：{failures[id]}"));
     public IReadOnlyCollection<int> SuccessfulOrderIds => succeeded.ToArray();
+    public int FailureCount => failures.Count;
     public bool CanHide => CanEdit && orderIds.Length > 0 && orderIds.All(id => id > 0) && !string.IsNullOrWhiteSpace(reason);
     public string ConfirmLabel => isBusy ? "処理中…" : hasAttempted && !IsComplete ? "失敗分を再試行" : $"{ActionPhrase}する";
     public string CloseLabel => hasAttempted ? "閉じる" : "キャンセル";
@@ -132,7 +133,7 @@ public sealed class OrderHideViewModel : ViewModelBase
     private void Refresh()
     {
         foreach (var name in new[] { nameof(IsBusy), nameof(CanClose), nameof(CanEdit), nameof(IsComplete), nameof(HasAttempted),
-                     nameof(HasChanges), nameof(HasFailures), nameof(FailureDetails), nameof(CanHide), nameof(ConfirmLabel), nameof(CloseLabel) }) Notify(name);
+                     nameof(HasChanges), nameof(HasFailures), nameof(FailureCount), nameof(FailureDetails), nameof(CanHide), nameof(ConfirmLabel), nameof(CloseLabel) }) Notify(name);
         hideCommand.Refresh(); closeCommand.Refresh();
     }
 }

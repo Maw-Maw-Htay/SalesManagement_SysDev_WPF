@@ -235,7 +235,7 @@ public partial class OrderManagementView : UserControl
     {
         if (!ViewModel.CanConfirm) return;
         var selected = ViewModel.SelectedForConfirmation.ToList();
-        if (selected.Count == 0) return;
+        if (selected.Count == 0) { ViewModel.ShowConfirmSelectionWarning(); return; }
         var summary = string.Join("\n", selected.Take(5).Select(x =>
             $"{x.OrderNumber}　{x.Customer}　{x.LineCount} 品目 / {x.TotalQuantity:N0} 個　{x.Total?.ToString("¥#,##0") ?? "金額記録なし"}"));
         if (selected.Count > 5) summary += $"\nほか {selected.Count - 5:N0} 件";
@@ -251,7 +251,7 @@ public partial class OrderManagementView : UserControl
     {
         if (!ViewModel.CanHide) return;
         var selected = ViewModel.SelectedForHiding.ToList();
-        if (selected.Count == 0) return;
+        if (selected.Count == 0) { ViewModel.ShowHideSelectionWarning(); return; }
         var owner = Window.GetWindow(this);
         var dialog = new OrderHideConfirmationDialog(selected, owner);
         if (dialog.ShowDialog() != true) return;
