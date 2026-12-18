@@ -1,0 +1,40 @@
+<Window x:Class="SalesManagement_SysDev.PurchaseOrderEditDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="発注内容の編集" Width="760" Height="600" MinWidth="650" MinHeight="480"
+        WindowStartupLocation="CenterOwner" ResizeMode="CanResize" Background="{StaticResource ThemeCanvas}">
+    <Grid Margin="18">
+        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+        <TextBlock Text="確定前の発注内容を編集" FontSize="20" FontWeight="Bold" Foreground="{StaticResource ThemeText}" />
+        <Grid Grid.Row="1" Margin="0,16,0,8">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="110"/><ColumnDefinition Width="*"/><ColumnDefinition Width="110"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+            <TextBlock Text="仕入先 *" VerticalAlignment="Center"/>
+            <ComboBox x:Name="MakerInput" Grid.Column="1" DisplayMemberPath="Name" SelectedValuePath="Id" Margin="4"/>
+            <TextBlock Grid.Column="2" Text="発注日 *" VerticalAlignment="Center"/>
+            <DatePicker x:Name="OrderDateInput" Grid.Column="3" Margin="4"/>
+            <TextBlock Grid.Row="1" Text="入庫希望日" VerticalAlignment="Center"/>
+            <DatePicker x:Name="ReceiptDateInput" Grid.Row="1" Grid.Column="1" Margin="4"/>
+            <TextBlock Grid.Row="1" Grid.Column="2" Text="仕入単価・備考" VerticalAlignment="Center"/>
+            <TextBlock Grid.Row="1" Grid.Column="3" Text="DBに保存項目がありません" Foreground="{StaticResource ThemeSecondaryText}" VerticalAlignment="Center" Margin="4"/>
+        </Grid>
+        <DockPanel Grid.Row="2" Margin="0,8,0,6">
+            <Button DockPanel.Dock="Right" Content="明細を追加" Click="AddLine_Click" Padding="12,5"/>
+            <TextBlock Text="発注明細（商品と数量を指定）" FontWeight="SemiBold" VerticalAlignment="Center"/>
+        </DockPanel>
+        <DataGrid x:Name="LinesGrid" Grid.Row="3" AutoGenerateColumns="False" CanUserAddRows="False" HeadersVisibility="Column" RowHeight="36">
+            <DataGrid.Columns>
+                <DataGridComboBoxColumn Header="商品" Width="*" DisplayMemberPath="SearchLabel" SelectedValuePath="Id" SelectedValueBinding="{Binding ProductId, UpdateSourceTrigger=PropertyChanged}"/>
+                <DataGridTextColumn Header="数量" Width="110" Binding="{Binding Quantity, UpdateSourceTrigger=PropertyChanged}"/>
+                <DataGridTemplateColumn Header="操作" Width="76"><DataGridTemplateColumn.CellTemplate><DataTemplate>
+                    <Button Content="削除" Click="RemoveLine_Click" Padding="7,3"/>
+                </DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
+            </DataGrid.Columns>
+        </DataGrid>
+        <TextBlock x:Name="ErrorText" Grid.Row="4" Foreground="{StaticResource ThemeDanger}" TextWrapping="Wrap" Margin="0,8"/>
+        <StackPanel Grid.Row="5" Orientation="Horizontal" HorizontalAlignment="Right">
+            <Button Content="キャンセル" IsCancel="True" MinWidth="100" Margin="0,0,8,0" Padding="10,6"/>
+            <Button Content="変更を保存" IsDefault="True" Click="Save_Click" MinWidth="110" Padding="10,6"/>
+        </StackPanel>
+    </Grid>
+</Window>

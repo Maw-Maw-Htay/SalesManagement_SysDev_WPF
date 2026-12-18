@@ -456,6 +456,8 @@ public sealed class PurchaseOrderDetailViewModel
     public string OfficeName { get; }
     public bool CanHide { get; }
     public bool CanRestore { get; }
+    public bool CanEdit => CanHide && Order.ManagementFlag == PurchaseOrderService.ActiveFlag
+        && Order.WarehouseFlag == 0 && !Order.HasLinkedReceipt && Receipts.Count == 0;
     public bool IsHidden => Order.ManagementFlag == PurchaseOrderService.HiddenFlag;
     public bool HasHiddenReason => IsHidden && !string.IsNullOrWhiteSpace(Order.HiddenReason);
     public string OrderedQuantityText => $"{Order.OrderedQuantity:N0}";

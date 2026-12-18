@@ -5,6 +5,58 @@ namespace SalesManagement_SysDev;
 
 public static partial class PurchaseOrderService
 {
+    public static PurchaseOperationResult UpdatePending(int actorId, int orderId, int makerId, DateTime? orderDate,
+        IReadOnlyList<PurchaseLineInput> lines, DateTime? requestedReceiptDate = null)
+    {
+        if (!CanView || AppSession.Employee?.EmId != actorId)
+            return Denied("発注を編集する権限がありません。");
+        if (ValidateRegistration(makerId, orderDate, lines) is { } validation) return Denied(validation);
+
+        try
+        {
+            using var db = new SalesManagementContext();
+            using var transaction = db.Database.BeginTransaction(IsolationLevel.Serializable);
+            var actor = ResolveActor(db, actorId);
+            EnsureCanView(actor);
+            var order = db.THattyus.FromSqlInterpolated(
+                $"SELECT * FROM dbo.T_Hattyu WITH (UPDLOCK, HOLDLOCK) WHERE HaID = {orderId}")
+                .Include(x => x.THattyuDetails).SingleOrDefault();
+            if (order == null || order.HaFlag != ActiveFlag || order.WaWarehouseFlag != 0
+                || (!actor!.IsAdministrator && order.RegisteredOfficeId != actor.OfficeId)
+                || db.TWarehousings.Any(x => x.HaId == orderId))
+                return Denied("表示中で未確定の発注だけ編集できます。");
+
+            var maker = db.MMakers.FirstOrDefault(x => x.MaId == makerId && x.MaFlag == ActiveFlag);
+            if (maker == null) return Denied("選択した仕入先は存在しないか、現在利用できません。");
+            var productIds = lines.Select(x => x.ProductId).Distinct().ToArray();
+            var eligible = db.MProducts.AsNoTracking().Where(x => productIds.Contains(x.PrId)
+                && x.PrFlag == ActiveFlag && x.MaId == makerId && x.Ma.MaFlag == ActiveFlag)
+                .Select(x => x.PrId).ToHashSet();
+            if (eligible.Count != productIds.Length)
+                return Denied("選択した商品と仕入先の組み合わせが無効です。");
+            if (requestedReceiptDate.HasValue && !HasRequestedReceiptDateColumn(db))
+                return Denied("入庫希望日を保存するにはデータベースの更新が必要です。");
+
+            order.MaId = makerId;
+            order.HaDate = orderDate!.Value.Date;
+            db.THattyuDetails.RemoveRange(order.THattyuDetails);
+            order.THattyuDetails = lines.Select(x => new THattyuDetail
+                { PrId = x.ProductId, HaQuantity = x.Quantity }).ToList();
+            db.SaveChanges();
+            if (HasRequestedReceiptDateColumn(db))
+            {
+                db.Database.ExecuteSqlInterpolated($"UPDATE dbo.T_Hattyu SET HaRequestedReceiptDate = {requestedReceiptDate} WHERE HaID = {orderId};");
+            }
+            transaction.Commit();
+            return new(true, orderId, $"発注 {FormatCode(orderId)} の内容を更新しました。");
+        }
+        catch (Exception error)
+        {
+            System.Diagnostics.Trace.TraceError("発注の更新に失敗しました: {0}", error);
+            return Denied("発注を更新できませんでした。入力とデータベースの状態を確認してください。");
+        }
+    }
+
     public static bool CanAssignOffice => CanView && AppSession.IsAdmin;
     public static bool CanRestore => CanViewHidden;
 

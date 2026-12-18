@@ -28,6 +28,29 @@ public partial class F_HattyuDetail : Window
         if (!processing) DialogResult = WasHidden;
     }
 
+    private async void Edit_Click(object sender, RoutedEventArgs e)
+    {
+        if (processing || !viewModel.CanEdit || AppSession.Employee is not { } actor) return;
+        processing = true;
+        try
+        {
+            var catalog = await Task.Run(PurchaseOrderService.LoadRegistrationCatalog);
+            var editor = new PurchaseOrderEditDialog(detail, catalog) { Owner = this };
+            if (editor.ShowDialog() != true) return;
+            var result = await Task.Run(() => PurchaseOrderService.UpdatePending(actor.EmId, detail.Order.Id,
+                editor.MakerId, editor.EditedOrderDate, editor.EditedLines, editor.EditedReceiptDate));
+            F_OrderNotice.Show(this, result.Succeeded ? "発注内容を更新しました" : "発注内容を更新できませんでした",
+                result.Message, result.Succeeded ? OrderNoticeKind.Success : OrderNoticeKind.Error);
+            if (result.Succeeded) DialogResult = true;
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"Purchase edit failed: {ex}");
+            F_OrderNotice.Show(this, "発注内容を更新できませんでした", "編集画面を表示できませんでした。データベースの接続状態を確認してください。", OrderNoticeKind.Error);
+        }
+        finally { processing = false; }
+    }
+
     private void Print_Click(object sender, RoutedEventArgs e)
     {
         if (processing || !PurchaseOrderService.CanView) return;

@@ -78,7 +78,7 @@
                             <DataGridTextColumn Header="棚入れ残数" Binding="{Binding RemainingQuantity, StringFormat={}{0:N0}}" Width="100" ElementStyle="{StaticResource TableNumber}" />
                         </DataGrid.Columns>
                     </DataGrid>
-                    <TextBlock Text="仕入単価・金額・備考は未記録です。実際の入庫日は入庫処理で記録します。" Foreground="{StaticResource ThemeSecondaryText}" TextWrapping="Wrap" FontSize="12" Margin="0,8,0,0" />
+                    <TextBlock Text="仕入単価・金額・備考はDBに記録されていません。実際の入庫日は入庫処理で記録します。" Foreground="{StaticResource ThemeSecondaryText}" TextWrapping="Wrap" FontSize="12" Margin="0,8,0,0" />
                     <TextBlock Text="関連入庫" FontSize="16" FontWeight="SemiBold" Margin="0,16,0,6" />
                     <TextBlock Text="関連入庫はありません。" Foreground="{StaticResource ThemeSecondaryText}" Margin="0,0,0,6">
                         <TextBlock.Style><Style TargetType="TextBlock">
@@ -107,6 +107,7 @@
             </ScrollViewer>
             <Border Grid.Row="2" BorderBrush="{StaticResource ThemeBorder}" BorderThickness="0,1,0,0" Padding="20,0">
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Right">
+                    <Button Content="発注内容を編集" Click="Edit_Click" IsEnabled="{Binding CanEdit}" Visibility="{Binding CanEdit, Converter={StaticResource BooleanVisibility}}" Height="38" Margin="0,0,8,0" />
                     <Button Style="{StaticResource Issue45HideButton}" Content="非表示にする" Click="Hide_Click" IsEnabled="{Binding CanHide}" Visibility="{Binding CanHide, Converter={StaticResource BooleanVisibility}}" Height="38" Margin="0,0,8,0" />
 
                     <Button Content="発注書印刷" Click="Print_Click" Height="38" Margin="0,0,8,0" />
