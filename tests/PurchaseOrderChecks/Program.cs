@@ -258,6 +258,38 @@ internal static class Program
                 "leaving with requested receipt date alone shows unsaved confirmation and keeps the date");
             requestedDateHost.Close();
 
+            var uncommittedOrderDateModel = (PurchaseOrderRegisterViewModel)New(typeof(PurchaseOrderRegisterViewModel), false);
+            var uncommittedOrderDateForm = (F_HattyuRegister)New(typeof(F_HattyuRegister), uncommittedOrderDateModel,
+                (Action)(() => { }), (Func<int, bool, Task>)((_, _) => Task.CompletedTask));
+            var uncommittedOrderDateHost = new Window { Width = 1000, Height = 680, Content = uncommittedOrderDateForm, ShowInTaskbar = false };
+            uncommittedOrderDateHost.Show();
+            Pump();
+            var uncommittedOrderDatePicker = (DatePicker)uncommittedOrderDateForm.FindName("OrderDateInput");
+            uncommittedOrderDatePicker.ApplyTemplate();
+            var uncommittedOrderDateTextBox = (DatePickerTextBox)uncommittedOrderDatePicker.Template.FindName("PART_TextBox", uncommittedOrderDatePicker)!;
+            var uncommittedOrderDateText = DateTime.Today.AddDays(-1).ToString("yyyy/MM/dd");
+            uncommittedOrderDateTextBox.SetCurrentValue(TextBox.TextProperty, uncommittedOrderDateText);
+            Pump();
+            var uncommittedOrderDatePromptShown = false;
+            var uncommittedOrderDateTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(50) };
+            uncommittedOrderDateTimer.Tick += (_, _) =>
+            {
+                var notice = app.Windows.OfType<F_OrderNotice>().FirstOrDefault();
+                if (notice == null) return;
+                uncommittedOrderDateTimer.Stop();
+                uncommittedOrderDatePromptShown = true;
+                notice.DialogResult = false;
+            };
+            uncommittedOrderDateTimer.Start();
+            var uncommittedOrderDateCanNavigate = uncommittedOrderDateForm.TryApproveNavigation();
+            uncommittedOrderDateTimer.Stop();
+            Pump();
+            Check(!uncommittedOrderDateCanNavigate && uncommittedOrderDatePromptShown
+                && uncommittedOrderDateModel.OrderDate == DateTime.Today
+                && uncommittedOrderDatePicker.Text == uncommittedOrderDateText,
+                "uncommitted order date shows discard confirmation and is preserved on return");
+            uncommittedOrderDateHost.Close();
+
             var uncommittedDateModel = (PurchaseOrderRegisterViewModel)New(typeof(PurchaseOrderRegisterViewModel), false);
             typeof(PurchaseOrderRegisterViewModel).GetProperty(nameof(PurchaseOrderRegisterViewModel.SupportsRequestedReceiptDate))!
                 .SetValue(uncommittedDateModel, true);

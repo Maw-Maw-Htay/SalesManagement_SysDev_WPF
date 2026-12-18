@@ -72,15 +72,22 @@ public partial class F_HattyuRegister : UserControl, IDisposable
     public bool TryApproveNavigation()
     {
         if (viewModel.IsSaving) return false;
+        var orderDateText = OrderDateInput.IsLoaded ? OrderDateInput.Text : null;
+        var pendingOrderDate = OrderDateInput.IsLoaded
+            && !DateTextMatchesSelection(OrderDateInput, viewModel.OrderDate);
         var requestedDateText = RequestedReceiptDateInput.IsLoaded ? RequestedReceiptDateInput.Text : null;
         var pendingRequestedDate = RequestedReceiptDateInput.IsLoaded && viewModel.SupportsRequestedReceiptDate
             && !DateTextMatchesSelection(RequestedReceiptDateInput, viewModel.RequestedReceiptDate);
-        if (!viewModel.HasUnsavedChanges && !pendingRequestedDate) return true;
+        if (!viewModel.HasUnsavedChanges && !pendingOrderDate && !pendingRequestedDate) return true;
 
         var canLeave = F_OrderNotice.Confirm(Window.GetWindow(this), "未保存の発注",
             "登録前の発注の入力内容を破棄して画面を離れますか？", "破棄して離れる", "入力に戻る", destructive: true);
-        if (!canLeave && requestedDateText != null)
-            Dispatcher.InvokeAsync(() => RestoreDateText(RequestedReceiptDateInput, requestedDateText), DispatcherPriority.Input);
+        if (!canLeave)
+            Dispatcher.InvokeAsync(() =>
+            {
+                if (orderDateText != null) RestoreDateText(OrderDateInput, orderDateText);
+                if (requestedDateText != null) RestoreDateText(RequestedReceiptDateInput, requestedDateText);
+            }, DispatcherPriority.Input);
         return canLeave;
     }
 
