@@ -94,8 +94,8 @@ internal static class Program
     private static void CheckPermissionsAndHideReason()
     {
         AppSession.Employee = Employee("営業");
-        Check(ShipmentService.CanView && ShipmentService.CanConfirm && ShipmentService.CanHide && !ShipmentService.CanViewHidden,
-            "active sales user can view, confirm and hide shipments in scope");
+        Check(ShipmentService.CanView && ShipmentService.CanConfirm && ShipmentService.CanHide && ShipmentService.CanViewHidden,
+            "active sales user can review hidden shipments subject to owner filtering");
         Check(!ShipmentService.Hide(10, 999, "理由").Succeeded, "unauthorized hide is denied before database access");
         AppSession.Employee = Employee("物流");
         Check(!ShipmentService.CanView && !ShipmentService.CanConfirm && !ShipmentService.CanHide,

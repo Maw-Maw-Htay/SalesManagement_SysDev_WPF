@@ -21,6 +21,7 @@ public static class DatabaseInitializer
         EmployeeSchemaInitializer.EnsureReady(db);
         OrderSchemaInitializer.EnsureReady(db);
         PurchaseSchemaInitializer.EnsureReady(db);
+        SlipHideHistorySchemaInitializer.EnsureLocalDbReady(db);
         SeedMinimumData(db);
         OrderHistoryService.EnsureReady(db);
     }

@@ -144,7 +144,7 @@ public static class ArrivalService
     public static bool CanView => AppSession.Employee is { EmFlag: ActiveFlag }
         && (AppSession.IsAdmin || AppSession.IsSales);
     public static bool CanConfirm => CanView;
-    public static bool CanViewHidden => AppSession.Employee is { EmFlag: ActiveFlag } && AppSession.IsAdmin;
+    public static bool CanViewHidden => CanView;
     public static bool CanHide => CanView;
 
     public static ArrivalDirectory Load()
@@ -156,7 +156,11 @@ public static class ArrivalService
 
         var query = db.TArrivals.AsNoTracking();
         if (!actor!.IsAdministrator)
-            query = query.Where(x => x.SoId == actor.OfficeId && x.ArFlag == ActiveFlag);
+        {
+            var ownHiddenIds = db.Database.SqlQuery<int>($"SELECT h.ArID AS [Value] FROM dbo.T_ArrivalHideHistory h WHERE h.EmID = {actor.EmployeeId} AND NOT EXISTS (SELECT 1 FROM dbo.T_ArrivalHideHistory newer WHERE newer.ArID = h.ArID AND newer.Id > h.Id)").ToArray();
+            query = query.Where(x => x.SoId == actor.OfficeId
+                && (x.ArFlag == ActiveFlag || (x.ArFlag == HiddenFlag && ownHiddenIds.Contains(x.ArId))));
+        }
 
         var rows = query.OrderByDescending(x => x.ArDate).ThenByDescending(x => x.ArId)
             .Select(x => new ArrivalRecord(x.ArId, x.OrId, x.ClId, x.Cl.ClName, x.SoId, x.So.SoName,
@@ -205,7 +209,11 @@ public static class ArrivalService
         EnsureCanView(actor);
         var arrivalQuery = db.TArrivals.AsNoTracking().Where(x => x.ArId == arrivalId);
         if (!actor!.IsAdministrator)
-            arrivalQuery = arrivalQuery.Where(x => x.SoId == actor.OfficeId && x.ArFlag == ActiveFlag);
+        {
+            var ownsHidden = db.Database.SqlQuery<int>($"SELECT h.ArID AS [Value] FROM dbo.T_ArrivalHideHistory h WHERE h.ArID = {arrivalId} AND h.EmID = {actor.EmployeeId} AND NOT EXISTS (SELECT 1 FROM dbo.T_ArrivalHideHistory newer WHERE newer.ArID = h.ArID AND newer.Id > h.Id)").ToArray().Length > 0;
+            arrivalQuery = arrivalQuery.Where(x => x.SoId == actor.OfficeId
+                && (x.ArFlag == ActiveFlag || (x.ArFlag == HiddenFlag && ownsHidden)));
+        }
         var header = arrivalQuery.Select(x => new ArrivalRecord(x.ArId, x.OrId, x.ClId, x.Cl.ClName,
             x.SoId, x.So.SoName, x.EmId, x.Em == null ? "未設定" : x.Em.EmName, x.ArDate,
             x.ArStateFlag, x.ArFlag, x.ArHidden, x.TArrivalDetails.Count(),
@@ -345,6 +353,7 @@ public static class ArrivalService
 
             arrival.ArFlag = HiddenFlag;
             arrival.ArHidden = reason!.Trim();
+            db.Database.ExecuteSqlInterpolated($"INSERT INTO dbo.T_ArrivalHideHistory (ArID, EmID, Reason) VALUES ({arrival.ArId}, {actor.EmployeeId}, {reason!.Trim()})");
             db.SaveChanges();
             transaction.Commit();
             return new(true, "入荷を非表示にしました。入荷・出荷・注文・在庫データは削除・変更していません。", arrivalId);
