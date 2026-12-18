@@ -16,6 +16,7 @@ internal static partial class Program
         {
             OrderId = id, CustomerId = id, Customer = $"顧客{id}",
             OfficeId = 1, Office = "北大阪営業所", OrderDate = date.AddDays(-id),
+            DeliveryDate = id % 7 == 0 ? null : date.AddDays(id % 5 - 2),
             State = id is 1 or 21 || id % 2 == 0 ? "未確定" : "確定済み", ManagementFlag = 0,
             Total = id == 25 ? 100_000m : id * 100m
         }).ToArray();
@@ -27,6 +28,14 @@ internal static partial class Program
         var viewConstructor = typeof(OrderManagementView).GetConstructor(
             BindingFlags.Instance | BindingFlags.NonPublic, null, [typeof(ChumonManagementViewModel)], null)!;
         var view = (OrderManagementView)viewConstructor.Invoke([model]);
+        var ordersGrid = (System.Windows.Controls.DataGrid)view.FindName("OrdersGrid");
+        var orderDateColumn = ordersGrid.Columns.Single(column => Equals(column.Header, "注文日"));
+        var deliveryDateColumn = ordersGrid.Columns.Single(column => Equals(column.Header, "納期"));
+        Check(ordersGrid.Columns.IndexOf(orderDateColumn) < ordersGrid.Columns.IndexOf(deliveryDateColumn)
+            && orderDateColumn.SortMemberPath == nameof(OrderManagementRow.OrderDate)
+            && deliveryDateColumn.SortMemberPath == nameof(OrderManagementRow.DeliveryDate)
+            && orderDateColumn.MinWidth >= 90 && deliveryDateColumn.MinWidth >= 90,
+            "order date and delivery date have separate, sortable columns with readable widths");
         model.IsFiltersExpanded = true;
         var host = new Window { Content = view, Width = 1180, Height = 700, Left = -30000, Top = -30000,
             WindowStyle = WindowStyle.None, ShowInTaskbar = false, ShowActivated = false };
@@ -102,6 +111,58 @@ internal static partial class Program
         Check(!model.HasSelection && model.SelectedCount == 0 && !model.CanConfirm && !model.CanHide
             && rows.All(row => !row.IsSelected),
             "clear selection removes checked orders across every page");
+
+        OrderManagementRow[] ReadAllRows()
+        {
+            var result = new List<OrderManagementRow>();
+            for (var page = 1; page <= model.PageCount; page++)
+            {
+                model.ShowPage(page);
+                result.AddRange(model.Rows);
+            }
+            return result.ToArray();
+        }
+
+        model.SortBy(nameof(OrderManagementRow.OrderDate), System.ComponentModel.ListSortDirection.Ascending);
+        var orderDateAscending = ReadAllRows();
+        Check(orderDateAscending.Select(row => row.OrderId).SequenceEqual(rows
+                .OrderBy(row => row.OrderDate).ThenByDescending(row => row.OrderId).Select(row => row.OrderId))
+            && orderDateColumn.SortDirection == System.ComponentModel.ListSortDirection.Ascending
+            && deliveryDateColumn.SortDirection == null,
+            "order date sorts ascending independently and activates only its header");
+        model.SortBy(nameof(OrderManagementRow.OrderDate), System.ComponentModel.ListSortDirection.Descending);
+        Check(ReadAllRows().Select(row => row.OrderId).SequenceEqual(rows
+                .OrderByDescending(row => row.OrderDate).ThenByDescending(row => row.OrderId).Select(row => row.OrderId)),
+            "order date sorts descending");
+
+        model.SortBy(nameof(OrderManagementRow.DeliveryDate), System.ComponentModel.ListSortDirection.Ascending);
+        var deliveryAscending = ReadAllRows();
+        Check(deliveryAscending.Select(row => row.OrderId).SequenceEqual(rows
+                .OrderBy(row => row.DeliveryDate).ThenByDescending(row => row.OrderId).Select(row => row.OrderId))
+            && deliveryAscending.First().DeliveryDate == null
+            && deliveryDateColumn.SortDirection == System.ComponentModel.ListSortDirection.Ascending
+            && orderDateColumn.SortDirection == null,
+            "delivery date sorts ascending with unset dates first and activates only its header");
+        model.SortBy(nameof(OrderManagementRow.DeliveryDate), System.ComponentModel.ListSortDirection.Descending);
+        var deliveryDescending = ReadAllRows();
+        Check(deliveryDescending.Select(row => row.OrderId).SequenceEqual(rows
+                .OrderByDescending(row => row.DeliveryDate).ThenByDescending(row => row.OrderId).Select(row => row.OrderId))
+            && deliveryDescending.Last().DeliveryDate == null,
+            "delivery date sorts descending with unset dates last");
+
+        var refresh = typeof(ChumonManagementViewModel).GetMethod("Refresh", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        model.CustomerFilter = "顧客2";
+        refresh.Invoke(model, [false]);
+        model.SortBy(nameof(OrderManagementRow.DeliveryDate), System.ComponentModel.ListSortDirection.Ascending);
+        var filteredSortedRows = ReadAllRows();
+        var expectedFilteredRows = rows.Where(row => row.Customer.Contains("顧客2", StringComparison.CurrentCultureIgnoreCase))
+            .OrderBy(row => row.DeliveryDate).ThenByDescending(row => row.OrderId).Select(row => row.OrderId);
+        Check(filteredSortedRows.All(row => row.Customer.Contains("顧客2", StringComparison.CurrentCultureIgnoreCase))
+            && filteredSortedRows.Select(row => row.OrderId).SequenceEqual(expectedFilteredRows)
+            && model.ResultCount == rows.Count(row => row.Customer.Contains("顧客2", StringComparison.CurrentCultureIgnoreCase)),
+            "delivery date sorting preserves the customer search results");
+        model.ClearConditions();
+
         model.PageSize = 10;
         Check(model.PageNumber == 1 && model.PageCount == 3 && model.Rows.Count == 10,
             "changing order page size returns to the first page");
