@@ -23,6 +23,7 @@
     <EmbeddedResource Include="Data\Database\PreparePurchaseSchema.sql" LogicalName="SalesManagement.PreparePurchaseSchema.sql" />
     <EmbeddedResource Include="Data\Database\PrepareInventorySettings.sql" LogicalName="SalesManagement.PrepareInventorySettings.sql" />
     <EmbeddedResource Include="Data\Database\PrepareStockHideHistory.sql" LogicalName="SalesManagement.PrepareStockHideHistory.sql" />
+    <EmbeddedResource Include="Data\Database\PrepareSlipHideHistory.sql" LogicalName="SalesManagement.PrepareSlipHideHistory.sql" />
     <None Update="ProductImages\*.png;ProductImages\*.jpg;ProductImages\*.jpeg"
           CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>

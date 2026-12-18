@@ -105,7 +105,7 @@ internal static class Program
     {
         AppSession.Employee = Employee("営業");
         Check(ArrivalService.CanView && ArrivalService.CanConfirm, "active sales user can view and confirm arrivals");
-        Check(ArrivalService.CanHide && !ArrivalService.CanViewHidden, "sales may hide arrivals in their office");
+        Check(ArrivalService.CanHide && ArrivalService.CanViewHidden, "sales may review hidden arrivals subject to owner filtering");
         Check(!ArrivalService.Hide(10, 999, "理由").Succeeded, "unauthorized hide is denied before database access");
 
         AppSession.Employee = Employee("物流");

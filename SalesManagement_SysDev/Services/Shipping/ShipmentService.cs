@@ -174,7 +174,7 @@ public static class ShipmentService
     public static bool CanView => AppSession.Employee is { EmFlag: ActiveFlag }
         && (AppSession.IsAdmin || AppSession.IsSales);
     public static bool CanConfirm => CanView;
-    public static bool CanViewHidden => AppSession.Employee is { EmFlag: ActiveFlag } && AppSession.IsAdmin;
+    public static bool CanViewHidden => CanView;
     public static bool CanHide => CanView;
 
     public static ShipmentDirectory Load()
@@ -185,7 +185,12 @@ public static class ShipmentService
         EnsureCanView(actor);
 
         var query = db.TShipments.AsNoTracking();
-        if (!actor!.IsAdministrator) query = query.Where(x => x.SoId == actor.OfficeId && x.ShFlag == ActiveFlag);
+        if (!actor!.IsAdministrator)
+        {
+            var ownHiddenIds = db.Database.SqlQuery<int>($"SELECT h.ShID AS [Value] FROM dbo.T_ShipmentHideHistory h WHERE h.EmID = {actor.EmployeeId} AND NOT EXISTS (SELECT 1 FROM dbo.T_ShipmentHideHistory newer WHERE newer.ShID = h.ShID AND newer.Id > h.Id)").ToArray();
+            query = query.Where(x => x.SoId == actor.OfficeId
+                && (x.ShFlag == ActiveFlag || (x.ShFlag == HiddenFlag && ownHiddenIds.Contains(x.ShId))));
+        }
         var rows = query.OrderByDescending(x => x.ShFinishDate).ThenByDescending(x => x.ShId)
             .Select(x => new ShipmentRecord(x.ShId, x.OrId, x.ClId, x.Cl.ClName, x.SoId, x.So.SoName,
                 x.EmId, x.Em == null ? "未設定" : x.Em.EmName, x.ShFinishDate, x.ShStateFlag, x.ShFlag,
@@ -211,7 +216,12 @@ public static class ShipmentService
         var actor = ResolveActor(db, AppSession.Employee!.EmId);
         EnsureCanView(actor);
         var query = db.TShipments.AsNoTracking().Where(x => x.ShId == shipmentId);
-        if (!actor!.IsAdministrator) query = query.Where(x => x.SoId == actor.OfficeId && x.ShFlag == ActiveFlag);
+        if (!actor!.IsAdministrator)
+        {
+            var ownsHidden = db.Database.SqlQuery<int>($"SELECT h.ShID AS [Value] FROM dbo.T_ShipmentHideHistory h WHERE h.ShID = {shipmentId} AND h.EmID = {actor.EmployeeId} AND NOT EXISTS (SELECT 1 FROM dbo.T_ShipmentHideHistory newer WHERE newer.ShID = h.ShID AND newer.Id > h.Id)").ToArray().Length > 0;
+            query = query.Where(x => x.SoId == actor.OfficeId
+                && (x.ShFlag == ActiveFlag || (x.ShFlag == HiddenFlag && ownsHidden)));
+        }
         var shipment = query.Select(x => new ShipmentRecord(x.ShId, x.OrId, x.ClId, x.Cl.ClName,
             x.SoId, x.So.SoName, x.EmId, x.Em == null ? "未設定" : x.Em.EmName, x.ShFinishDate,
             x.ShStateFlag, x.ShFlag, x.ShHidden, x.TShipmentDetails.Count(),
@@ -362,6 +372,7 @@ public static class ShipmentService
                 return Denied(stateError);
             shipment.ShFlag = HiddenFlag;
             shipment.ShHidden = reason!.Trim();
+            db.Database.ExecuteSqlInterpolated($"INSERT INTO dbo.T_ShipmentHideHistory (ShID, EmID, Reason) VALUES ({shipment.ShId}, {actor!.EmployeeId}, {reason!.Trim()})");
             db.SaveChanges();
             transaction.Commit();
             return new(true, "出荷を非表示にしました。出荷・入荷・注文・売上・在庫データは削除・変更していません。");
