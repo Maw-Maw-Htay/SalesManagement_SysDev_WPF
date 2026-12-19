@@ -16,12 +16,6 @@ public partial class PurchaseOrderManagementView : UserControl
     private readonly HashSet<DatePicker> invalidDates = [];
     internal event EventHandler? RegistrationRequested;
 
-    internal async Task RefreshAfterRegistrationAsync(int orderId, bool openDetail)
-    {
-        await viewModel.LoadAsync();
-        if (openDetail) await OpenDetailAsync(orderId);
-    }
-
     public PurchaseOrderManagementView() : this(new PurchaseOrderManagementViewModel()) { }
 
     internal PurchaseOrderManagementView(PurchaseOrderManagementViewModel viewModel)
@@ -36,10 +30,15 @@ public partial class PurchaseOrderManagementView : UserControl
             if (e.Action == NotifyCollectionChangedAction.Add && e.NewStartingIndex == 0)
                 OrdersGrid.ScrollIntoView(e.NewItems![0]);
         };
+        Loaded += (_, _) => RefreshDrafts();
         Unloaded += (_, _) => viewModel.Dispose();
     }
 
-    private async void Reload_Click(object sender, RoutedEventArgs e) => await viewModel.LoadAsync();
+    private async void Reload_Click(object sender, RoutedEventArgs e)
+    {
+        RefreshDrafts();
+        if (!DraftTab.IsChecked) await viewModel.LoadAsync();
+    }
     private void ToggleFilters_Click(object sender, RoutedEventArgs e) => viewModel.ToggleFilters();
     private void ClearConditions_Click(object sender, RoutedEventArgs e)
     {
@@ -61,8 +60,21 @@ public partial class PurchaseOrderManagementView : UserControl
 
     private void UpdateTabs(MenuItem active)
     {
-        foreach (var tab in new[] { AllTab, VisibleTab, WaitingTab, PartialTab, ReceivedTab })
+        foreach (var tab in new[] { AllTab, VisibleTab, WaitingTab, PartialTab, ReceivedTab, DraftTab })
             tab.IsChecked = ReferenceEquals(tab, active);
+        var showingDrafts = ReferenceEquals(active, DraftTab);
+        var officialVisibility = showingDrafts ? Visibility.Collapsed : Visibility.Visible;
+        QuickSearchField.Visibility = officialVisibility;
+        OfficialFilterButton.Visibility = officialVisibility;
+        StatusActions.Visibility = officialVisibility;
+        OfficialListCard.Visibility = officialVisibility;
+        DraftListCard.Visibility = showingDrafts ? Visibility.Visible : Visibility.Collapsed;
+        if (showingDrafts)
+        {
+            viewModel.IsFiltersExpanded = false;
+            OfficialFilterChips.Visibility = Visibility.Collapsed;
+        }
+        else OfficialFilterChips.ClearValue(VisibilityProperty);
     }
 
     private void Previous_Click(object sender, RoutedEventArgs e) => viewModel.GoToPage(viewModel.Page - 1);
@@ -120,7 +132,7 @@ public partial class PurchaseOrderManagementView : UserControl
 
     private void StatusFiltersRow_SizeChanged(object sender, SizeChangedEventArgs e)
     {
-        var wrapActions = e.NewSize.Width < 930;
+        var wrapActions = e.NewSize.Width < 1030;
         Grid.SetRow(StatusActions, wrapActions ? 1 : 0);
         Grid.SetColumn(StatusActions, wrapActions ? 0 : 1);
         Grid.SetColumnSpan(StatusActions, wrapActions ? 2 : 1);

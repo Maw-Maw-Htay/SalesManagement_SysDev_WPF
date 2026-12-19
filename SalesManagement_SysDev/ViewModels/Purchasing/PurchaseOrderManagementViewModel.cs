@@ -501,23 +501,44 @@ public sealed class PurchaseOrderDraftLine : ViewModelBase
     }
 }
 
-public sealed class PurchaseOrderRegisterViewModel : ViewModelBase
+public sealed partial class PurchaseOrderRegisterViewModel : ViewModelBase
 {
-    private string quantityText = "1", feedback = "", productSearchText = "";
+    private string quantityText = "1", feedback = "", productSearchText = "", detailSearch = "", deletionNotice = "";
     private IReadOnlyList<PurchaseMakerOption> makers = [];
     private IReadOnlyList<PurchaseProductOption> products = [];
     private PurchaseMakerOption? selectedMaker;
     private PurchaseProductOption? selectedProduct;
     private IReadOnlyList<(PurchaseOrderDraftLine Line, int Index)> removedLines = [];
-    private readonly DateTime initialDate = DateTime.Today;
+    private DateTime initialDate = DateTime.Today;
     private int? initialMakerId;
     private DateTime? orderDate = DateTime.Today;
     private DateTime? requestedReceiptDate;
-    private bool isLoading = true, isSaving;
+    private bool isLoading = true, isSaving, isRegistrationFlowActive;
     private bool hasDateInputError, hasRequestedReceiptDateInputError, supportsRequestedReceiptDate;
 
     public ObservableCollection<PurchaseOrderDraftLine> Lines { get; } = [];
-    public IReadOnlyList<PurchaseMakerOption> Makers => makers;
+    public IReadOnlyList<PurchaseMakerOption> Makers => Draft?.Form.Maker is { } saved
+        && makers.All(maker => maker.Id != saved.Id) ? [.. makers, saved] : makers;
+    public bool CanChangeMaker => !IsSaving && Lines.Count == 0;
+    public string DetailSearch
+    {
+        get => detailSearch;
+        set
+        {
+            if (!Set(ref detailSearch, value ?? "")) return;
+            Notify(nameof(VisibleLines)); Notify(nameof(VisibleLineCount));
+            Notify(nameof(EmptyDetailTitle)); Notify(nameof(EmptyDetailHint));
+        }
+    }
+    public IReadOnlyList<PurchaseOrderDraftLine> VisibleLines => string.IsNullOrWhiteSpace(DetailSearch)
+        ? Lines.ToArray()
+        : Lines.Where(x => x.Code.Contains(DetailSearch.Trim(), StringComparison.CurrentCultureIgnoreCase)
+            || x.Name.Contains(DetailSearch.Trim(), StringComparison.CurrentCultureIgnoreCase)).ToArray();
+    public int VisibleLineCount => VisibleLines.Count;
+    public string EmptyDetailTitle => Lines.Count == 0 ? "発注明細がありません" : "該当する明細がありません";
+    public string EmptyDetailHint => Lines.Count == 0
+        ? "左側の「商品入力」で商品を選択し、「商品を追加」ボタンで明細に登録してください。"
+        : "商品コード・商品名の検索条件を変更してください。";
     public IReadOnlyList<PurchaseProductOption> AvailableProducts => selectedMaker == null
         ? [] : products.Where(x => x.MakerId == selectedMaker.Id
             && (string.IsNullOrWhiteSpace(ProductSearchText)
@@ -580,13 +601,29 @@ public sealed class PurchaseOrderRegisterViewModel : ViewModelBase
     }
     public string QuantityText { get => quantityText; set { if (Set(ref quantityText, value ?? "")) NotifyRegistrationState(); } }
     public string Feedback { get => feedback; private set => Set(ref feedback, value); }
+    public string DeletionNotice
+    {
+        get => deletionNotice;
+        private set
+        {
+            if (Set(ref deletionNotice, value)) Notify(nameof(HasDeletionNotice));
+        }
+    }
+    public bool HasDeletionNotice => !string.IsNullOrEmpty(DeletionNotice);
     public bool IsLoading { get => isLoading; private set { if (Set(ref isLoading, value)) NotifyRegistrationState(); } }
     public bool IsSaving { get => isSaving; private set { if (Set(ref isSaving, value)) NotifyRegistrationState(); } }
-    public bool HasUnsavedChanges => Lines.Count > 0 || SelectedMaker?.Id != initialMakerId
+    public bool HasUnsavedChanges => Draft is { } saved
+        ? !saved.RegistrationPending && !CaptureDraft(saved.Form.DateText).Matches(saved.Form)
+        : Lines.Count > 0 || removedLines.Count > 0 || SelectedMaker?.Id != initialMakerId
         || OrderDate != initialDate || RequestedReceiptDate != null || HasDateInputError
         || HasRequestedReceiptDateInputError || SelectedProduct != null
         || !string.IsNullOrWhiteSpace(ProductSearchText) || QuantityText != "1";
-    public bool CanCancel => !IsSaving;
+    internal bool IsRegistrationFlowActive
+    {
+        get => isRegistrationFlowActive;
+        set { if (Set(ref isRegistrationFlowActive, value)) NotifyRegistrationState(); }
+    }
+    public bool CanCancel => !IsSaving && !IsRegistrationFlowActive;
     public bool HasInventoryReference => SelectedProduct != null;
     public string InventoryReferenceText => SelectedProduct is { } product
         ? $"現在庫 {product.StockQuantity:N0}　発注点 {product.SafetyStock:N0}\n倉庫到着待ち {product.OutstandingPurchaseQuantity:N0}　棚入れ待ち {product.PendingShelvingQuantity:N0}"
@@ -615,24 +652,60 @@ public sealed class PurchaseOrderRegisterViewModel : ViewModelBase
     public string OfficeName => AppSession.Employee?.So?.SoName ?? "未記録";
     public string OrderNumberNote => "発注番号は登録時にデータベースが採番します。";
     public string AmountNote => "仕入単価・発注金額は未記録";
-    public string ValidationMessage => IsLoading ? "商品・メーカーを読み込んでいます…"
+    public string ValidationMessage => Draft?.RegistrationPending == true ? PurchaseDraftStore.PendingMessage
+        : IsLoading ? "商品・メーカーを読み込んでいます…"
         : IsSaving ? "発注を登録しています…"
-        : SelectedMaker == null ? "メーカーを選択してください。"
-        : HasDateInputError || OrderDate == null ? "発注日を正しく入力してください。"
+        : !PurchaseOrderService.CanRegister ? "発注を登録する権限がありません。"
+        : SelectedMaker == null ? "仕入先（メーカー）を選択してください。"
+        : HasDateInputError || OrderDate.GetValueOrDefault() == default ? "発注日を正しく入力してください。"
         : HasRequestedReceiptDateInputError ? "入庫希望日を正しく入力してください。"
         : Lines.Count == 0 ? "商品と正の発注数量を入力して明細に追加してください。"
         : Lines.Any(x => x.Quantity <= 0) ? "各明細の発注数量を1以上の整数で入力してください。"
         : Lines.Any(x => x.Product.MakerId != SelectedMaker.Id) ? "仕入先と異なる商品を明細から削除してください。"
+        : HasUnavailableDraftItems ? "利用できない仕入先・商品を確認し、該当する明細を取り除いてください。"
         : "登録内容を確認できます。";
-    public bool CanAddLine => !IsLoading && !IsSaving && SelectedMaker != null && SelectedProduct != null
-        && SelectedProduct.MakerId == SelectedMaker.Id && int.TryParse(QuantityText, out var quantity) && quantity > 0
-        && Lines.All(x => x.Product.Id != SelectedProduct.Id);
+    private PurchaseOrderDraftLine? SelectedProductLine => SelectedProduct is { } product
+        ? Lines.FirstOrDefault(line => line.Product.Id == product.Id)
+        : null;
+
+    internal string SupplierSelectionError => SelectedMaker == null
+        ? "仕入先（メーカー）を選択してください。" : "";
+
+    internal string ProductSelectionError => SelectedProduct == null || SelectedProduct.Id <= 0
+        ? "商品を選択してください。"
+        : SelectedProduct.MakerId != SelectedMaker?.Id
+            ? "選択した仕入先（メーカー）の商品を選択してください。" : "";
+
+    internal string AddQuantityError
+    {
+        get
+        {
+            if (!RegistrationQuantity.TryParse(QuantityText, out var quantity))
+                return "発注数量は1以上の整数を入力してください。";
+            if (SelectedProductLine is not { } existing) return "";
+            if (existing.Quantity < 1) return "加算する前に明細の数量を1以上の整数に修正してください。";
+            return quantity > int.MaxValue - existing.Quantity ? "加算後の発注数量が上限を超えます。" : "";
+        }
+    }
+
+    private string AddLineError => SupplierSelectionError.Length > 0 ? SupplierSelectionError
+        : ProductSelectionError.Length > 0 ? ProductSelectionError
+        : AddQuantityError;
+
+    public string AddLineGuidance => AddLineError.Length > 0 ? AddLineError
+        : SelectedProductLine != null ? "この商品は既に明細に登録されています。再度追加すると数量を加算します。"
+        : $"{SelectedProduct!.Name}を選択中です。";
+    public string AddLineSuccess { get; private set; } = "";
+    public bool CanAddLine => !IsLoading && CanEditForm && AddLineError.Length == 0;
     public bool CanRegister => !IsLoading && !IsSaving && PurchaseOrderService.CanRegister && SelectedMaker != null
-        && !HasDateInputError && OrderDate != null && !HasRequestedReceiptDateInputError
-        && Lines.Count > 0 && Lines.All(x => x.Quantity > 0 && x.Product.MakerId == SelectedMaker.Id);
+        && !HasDateInputError && OrderDate.GetValueOrDefault() != default && !HasRequestedReceiptDateInputError
+        && Lines.Count > 0 && Lines.All(x => x.Quantity > 0 && x.Product.MakerId == SelectedMaker.Id)
+        && Draft?.RegistrationPending != true && !HasUnavailableDraftItems;
+    public bool CanStartRegistration => !IsRegistrationFlowActive && CanRegister;
     public bool CanUndoRemove => !IsSaving && removedLines.Count > 0
         && removedLines.All(removed => removed.Line.Product.MakerId == SelectedMaker?.Id)
         && removedLines.All(removed => Lines.All(x => x.Product.Id != removed.Line.Product.Id));
+    public bool CanRemoveAllLines => !IsSaving && Lines.Count > 0;
     public RelayCommand AddLineCommand { get; }
     public RelayCommand RemoveLineCommand { get; }
     public RelayCommand RemoveAllLinesCommand { get; }
@@ -646,7 +719,13 @@ public sealed class PurchaseOrderRegisterViewModel : ViewModelBase
         RemoveLineCommand = new RelayCommand(RemoveLine, parameter => !IsSaving && parameter is PurchaseOrderDraftLine);
         RemoveAllLinesCommand = new RelayCommand(RemoveAllLines, () => !IsSaving && Lines.Count > 0);
         UndoRemoveCommand = new RelayCommand(UndoRemove, () => CanUndoRemove);
-        Lines.CollectionChanged += (_, _) => { Notify(nameof(TotalLineCount)); Notify(nameof(TotalQuantity)); NotifyRegistrationState(); };
+        Lines.CollectionChanged += (_, _) =>
+        {
+            Notify(nameof(TotalLineCount)); Notify(nameof(TotalQuantity));
+            Notify(nameof(VisibleLines)); Notify(nameof(VisibleLineCount));
+            Notify(nameof(EmptyDetailTitle)); Notify(nameof(EmptyDetailHint));
+            NotifyRegistrationState();
+        };
         if (loadOnCreate) _ = LoadCatalogAsync();
         else IsLoading = false;
     }
@@ -674,17 +753,33 @@ public sealed class PurchaseOrderRegisterViewModel : ViewModelBase
             Feedback = ex is UnauthorizedAccessException ? ex.Message
                 : "メーカー・商品を読み込めませんでした。データベースの接続状態を確認してください。";
         }
-        finally { IsLoading = false; }
+        finally
+        {
+            if (Draft is { } draft) RestoreDraft(draft.Form);
+            IsLoading = false;
+        }
     }
 
     public void ClearFeedback() => Feedback = "";
 
     public void AddSelectedLine()
     {
-        if (!CanAddLine || SelectedProduct == null || !int.TryParse(QuantityText, out var quantity)) return;
-        var line = new PurchaseOrderDraftLine(SelectedProduct, quantity);
-        line.PropertyChanged += LineChanged;
-        Lines.Add(line);
+        if (!CanAddLine || SelectedProduct == null || !RegistrationQuantity.TryParse(QuantityText, out var quantity)) return;
+        var product = SelectedProduct;
+        if (SelectedProductLine is { } existing)
+        {
+            var total = existing.Quantity + quantity;
+            existing.QuantityText = total.ToString(CultureInfo.CurrentCulture);
+            AddLineSuccess = $"{product.Name}の発注数量に{quantity:N0}個を加算しました。（合計：{total:N0}個）";
+        }
+        else
+        {
+            var line = new PurchaseOrderDraftLine(product, quantity);
+            line.PropertyChanged += LineChanged;
+            Lines.Add(line);
+            AddLineSuccess = $"{product.Name}を発注明細に追加しました。";
+        }
+        Notify(nameof(AddLineSuccess));
         Feedback = "";
         SelectedProduct = null;
         ProductSearchText = "";
@@ -700,6 +795,7 @@ public sealed class PurchaseOrderRegisterViewModel : ViewModelBase
         removedLines = [(line, index)];
         line.PropertyChanged -= LineChanged;
         Lines.RemoveAt(index);
+        DeletionNotice = "発注明細から削除しました。";
     }
 
     private void RemoveAllLines()
@@ -708,6 +804,7 @@ public sealed class PurchaseOrderRegisterViewModel : ViewModelBase
         removedLines = Lines.Select((line, index) => (Line: line, Index: index)).ToArray();
         foreach (var removed in removedLines) removed.Line.PropertyChanged -= LineChanged;
         Lines.Clear();
+        DeletionNotice = "発注明細をすべて削除しました。";
     }
 
     private void UndoRemove()
@@ -719,6 +816,8 @@ public sealed class PurchaseOrderRegisterViewModel : ViewModelBase
             Lines.Insert(Math.Min(removed.Index, Lines.Count), removed.Line);
         }
         removedLines = [];
+        DeletionNotice = "";
+        NotifyRegistrationState();
     }
 
     private void LineChanged(object? sender, PropertyChangedEventArgs e)
@@ -728,19 +827,54 @@ public sealed class PurchaseOrderRegisterViewModel : ViewModelBase
         NotifyRegistrationState();
     }
 
-    public async Task<PurchaseOperationResult> RegisterAsync()
+    internal string? GetRegistrationError() => !CanRegister || SelectedMaker == null
+        ? ValidationMessage
+        : PurchaseOrderService.ValidateRegistration(SelectedMaker.Id, OrderDate, BuildRegistrationLines());
+
+    private PurchaseLineInput[] BuildRegistrationLines() =>
+        Lines.Select(x => new PurchaseLineInput(x.Product.Id, x.Quantity)).ToArray();
+
+    internal void ResetAfterRegistration()
+    {
+        SetDraft(null);
+        foreach (var line in Lines) line.PropertyChanged -= LineChanged;
+        removedLines = [];
+        Lines.Clear();
+        initialDate = DateTime.Today;
+        initialMakerId = makers.Count == 1 ? makers[0].Id : null;
+        SelectedMaker = initialMakerId.HasValue ? makers[0] : null;
+        OrderDate = initialDate;
+        RequestedReceiptDate = null;
+        HasDateInputError = false;
+        HasRequestedReceiptDateInputError = false;
+        SelectedProduct = null;
+        ProductSearchText = "";
+        DetailSearch = "";
+        QuantityText = "1";
+        DeletionNotice = "";
+        AddLineSuccess = "";
+        Notify(nameof(AddLineSuccess));
+        Feedback = "";
+        NotifyRegistrationState();
+    }
+
+    public Task<PurchaseOperationResult> RegisterAsync() => RegisterAsync(null);
+
+    internal async Task<PurchaseOperationResult> RegisterAsync(string? dateText)
     {
         if (!CanRegister || SelectedMaker == null)
             return new(false, null, ValidationMessage);
-        var input = Lines.Select(x => new PurchaseLineInput(x.Product.Id, x.Quantity)).ToArray();
+        var input = BuildRegistrationLines();
         if (PurchaseOrderService.ValidateRegistration(SelectedMaker.Id, OrderDate, input) is { } validation)
             return new(false, null, validation);
         IsSaving = true;
         Feedback = "発注を登録しています…";
         try
         {
-            var result = await Task.Run(() => PurchaseOrderService.Register(
-                AppSession.Employee!.EmId, SelectedMaker.Id, OrderDate, input, RequestedReceiptDate));
+            var result = Draft is { } draft
+                ? await RegisterDraftAsync(draft, input, dateText)
+                : await Task.Run(() => PurchaseOrderService.Register(
+                    AppSession.Employee!.EmId, SelectedMaker.Id, OrderDate, input, RequestedReceiptDate));
             Feedback = result.Message;
             return result;
         }
@@ -757,7 +891,11 @@ public sealed class PurchaseOrderRegisterViewModel : ViewModelBase
 
     private void NotifyRegistrationState()
     {
-        Notify(nameof(HasUnsavedChanges)); Notify(nameof(ValidationMessage)); Notify(nameof(CanAddLine)); Notify(nameof(CanRegister)); Notify(nameof(CanCancel));
+        Notify(nameof(AddLineGuidance));
+        Notify(nameof(CanEditForm));
+        Notify(nameof(CanSaveDraft));
+        Notify(nameof(CanStartRegistration));
+        Notify(nameof(HasUnsavedChanges)); Notify(nameof(ValidationMessage)); Notify(nameof(CanAddLine)); Notify(nameof(CanRegister)); Notify(nameof(CanCancel)); Notify(nameof(CanChangeMaker)); Notify(nameof(CanRemoveAllLines));
         AddLineCommand?.Refresh(); RemoveLineCommand?.Refresh(); RemoveAllLinesCommand?.Refresh(); UndoRemoveCommand?.Refresh();
     }
 }

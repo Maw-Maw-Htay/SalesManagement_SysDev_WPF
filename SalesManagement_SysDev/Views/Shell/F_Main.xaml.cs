@@ -346,7 +346,7 @@ public partial class F_Main : Window
         DisposeOrderRegistrationIfLeaving(view);
         Title = title;
         var isOrderPage = title is "受注管理" or "受注履歴";
-        var isOrderEntryPage = title is "受注登録" or "受注更新";
+        var isOrderEntryPage = title is "受注登録" or "受注更新" or "発注登録";
         mainHeaderTitle.Text = title;
         ApplyStandardHeaderStyle();
         if (view is F_Product { Content: ProductManagementView product } && ProductService.CanEdit)
@@ -369,6 +369,7 @@ public partial class F_Main : Window
         }
         if (view is F_Hattyu { Content: PurchaseOrderManagementView purchase } && PurchaseOrderService.CanRegister)
         {
+            purchase.DraftRequested += OpenPurchaseDraft;
             purchaseHeaderRegisterButton.Visibility = Visibility.Visible;
             PlaceRegistrationButton((ContentControl)purchase.FindName("RegistrationActionHost"), purchaseHeaderRegisterButton);
         }
@@ -444,19 +445,28 @@ public partial class F_Main : Window
 
     private void OpenPurchaseRegistration_Click(object sender, RoutedEventArgs e)
     {
-        if (pageHost.Content is not F_Hattyu { Content: PurchaseOrderManagementView purchase }) return;
+        OpenPurchaseRegistration();
+    }
+
+    private void OpenPurchaseDraft(PurchaseDraftSnapshot draft) => OpenPurchaseRegistration(draft);
+
+    private void OpenPurchaseRegistration(PurchaseDraftSnapshot? draft = null)
+    {
+        if (pageHost.Content is not F_Hattyu { Content: PurchaseOrderManagementView }) return;
         if (!PurchaseOrderService.CanRegister || activePurchaseRegistration != null) return;
-        activePurchaseRegistration = new F_HattyuRegister(new PurchaseOrderRegisterViewModel(),
-            () => ShowPurchaseList(), async (orderId, openDetail) =>
-        {
-            var refreshedPurchase = ShowPurchaseList();
-            if (refreshedPurchase != null) await refreshedPurchase.RefreshAfterRegistrationAsync(orderId, openDetail);
-        });
+        var model = draft == null ? new PurchaseOrderRegisterViewModel() : new PurchaseOrderRegisterViewModel(draft);
+        activePurchaseRegistration = new F_HattyuRegister(model, draft == null ? ShowPurchaseList : ShowPurchaseDraftList, ShowPurchaseList);
         activePurchaseRegistrationView = activePurchaseRegistration.DetachView();
         ShowBusinessView("発注登録", activePurchaseRegistrationView);
     }
 
-    private PurchaseOrderManagementView? ShowPurchaseList()
+    private void ShowPurchaseDraftList()
+    {
+        ShowPurchaseList();
+        if (pageHost.Content is F_Hattyu { Content: PurchaseOrderManagementView purchase }) purchase.ShowDrafts();
+    }
+
+    private void ShowPurchaseList()
     {
         if (activePurchaseRegistration != null)
         {
@@ -465,7 +475,6 @@ public partial class F_Main : Window
             activePurchaseRegistrationView = null;
         }
         ShowListPage(() => new F_Hattyu());
-        return (activeListPage as F_Hattyu)?.Content as PurchaseOrderManagementView;
     }
 
     internal void ShowOrderRegistration(OrderDraftSnapshot? draft = null)

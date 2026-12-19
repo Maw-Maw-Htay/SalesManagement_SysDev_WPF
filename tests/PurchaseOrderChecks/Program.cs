@@ -1,11 +1,15 @@
 using System.IO;
 using System.Reflection;
 using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Automation.Peers;
+using System.Windows.Automation.Provider;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Documents;
 using System.Windows.Media;
 using System.Windows.Threading;
+using Microsoft.EntityFrameworkCore;
 using SalesManagement_SysDev;
 
 internal static class Program
@@ -17,6 +21,11 @@ internal static class Program
     {
         try
         {
+            if (args.Contains("--register-demo"))
+            {
+                CheckDemoRegistration(args);
+                return 0;
+            }
             if (args.Contains("--read-db"))
             {
                 CheckDatabase(int.Parse(args[^1]));
@@ -229,6 +238,28 @@ internal static class Program
             }
             registerModel.ProductSearchText = "";
             registerModel.AddSelectedLine();
+            Check(!registerModel.CanChangeMaker && registerModel.Lines[0].Product.MakerId == registerModel.SelectedMaker?.Id,
+                "adding a product locks the order to its maker");
+            Check(registerModel.AddLineSuccess == $"{item.Name}を発注明細に追加しました。"
+                && !registerModel.AddLineCommand.CanExecute(null) && registerModel.SelectedProduct == null
+                && registerModel.ProductSearchText == "" && !registerModel.HasInventoryReference,
+                "new product addition clears the selection, search and inventory reference");
+            registerModel.SelectedProduct = item with { StockQuantity = 0 };
+            registerModel.QuantityText = "0";
+            Check(!registerModel.AddLineCommand.CanExecute(null)
+                && registerModel.AddLineGuidance == "発注数量は1以上の整数を入力してください。", "invalid quantity shows inline guidance");
+            registerModel.QuantityText = int.MaxValue.ToString();
+            Check(!registerModel.AddLineCommand.CanExecute(null), "adding to an existing row cannot overflow the quantity");
+            registerModel.QuantityText = "5";
+            Check(registerModel.AddLineCommand.CanExecute(null) && registerModel.AddLineGuidance.Contains("数量を加算します"),
+                "a duplicate product with zero stock and valid quantity can be added");
+            registerModel.AddLineCommand.Execute(null);
+            Check(registerModel.TotalLineCount == 1 && registerModel.TotalQuantity == 6 && registerModel.QuantityText == "1"
+                && registerModel.AddLineSuccess == $"{item.Name}の発注数量に5個を加算しました。（合計：6個）",
+                "duplicate addition merges by product ID, updates the total and resets quantity");
+            registerModel.SelectedProduct = item with { Id = 3, MakerId = 2, Name = "別メーカー商品" };
+            Check(!registerModel.CanAddLine, "a product from another maker cannot be added");
+            registerModel.SelectedProduct = null;
             registerModel.Lines[0].QuantityText = "0";
             Check(!registerModel.CanRegister, "Registration blocks invalid direct line editing");
             registerModel.Lines[0].QuantityText = "27";
@@ -237,7 +268,7 @@ internal static class Program
             var requestedDate = DateTime.Today.AddDays(7);
             requestedDateOnly.RequestedReceiptDate = requestedDate;
             var requestedDateForm = (F_HattyuRegister)New(typeof(F_HattyuRegister), requestedDateOnly,
-                (Action)(() => { }), (Func<int, bool, Task>)((_, _) => Task.CompletedTask));
+                (Action)(() => { }));
             var requestedDateHost = new Window { Width = 1000, Height = 680, Content = requestedDateForm, ShowInTaskbar = false };
             requestedDateHost.Show();
             Pump();
@@ -258,52 +289,6 @@ internal static class Program
                 "leaving with requested receipt date alone shows unsaved confirmation and keeps the date");
             requestedDateHost.Close();
 
-            var uncommittedDateModel = (PurchaseOrderRegisterViewModel)New(typeof(PurchaseOrderRegisterViewModel), false);
-            typeof(PurchaseOrderRegisterViewModel).GetProperty(nameof(PurchaseOrderRegisterViewModel.SupportsRequestedReceiptDate))!
-                .SetValue(uncommittedDateModel, true);
-            var uncommittedDateForm = (F_HattyuRegister)New(typeof(F_HattyuRegister), uncommittedDateModel,
-                (Action)(() => { }), (Func<int, bool, Task>)((_, _) => Task.CompletedTask));
-            var uncommittedDateHost = new Window { Width = 1000, Height = 680, Content = uncommittedDateForm, ShowInTaskbar = false };
-            uncommittedDateHost.Show();
-            Pump();
-            var uncommittedDatePicker = (DatePicker)uncommittedDateForm.FindName("RequestedReceiptDateInput");
-            uncommittedDatePicker.ApplyTemplate();
-            var uncommittedDateTextBox = (DatePickerTextBox)uncommittedDatePicker.Template.FindName("PART_TextBox", uncommittedDatePicker)!;
-            var uncommittedDateText = requestedDate.ToString("yyyy/MM/dd");
-            uncommittedDateTextBox.SetCurrentValue(TextBox.TextProperty, uncommittedDateText);
-            Pump();
-            var uncommittedDatePromptShown = false;
-            var uncommittedDateTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(50) };
-            uncommittedDateTimer.Tick += (_, _) =>
-            {
-                var notice = app.Windows.OfType<F_OrderNotice>().FirstOrDefault();
-                if (notice == null) return;
-                uncommittedDateTimer.Stop();
-                uncommittedDatePromptShown = true;
-                notice.DialogResult = false;
-            };
-            uncommittedDateTimer.Start();
-            var uncommittedDateCanNavigate = uncommittedDateForm.TryApproveNavigation();
-            uncommittedDateTimer.Stop();
-            Pump();
-            Check(!uncommittedDateCanNavigate && uncommittedDatePromptShown
-                && uncommittedDateModel.RequestedReceiptDate == null
-                && uncommittedDatePicker.Text == uncommittedDateText,
-                "uncommitted requested receipt date shows discard confirmation and is preserved on return");
-
-            var validationProduct = new PurchaseProductOption(9, 9, "P-0009", "確認商品", "仕入先", 0, 0, 0);
-            typeof(PurchaseOrderRegisterViewModel).GetField("products", BindingFlags.Instance | BindingFlags.NonPublic)!
-                .SetValue(uncommittedDateModel, new[] { validationProduct });
-            uncommittedDateModel.SelectedMaker = new PurchaseMakerOption(9, "仕入先");
-            uncommittedDateModel.SelectedProduct = validationProduct;
-            uncommittedDateModel.AddSelectedLine();
-            uncommittedDateModel.HasRequestedReceiptDateInputError = false;
-            ((Button)uncommittedDateForm.FindName("RegisterButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            Pump();
-            Check(uncommittedDateModel.HasRequestedReceiptDateInputError && !uncommittedDateModel.CanRegister
-                && uncommittedDateModel.ValidationMessage.Contains("入庫希望日を正しく入力"),
-                "registration rejects requested receipt date text that differs from the committed date");
-            uncommittedDateHost.Close();
 
             registerModel.RemoveLineCommand.Execute(registerModel.Lines[0]);
             registerModel.UndoRemoveCommand.Execute(null);
@@ -317,17 +302,131 @@ internal static class Program
             registerModel.UndoRemoveCommand.Execute(null);
             Check(registerModel.Lines.Count == 2 && registerModel.Lines[0].Product.Id == 1 && registerModel.Lines[1].Product.Id == 2,
                 "bulk undo restores every line in its original order");
-            var register = (F_HattyuRegister)New(typeof(F_HattyuRegister), registerModel, (Action)(() => { }), (Func<int, bool, Task>)((_, _) => Task.CompletedTask));
+            registerModel.DetailSearch = "P-0002";
+            Check(registerModel.VisibleLineCount == 1 && registerModel.TotalLineCount == 2 && registerModel.TotalQuantity == 3,
+                "detail search filters display without changing the order totals");
+            registerModel.DetailSearch = "";
+            registerModel.SelectedProduct = null;
+            registerModel.ProductSearchText = "";
+            var register = (F_HattyuRegister)New(typeof(F_HattyuRegister), registerModel, (Action)(() => { }));
             register.Width = 1000; register.Height = 680;
             var registerHost = new Window { Width = 1030, Height = 700, Content = register, ShowInTaskbar = false };
             registerHost.Show();
             Pump();
+            var addProduct = Descendants<Button>(register).Single(x => Equals(x.Content, "＋ 商品を追加"));
+            var productInput = (ComboBox)register.FindName("ProductInput");
+            var productError = (TextBlock)register.FindName("ProductAddError");
+            Check(addProduct.IsEnabled && productError.Visibility == Visibility.Collapsed,
+                "add stays enabled and the product error is hidden before a click");
+            addProduct.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Check(productError.IsVisible && productError.Text == "商品を選択してください。"
+                && Validation.GetHasError(productInput) && registerModel.TotalQuantity == 3,
+                "clicking add marks the product field invalid and preserves the details");
+            productInput.SetCurrentValue(Selector.SelectedItemProperty, registerModel.AvailableProducts.First());
+            Pump();
+            Check(productError.Visibility == Visibility.Collapsed && !Validation.GetHasError(productInput),
+                "selecting a product clears the inline field error");
+            registerModel.QuantityText = "";
+            addProduct.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Check(((TextBlock)register.FindName("QuantityAddError")).Text == "発注数量は1以上の整数を入力してください。"
+                && registerModel.TotalQuantity == 3, "clicking add with invalid quantity preserves the details");
+            var selectedMaker = registerModel.SelectedMaker;
+            var existingLine = registerModel.Lines[0];
+            var originalLineQuantity = existingLine.QuantityText;
+            registerModel.QuantityText = "5";
+            productInput.IsDropDownOpen = true;
+            addProduct.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Pump();
+            var placeholder = (TextBlock)register.FindName("ProductSearchPlaceholder");
+            Check(registerModel.Lines.Count == 2 && registerModel.TotalQuantity == 8 && registerModel.QuantityText == "1"
+                && registerModel.SelectedMaker == selectedMaker && productInput.SelectedItem == null
+                && productInput.Text == "" && !productInput.IsDropDownOpen && placeholder.IsVisible && addProduct.IsEnabled,
+                "adding a reselected product merges its quantity and resets the visible product input");
+            addProduct.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Check(productError.IsVisible && Validation.GetHasError(productInput) && registerModel.TotalQuantity == 8,
+                "a second click without selecting a product leaves the quantities unchanged");
+            productInput.SetCurrentValue(Selector.SelectedItemProperty, registerModel.AvailableProducts.First());
+            Pump();
+            Check(!productError.IsVisible && !Validation.GetHasError(productInput),
+                "selecting an existing product again clears the field error");
+            existingLine.QuantityText = originalLineQuantity;
+            registerModel.QuantityText = "1";
             Check(Descendants<DataGrid>(register).Single().IsReadOnly, "Registration entry loads with a controlled line template");
             var entryTitles = Descendants<TextBlock>(register).Where(t => Equals(t.Text, "発注情報") || Equals(t.Text, "発注明細")).ToArray();
             var registerButton = (Button)register.FindName("RegisterButton");
-            var dateInput = (DatePicker)register.FindName("RequestedReceiptDateInput");
             Check(entryTitles.Length == 2 && entryTitles.All(t => t.IsVisible && t.TranslatePoint(new Point(), register).Y < registerButton.TranslatePoint(new Point(), register).Y)
-                && dateInput.IsVisible, "Purchase information, lines and requested receipt date appear above the footer");
+                && register.FindName("RequestedReceiptDateInput") == null
+                && Descendants<QuantityUpDown>(register).Any(), "Purchase information, lines and quantity control appear above the footer");
+            Check(Descendants<ComboBox>(register).Count(x => AutomationProperties.GetName(x) == "仕入先") == 1
+                && Descendants<ComboBox>(register).All(x => AutomationProperties.GetName(x) != "メーカー"),
+                "purchase maker is selected once in the information panel");
+            (bool Prompted, string Title, string Message, bool SafeDefault) RunDeletePrompt(Button button, bool? confirm)
+            {
+                var prompted = false;
+                var title = "";
+                var message = "";
+                var safeDefault = false;
+                var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(40) };
+                timer.Tick += (_, _) =>
+                {
+                    var notice = app.Windows.OfType<F_OrderNotice>().FirstOrDefault(x => x.IsVisible);
+                    if (notice == null) return;
+                    timer.Stop();
+                    prompted = true;
+                    var prompt = (OrderNoticeViewModel)notice.DataContext;
+                    title = prompt.Title;
+                    message = prompt.Message;
+                    var cancel = Descendants<Button>(notice).First(x => Equals(x.Content, "キャンセル"));
+                    var delete = Descendants<Button>(notice).First(x => Equals(x.Content, "削除する") || Equals(x.Content, "すべて削除する"));
+                    safeDefault = cancel.IsDefault && cancel.IsCancel && !delete.IsDefault
+                        && notice.InputBindings.OfType<System.Windows.Input.KeyBinding>()
+                            .Any(x => x.Key == System.Windows.Input.Key.Escape);
+                    if (confirm.HasValue) notice.DialogResult = confirm.Value;
+                    else prompt.CloseCommand.Execute(null);
+                };
+                timer.Start();
+                button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                timer.Stop();
+                Pump();
+                return (prompted, title, message, safeDefault);
+            }
+            var singleDelete = Descendants<Button>(register)
+                .First(x => AutomationProperties.GetName(x) == "明細を削除");
+            var originalQuantity = registerModel.TotalQuantity;
+            var cancelledSingle = RunDeletePrompt(singleDelete, false);
+            Check(cancelledSingle.Prompted && cancelledSingle.SafeDefault && cancelledSingle.Title == "明細の削除確認"
+                && cancelledSingle.Message.Contains(registerModel.Lines[0].Name)
+                && cancelledSingle.Message.Contains(registerModel.Lines[0].Code)
+                && registerModel.Lines.Count == 2 && registerModel.TotalQuantity == originalQuantity,
+                "single delete cancellation preserves both details and shows actual product information");
+            var closedSingle = RunDeletePrompt(singleDelete, null);
+            Check(closedSingle.Prompted && registerModel.Lines.Count == 2 && registerModel.TotalQuantity == originalQuantity,
+                "closing delete confirmation leaves the form unchanged");
+            var confirmedSingle = RunDeletePrompt(singleDelete, true);
+            Check(confirmedSingle.Prompted && registerModel.Lines.Count == 1
+                && registerModel.TotalQuantity == originalQuantity - 2
+                && registerModel.DeletionNotice == "発注明細から削除しました。",
+                "confirmed single delete updates details, quantity and inline notice");
+            registerModel.UndoRemoveCommand.Execute(null);
+            Check(registerModel.Lines.Count == 2 && registerModel.TotalQuantity == originalQuantity
+                && !registerModel.HasDeletionNotice, "inline undo restores one deleted detail");
+            var bulkDelete = (Button)register.FindName("RemoveAllButton");
+            var cancelledBulk = RunDeletePrompt(bulkDelete, false);
+            Check(cancelledBulk.Prompted && cancelledBulk.SafeDefault && cancelledBulk.Title == "すべて削除の確認"
+                && cancelledBulk.Message.Contains("削除対象：2品目 / 合計数量 3個")
+                && registerModel.Lines.Count == 2 && registerModel.TotalQuantity == originalQuantity,
+                "bulk delete cancellation preserves details and shows actual totals");
+            var confirmedBulk = RunDeletePrompt(bulkDelete, true);
+            Check(confirmedBulk.Prompted && registerModel.Lines.Count == 0 && registerModel.TotalQuantity == 0
+                && registerModel.DeletionNotice == "発注明細をすべて削除しました。"
+                && !bulkDelete.IsEnabled && registerModel.HasUnsavedChanges,
+                "confirmed bulk delete updates totals and remains an unsaved change");
+            Check(!RunDeletePrompt(bulkDelete, true).Prompted && registerModel.Lines.Count == 0,
+                "empty detail list does not open another bulk delete confirmation");
+            registerModel.UndoRemoveCommand.Execute(null);
+            registerModel.Lines[0].QuantityText = "5";
+            Check(registerModel.Lines.Count == 2 && registerModel.TotalQuantity == 6
+                && registerModel.CanRegister, "bulk undo restores editable details and recalculates quantity");
             registerModel.RemoveAllLinesCommand.Execute(null);
             registerModel.QuantityText = "12";
             registerModel.OrderDate = DateTime.Today.AddDays(-1);
@@ -427,6 +526,298 @@ internal static class Program
         preview.Title = "発注書 PDF 出力テスト";
         preview.Closed += (_, _) => app.Shutdown();
         app.Run(preview);
+    }
+
+    private static void CheckDemoRegistration(string[] args)
+    {
+        if (!args.Contains("--demo-database", StringComparer.Ordinal))
+            throw new InvalidOperationException("--register-demo requires --demo-database.");
+        using var db = new SalesManagementContext();
+        db.Database.OpenConnection();
+        Check(db.Database.GetDbConnection().Database == "SalesManagement_Demo", "connected to the demo catalog");
+        AppSession.Employee = db.MEmployees.Include(x => x.Po).Include(x => x.So).Single(x => x.EmId == 9101);
+
+        var app = CreateApplication();
+        var shell = new F_Main();
+        shell.Show();
+        const BindingFlags instancePrivate = BindingFlags.Instance | BindingFlags.NonPublic;
+        typeof(F_Main).GetMethod("ShowPurchaseList", instancePrivate)!.Invoke(shell, null);
+        typeof(F_Main).GetMethod("OpenPurchaseRegistration_Click", instancePrivate)!
+            .Invoke(shell, [shell, new RoutedEventArgs()]);
+        var pageHost = (ContentControl)shell.FindName("pageHost");
+        var view = (F_HattyuRegister)pageHost.Content;
+        var model = (PurchaseOrderRegisterViewModel)view.DataContext;
+        WaitFor(() => !model.IsLoading, "load real product catalog");
+        var draftStore = PurchaseDraftStore.ForCurrentEmployee();
+        var originalDraftCount = draftStore.List().Count;
+        var originalOrderCount = db.THattyus.Count();
+        var emptyDraft = SaveDraftThroughView(view, app);
+        Check(emptyDraft.Form.Lines.Count == 0 && draftStore.List().Count == originalDraftCount + 1
+            && db.THattyus.Count() == originalOrderCount,
+            "an incomplete purchase saves on the device");
+        var add = Descendants<Button>(view).Single(x => Equals(x.Content, "＋ 商品を追加"));
+        Check(add.IsEnabled, "add is clickable without product selection");
+        var supplier = Descendants<ComboBox>(view).Single(x => AutomationProperties.GetName(x) == "仕入先");
+        supplier.SetCurrentValue(Selector.SelectedItemProperty, model.Makers.First());
+        Pump();
+        var productPicker = Descendants<ComboBox>(view).Single(x => AutomationProperties.GetName(x) == "商品を検索・選択");
+        var product = model.AvailableProducts.First();
+        productPicker.SetCurrentValue(Selector.SelectedItemProperty, product);
+        Pump();
+        var navy = (SolidColorBrush)view.FindResource("ThemeOrderEntryNavy");
+        Check(add.IsEnabled && ((SolidColorBrush)add.Background).Color == navy.Color
+            && model.AddLineGuidance.Contains(product.Name), "selecting a real product activates the navy button and shows guidance");
+        Click(add);
+        Check(add.IsEnabled && model.SelectedProduct == null && productPicker.Text == ""
+            && !productPicker.IsDropDownOpen && model.TotalQuantity == 1,
+            "first addition clears the product input and leaves the button enabled");
+        Click(add);
+        Check(model.TotalQuantity == 1 && Validation.GetHasError(productPicker),
+            "adding again without selection shows an error and leaves the quantity unchanged");
+        productPicker.SetCurrentValue(Selector.SelectedItemProperty, product);
+        Pump();
+        model.QuantityText = "5";
+        Click(add);
+        Check(model.TotalLineCount == 1 && model.TotalQuantity == 6 && model.QuantityText == "1",
+            "adding the selected product again raises quantity from 1 to 6");
+
+        model.QuantityText = "3";
+        productPicker.SetCurrentValue(Selector.SelectedItemProperty, product);
+        Pump();
+        var updatedDraft = SaveDraftThroughView(view, app);
+        Check(updatedDraft.Id == emptyDraft.Id && updatedDraft.Version != emptyDraft.Version
+            && draftStore.List().Count == originalDraftCount + 1, "saving edits updates the same draft");
+        try
+        {
+            draftStore.Save(emptyDraft, emptyDraft.Form);
+            Check(false, "stale drafts cannot overwrite newer edits");
+        }
+        catch (PurchaseDraftException) { Check(true, "stale drafts cannot overwrite newer edits"); }
+
+        Click(Descendants<Button>(view).Single(x => Equals(x.Content, "キャンセル")));
+        var draftList = (PurchaseOrderManagementView)((F_Hattyu)pageHost.Content).Content;
+        ((MenuItem)draftList.FindName("DraftTab")).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        var grid = (DataGrid)draftList.FindName("DraftsGrid");
+        var draftRow = grid.Items.Cast<PurchaseDraftSnapshot>().Single(x => x.Id == updatedDraft.Id);
+        Check(((TextBlock)draftList.FindName("DraftCountText")).Text == $"{originalDraftCount + 1:N0}",
+            "the draft tab displays its current count");
+        var deleteFixture = draftStore.Save(null, emptyDraft.Form);
+        draftList.ShowDrafts();
+        DeleteFromDraftList(draftList, deleteFixture, confirm: false);
+        Check(draftStore.List().Any(x => x.Id == deleteFixture.Id), "cancelling draft deletion preserves the saved draft");
+        DeleteFromDraftList(draftList, deleteFixture, confirm: true);
+        Check(draftStore.List().All(x => x.Id != deleteFixture.Id)
+            && ((TextBlock)draftList.FindName("DraftCountText")).Text == $"{originalDraftCount + 1:N0}",
+            "confirmed draft deletion removes the row and updates the tab count");
+        typeof(PurchaseOrderManagementView).GetMethod("OpenDraft_Click", instancePrivate)!
+            .Invoke(draftList, [new Button { DataContext = draftRow }, new RoutedEventArgs()]);
+        view = (F_HattyuRegister)pageHost.Content;
+        model = (PurchaseOrderRegisterViewModel)view.DataContext;
+        WaitFor(() => !model.IsLoading, "restore the saved purchase draft");
+        Pump();
+        Check(model.Draft?.Id == updatedDraft.Id && model.SelectedMaker?.Id == product.MakerId
+            && model.OrderDate == updatedDraft.Form.OrderDate && model.SelectedProduct?.Id == product.Id
+            && model.ProductSearchText == updatedDraft.Form.ProductSearch && model.QuantityText == "3"
+            && model.TotalLineCount == 1 && model.TotalQuantity == 6 && !model.CanChangeMaker
+            && !model.HasUnsavedChanges, "reopening restores supplier, date, selection, search, quantity and lines");
+        add = Descendants<Button>(view).Single(x => Equals(x.Content, "＋ 商品を追加"));
+        supplier = (ComboBox)view.FindName("SupplierInput");
+        productPicker = (ComboBox)view.FindName("ProductInput");
+
+        var rehearsal = draftStore.Save(null, updatedDraft.Form);
+        var pending = draftStore.BeginRegistration(rehearsal, rehearsal.Form);
+        Check(PurchaseDraftStore.ForCurrentEmployee().Open(rehearsal.Id).RegistrationPending,
+            "an interrupted submission stays marked after reopening the local store");
+        try
+        {
+            draftStore.BeginRegistration(rehearsal, rehearsal.Form);
+            Check(false, "the pending draft cannot be submitted again");
+        }
+        catch (PurchaseDraftException) { Check(true, "the pending draft cannot be submitted again"); }
+        // No SQL call was made for this fixture. Simulate a definite rejection and remove it.
+        draftStore.Delete(draftStore.FinishRegistration(pending, committed: false)!);
+        if (args.Contains("--drafts-only"))
+        {
+            Click(Descendants<Button>(view).Single(x => Equals(x.Content, "キャンセル")));
+            draftStore.Delete(updatedDraft);
+            Check(db.THattyus.Count() == originalOrderCount, "saving and deleting drafts does not create official purchase records");
+            shell.Close();
+            return;
+        }
+
+        var register = (Button)view.FindName("RegisterButton");
+        Check(register.IsEnabled, "valid demo purchase enables registration");
+        var before = db.THattyus.Count();
+        var stockBefore = StockQuantities();
+        var cancelConfirmation = true;
+        var continueRegistration = true;
+        var printPreviewOpened = false;
+        var registerLocked = false;
+        var confirmationCount = 0;
+        var completionCount = 0;
+        var confirmedFields = new Dictionary<string, string>();
+        var completedFields = new Dictionary<string, string>();
+        var orderNumber = "";
+        var handled = new HashSet<Window>();
+        string? error = null;
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(60) };
+        timer.Tick += (_, _) =>
+        {
+            if (app.Windows.OfType<F_OrderNotice>().FirstOrDefault(x => x.IsVisible) is { } notice && handled.Add(notice))
+            {
+                error = ((OrderNoticeViewModel)notice.DataContext).Message;
+                notice.Close();
+            }
+            if (app.Windows.OfType<PurchaseRegistrationDialog>().FirstOrDefault(x => x.IsVisible) is not { } dialog) return;
+            if (dialog.IsConfirmation && handled.Add(dialog))
+            {
+                confirmationCount++;
+                registerLocked = !register.IsEnabled && !view.TryApproveNavigation();
+                confirmedFields = dialog.Fields.ToDictionary(x => x.Key, x => x.Value);
+                // An extra click while the dialog is open must not start another registration.
+                register.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                InvokeAction(dialog, cancelConfirmation ? "キャンセル" : "この内容で登録する");
+            }
+            else if (dialog.IsCompletion && handled.Add(dialog))
+            {
+                completionCount++;
+                orderNumber = dialog.OrderNumber;
+                completedFields = dialog.Fields.ToDictionary(x => x.Key, x => x.Value);
+                if (continueRegistration) InvokeAction(dialog, "発注書を出力");
+                else InvokeAction(dialog, "発注一覧へ戻る");
+            }
+            if (app.Windows.Cast<Window>().FirstOrDefault(x => x.IsVisible && x.GetType().Name == "PurchaseOrderPrintPreview")
+                is { } preview && handled.Add(preview))
+            {
+                printPreviewOpened = true;
+                preview.Close();
+                InvokeAction(dialog, "続けて新規発注を登録");
+            }
+        };
+        timer.Start();
+        try
+        {
+            Click(register);
+            Check(confirmationCount == 1 && completionCount == 0 && registerLocked
+                && db.THattyus.Count() == before && model.TotalQuantity == 6 && register.IsEnabled,
+                "cancelling the confirmation preserves the purchase without saving or opening another confirmation");
+            Check(confirmedFields["仕入先（メーカー）"] == model.SelectedMaker!.Name
+                && confirmedFields["発注日"] == model.OrderDate!.Value.ToString("yyyy/MM/dd")
+                && confirmedFields["発注担当者"] == model.EmployeeName && confirmedFields["営業所"] == model.OfficeName
+                && confirmedFields["合計品目数"] == "1 品目" && confirmedFields["合計数量"] == "6 点",
+                "the confirmation shows the actual supplier, date, employee, office and totals");
+
+            cancelConfirmation = false;
+            var line = model.Lines[0];
+            var staleProduct = line.Product with { Id = int.MaxValue };
+            var catalogField = typeof(PurchaseOrderRegisterViewModel).GetField("products", instancePrivate)!;
+            var catalog = (IReadOnlyList<PurchaseProductOption>)catalogField.GetValue(model)!;
+            catalogField.SetValue(model, catalog.Append(staleProduct).ToArray());
+            model.Lines[0] = new PurchaseOrderDraftLine(staleProduct, line.Quantity);
+            Click(register);
+            WaitFor(() => error != null && !model.IsSaving && register.IsEnabled, "display the registration error");
+            Check(completionCount == 0 && db.THattyus.Count() == before && model.TotalQuantity == 6,
+                "a rejected registration preserves the draft and does not show completion");
+            Check(!draftStore.Open(updatedDraft.Id).RegistrationPending,
+                "a definite rejection keeps the saved draft editable");
+            catalogField.SetValue(model, catalog);
+            model.Lines[0] = line;
+            error = null;
+
+            Click(register);
+            WaitFor(() => (completionCount == 1 && model.TotalLineCount == 0) || error != null, "save and reset the registration form");
+            Check(error == null && printPreviewOpened && ReferenceEquals(pageHost.Content, view)
+                && model.QuantityText == "1" && !model.HasUnsavedChanges && !register.IsEnabled,
+                "the registered order opens the print preview and continues with a clean registration form: " + error);
+            var saved = db.THattyus.AsNoTracking().Include(x => x.THattyuDetails).OrderByDescending(x => x.HaId).First();
+            Check(db.THattyus.Count() == before + 1 && orderNumber == PurchaseOrderService.FormatCode(saved.HaId)
+                && completedFields["仕入先（メーカー）"] == confirmedFields["仕入先（メーカー）"]
+                && completedFields["合計品目数"] == "1 品目" && completedFields["合計数量"] == "6 点"
+                && saved.WaWarehouseFlag == 0 && saved.THattyuDetails.Single().HaQuantity == 6,
+                $"completion shows saved demo order {orderNumber} with six units and pending confirmation");
+            Check(draftStore.List().Count == originalDraftCount && draftStore.List().All(x => x.Id != updatedDraft.Id),
+                "successful official registration removes the saved draft");
+
+            supplier.SetCurrentValue(Selector.SelectedItemProperty, model.Makers.First());
+            Pump();
+            productPicker.SetCurrentValue(Selector.SelectedItemProperty, product);
+            Pump();
+            Click(add);
+            continueRegistration = false;
+            Click(register);
+            WaitFor(() => pageHost.Content is F_Hattyu || error != null, "return to the purchase list");
+            var list = (PurchaseOrderManagementView)((F_Hattyu)pageHost.Content).Content;
+            var listModel = (PurchaseOrderManagementViewModel)list.DataContext;
+            WaitFor(() => listModel.Rows.Any(x => x.Data.Code == orderNumber), "refresh the saved purchase in the list");
+            Check(completionCount == 2 && db.THattyus.Count() == before + 2,
+                $"return to list reloads the new demo order {orderNumber} exactly once");
+            Check(stockBefore.SequenceEqual(StockQuantities()), "registering purchases leaves actual inventory unchanged");
+        }
+        finally { timer.Stop(); }
+        shell.Close();
+
+        void DeleteFromDraftList(PurchaseOrderManagementView list, PurchaseDraftSnapshot draft, bool confirm)
+        {
+            var shown = false;
+            var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(50) };
+            timer.Tick += (_, _) =>
+            {
+                if (app.Windows.OfType<F_OrderNotice>().FirstOrDefault(x => x.IsVisible) is not { } notice) return;
+                shown = ((OrderNoticeViewModel)notice.DataContext).Title == "下書きの削除";
+                notice.DialogResult = confirm && shown;
+            };
+            timer.Start();
+            try
+            {
+                typeof(PurchaseOrderManagementView).GetMethod("DeleteDraft_Click", instancePrivate)!
+                    .Invoke(list, [new Button { DataContext = draft }, new RoutedEventArgs()]);
+                Check(shown, "draft deletion prompts for confirmation");
+            }
+            finally { timer.Stop(); }
+        }
+
+        int[] StockQuantities() => db.TStocks.Where(x => x.PrId == product.Id).OrderBy(x => x.StId)
+            .Select(x => x.StQuantity).ToArray();
+
+        static void InvokeAction(Window dialog, string label)
+        {
+            var button = Descendants<Button>(dialog).Single(x => x.IsVisible && Equals(x.Content, label));
+            ((IInvokeProvider)new ButtonAutomationPeer(button)).Invoke();
+        }
+
+        static PurchaseDraftSnapshot SaveDraftThroughView(F_HattyuRegister view, Application app)
+        {
+            var title = "";
+            var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(50) };
+            timer.Tick += (_, _) =>
+            {
+                if (app.Windows.OfType<F_OrderNotice>().FirstOrDefault(x => x.IsVisible) is not { } notice) return;
+                title = ((OrderNoticeViewModel)notice.DataContext).Title;
+                notice.Close();
+            };
+            timer.Start();
+            try
+            {
+                Click(Descendants<Button>(view).Single(x => Equals(x.Content, "下書き保存")));
+                WaitFor(() => title.Length > 0, "show the draft save notification");
+                Check(title == "下書き保存完了", $"draft save completion notice: {title}");
+                return ((PurchaseOrderRegisterViewModel)view.DataContext).Draft!;
+            }
+            finally { timer.Stop(); }
+        }
+
+        static void Click(Button button)
+        {
+            ((IInvokeProvider)new ButtonAutomationPeer(button)).Invoke();
+            Pump();
+        }
+
+        static void WaitFor(Func<bool> ready, string step)
+        {
+            var deadline = DateTime.UtcNow.AddSeconds(25);
+            while (!ready() && DateTime.UtcNow < deadline) Pump(100);
+            if (!ready()) throw new TimeoutException(step);
+        }
     }
 
     private static void CheckDatabase(int employeeId)
