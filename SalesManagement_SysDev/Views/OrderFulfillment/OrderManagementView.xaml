@@ -398,26 +398,16 @@
                                             IsReadOnly="True" HeaderStyle="{StaticResource ChumonCenterHeader}"
                                             SortMemberPath="OrderId"
                                             ElementStyle="{StaticResource ChumonCenterCell}" />
-                        <DataGridTemplateColumn Header="注文日 / 納期" Width="108" MinWidth="108" IsReadOnly="True"
-                                                SortMemberPath="OrderDate" HeaderStyle="{StaticResource ChumonCenterHeader}">
-                            <DataGridTemplateColumn.CellTemplate>
-                                <DataTemplate>
-                                    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Margin="3,2"
-                                                ToolTip="{Binding OrderDate, StringFormat=yyyy/MM/dd}">
-                                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                                            <local:LucideIcon Data="{StaticResource IconCalendar}" Width="14" Height="14" Margin="0,0,4,0" />
-                                            <TextBlock Text="{Binding OrderDate, StringFormat=yyyy/MM/dd, TargetNullValue=—}" LineHeight="18" />
-                                        </StackPanel>
-                                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,2,0,0">
-                                            <TextBlock Text="納期" FontSize="12" LineHeight="16"
-                                                       Foreground="{StaticResource OrderSecondaryText}" Margin="0,0,5,0" />
-                                            <TextBlock Text="{Binding DeliveryDate, StringFormat=yyyy/MM/dd, TargetNullValue=—}" FontSize="12" LineHeight="16"
-                                                       Foreground="{StaticResource OrderSecondaryText}" />
-                                        </StackPanel>
-                                    </StackPanel>
-                                </DataTemplate>
-                            </DataGridTemplateColumn.CellTemplate>
-                        </DataGridTemplateColumn>
+                        <DataGridTextColumn Header="注文日"
+                                            Binding="{Binding OrderDate, StringFormat=yyyy/MM/dd, TargetNullValue=—}"
+                                            Width="100" MinWidth="96" IsReadOnly="True"
+                                            SortMemberPath="OrderDate" HeaderStyle="{StaticResource ChumonCenterHeader}"
+                                            ElementStyle="{StaticResource ChumonCenterCell}" />
+                        <DataGridTextColumn Header="納期"
+                                            Binding="{Binding DeliveryDate, StringFormat=yyyy/MM/dd, TargetNullValue=—}"
+                                            Width="100" MinWidth="96" IsReadOnly="True"
+                                            SortMemberPath="DeliveryDate" HeaderStyle="{StaticResource ChumonCenterHeader}"
+                                            ElementStyle="{StaticResource ChumonCenterCell}" />
                         <DataGridTextColumn Header="顧客名" Binding="{Binding Customer}" Width="2*" MinWidth="78"
                                             IsReadOnly="True" SortMemberPath="Customer" ElementStyle="{StaticResource OrderCustomerCell}" />
                         <DataGridTextColumn Header="受付営業所" Binding="{Binding Office}" Width="1.2*" MinWidth="80"

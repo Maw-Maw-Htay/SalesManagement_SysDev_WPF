@@ -307,7 +307,8 @@ public sealed partial class ChumonManagementViewModel : ViewModelBase
 
     private static bool CanSort(string column) => column is
         nameof(OrderManagementRow.OrderId) or nameof(OrderManagementRow.OrderDate)
-        or nameof(OrderManagementRow.Customer) or nameof(OrderManagementRow.Office) or nameof(OrderManagementRow.State)
+        or nameof(OrderManagementRow.DeliveryDate) or nameof(OrderManagementRow.Customer)
+        or nameof(OrderManagementRow.Office) or nameof(OrderManagementRow.State)
         or nameof(OrderManagementRow.LineCount) or nameof(OrderManagementRow.Total);
 
     private IOrderedEnumerable<OrderManagementRow> SortRows(IEnumerable<OrderManagementRow> rows)
@@ -318,6 +319,8 @@ public sealed partial class ChumonManagementViewModel : ViewModelBase
         return SortColumn switch
         {
             nameof(OrderManagementRow.OrderId) => By(row => row.OrderId).ThenByDescending(row => row.OrderId),
+            nameof(OrderManagementRow.OrderDate) => By(row => row.OrderDate).ThenByDescending(row => row.OrderId),
+            nameof(OrderManagementRow.DeliveryDate) => By(row => row.DeliveryDate).ThenByDescending(row => row.OrderId),
             nameof(OrderManagementRow.Customer) => By(row => row.Customer).ThenByDescending(row => row.OrderId),
             nameof(OrderManagementRow.Office) => By(row => row.Office).ThenByDescending(row => row.OrderId),
             nameof(OrderManagementRow.State) => By(row => row.State).ThenByDescending(row => row.OrderId),
