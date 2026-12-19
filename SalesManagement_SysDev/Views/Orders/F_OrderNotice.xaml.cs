@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -43,6 +44,26 @@ public sealed partial class F_OrderNotice : Window
         var dialog = new F_OrderNotice(title, message, destructive ? OrderNoticeKind.Danger : OrderNoticeKind.Confirmation,
             confirmLabel, cancelLabel, showCancel: true);
         AttachOwner(dialog, owner);
+        return dialog.ShowDialog() == true;
+    }
+
+    internal static bool ConfirmPurchaseDeletion(Window? owner, string title, string message, string confirmLabel)
+    {
+        var dialog = new F_OrderNotice(title, message, OrderNoticeKind.Danger,
+            confirmLabel, "キャンセル", showCancel: true);
+        dialog.noticeTitle.FontWeight = FontWeights.Bold;
+        dialog.cancelAction.Background = Brushes.White;
+        dialog.cancelAction.Foreground = (Brush)dialog.FindResource("ThemeOrderEntryNavy");
+        dialog.cancelAction.BorderBrush = (Brush)dialog.FindResource("ThemeOrderEntryNavy");
+        dialog.cancelAction.Height = 36;
+        dialog.cancelAction.IsDefault = true;
+        var deleteAction = dialog.noticeActions.Children.OfType<Button>()
+            .Single(button => button != dialog.cancelAction);
+        deleteAction.Height = 36;
+        deleteAction.IsDefault = false;
+        AttachOwner(dialog, owner);
+        dialog.Width = Math.Min(430, dialog.MaxWidth);
+        if (owner == null) dialog.WindowStartupLocation = WindowStartupLocation.CenterScreen;
         return dialog.ShowDialog() == true;
     }
 
