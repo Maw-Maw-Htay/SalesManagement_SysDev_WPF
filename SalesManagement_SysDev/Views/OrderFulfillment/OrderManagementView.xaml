@@ -357,8 +357,13 @@
                                 VerticalAlignment="Center">
                         <Button Content="選択を非表示" Click="Hide_Click" Style="{StaticResource OrderHideActionButton}"
                                 Height="36" Margin="0,0,8,0" IsEnabled="{Binding CanHide}" />
-                        <Button Content="選択した注文を確定" Click="Confirm_Click" Style="{StaticResource OrderConfirmActionButton}"
+                        <Button Content="選択を確定" Click="Confirm_Click" Style="{StaticResource OrderConfirmActionButton}"
                                 Height="36" IsEnabled="{Binding CanConfirm}" />
+                    </StackPanel>
+                    <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right"
+                                Margin="0,4,0,0" Visibility="{Binding HasSelectionWarning, Converter={StaticResource OrderBooleanVisibility}}">
+                        <TextBlock Text="⚠" Foreground="{StaticResource OrderDanger}" FontSize="12" Margin="0,0,4,0" />
+                        <TextBlock Text="{Binding SelectionWarningText}" Foreground="{StaticResource OrderDanger}" FontSize="13" />
                     </StackPanel>
                 </Grid>
 

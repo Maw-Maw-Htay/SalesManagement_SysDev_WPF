@@ -235,6 +235,15 @@ public partial class F_Main : Window
         ShowHistoryManagement(new HistoryManagementView(OpenOrderFromHistory, HistoryNotificationService.MarkAllRead));
     }
 
+    internal void ShowHiddenOrderHistory(int? orderId)
+    {
+        if (!AppSession.CanManageOrders || historyNavigationItem == null) return;
+        var view = new HistoryManagementView(OpenOrderFromHistory, HistoryNotificationService.MarkAllRead);
+        view.ShowHiddenOrders(orderId);
+        ShowHistoryManagement(view);
+        SetActiveNavigation(historyNavigationItem);
+    }
+
     internal void ShowEmployeeHistory(int? employeeId)
     {
         if (!EmployeeService.CanManage || historyNavigationItem == null) return;

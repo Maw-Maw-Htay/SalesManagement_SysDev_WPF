@@ -78,6 +78,7 @@ public sealed partial class ChumonManagementViewModel : ViewModelBase
     private string orderFilter = "";
     private string customerFilter = "";
     private DateTime? fromDate;
+    private string selectionWarningText = "";
     private DateTime? toDate;
     private DateTime? deliveryFrom;
     private DateTime? deliveryTo;
@@ -163,8 +164,10 @@ public sealed partial class ChumonManagementViewModel : ViewModelBase
     public RelayCommand NextPageCommand { get; }
     public IReadOnlyList<OrderManagementRow> SelectedForConfirmation => filteredRows.Where(x => x.IsSelected && x.IsEligible).ToList();
     public IReadOnlyList<OrderManagementRow> SelectedForHiding => filteredRows.Where(x => x.IsSelected && x.ManagementFlag == 0).ToList();
-    public bool CanConfirm => !IsBusy && SelectedForConfirmation.Count > 0;
-    public bool CanHide => !IsBusy && SelectedForHiding.Count > 0;
+    public bool CanConfirm => !IsBusy;
+    public bool CanHide => !IsBusy;
+    public string SelectionWarningText => selectionWarningText;
+    public bool HasSelectionWarning => !string.IsNullOrEmpty(selectionWarningText);
     public bool HasConditions => !string.IsNullOrWhiteSpace(QuickSearchText) || !string.IsNullOrWhiteSpace(OrderFilter)
         || !string.IsNullOrWhiteSpace(CustomerFilter) || FromDate.HasValue || ToDate.HasValue
         || DeliveryFrom.HasValue || DeliveryTo.HasValue || OfficeFilter != NoFilter
@@ -502,9 +505,27 @@ public sealed partial class ChumonManagementViewModel : ViewModelBase
 
     private void NotifySelection()
     {
+        if (SelectedCount > 0 && selectionWarningText.Length > 0)
+        {
+            selectionWarningText = "";
+            Notify(nameof(SelectionWarningText));
+            Notify(nameof(HasSelectionWarning));
+        }
         Notify(nameof(SelectedCount)); Notify(nameof(SelectionText)); Notify(nameof(HasSelection));
         Notify(nameof(CanConfirm)); Notify(nameof(CanHide)); Notify(nameof(CanSelectAll));
         Notify(nameof(AllEligibleSelected));
+    }
+
+    public void ShowConfirmSelectionWarning() => SetSelectionWarning("確定する受注を1件以上選択してください。");
+
+    public void ShowHideSelectionWarning() => SetSelectionWarning("非表示にする受注を1件以上選択してください。");
+
+    private void SetSelectionWarning(string text)
+    {
+        if (selectionWarningText == text) return;
+        selectionWarningText = text;
+        Notify(nameof(SelectionWarningText));
+        Notify(nameof(HasSelectionWarning));
     }
 
     private void ScheduleTextSearch()

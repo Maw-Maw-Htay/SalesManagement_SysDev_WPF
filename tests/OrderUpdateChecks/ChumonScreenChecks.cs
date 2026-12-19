@@ -35,9 +35,19 @@ internal static partial class Program
         FlushBindings();
         var count = Descendants<System.Windows.Controls.TextBlock>(view).Single(text => text.Name == "SelectionCount");
         var clear = Descendants<System.Windows.Controls.Button>(view).Single(button => button.Name == "ClearSelectionButton");
+        var hideSelected = Descendants<System.Windows.Controls.Button>(view).Single(button => Equals(button.Content, "選択を非表示"));
+        var confirmSelected = Descendants<System.Windows.Controls.Button>(view).Single(button => Equals(button.Content, "選択を確定"));
         var header = Descendants<System.Windows.Controls.Grid>(view).Single(grid => grid.Name == "ListHeader");
         Check(count.Visibility == Visibility.Collapsed && clear.Visibility == Visibility.Collapsed,
             "order selection controls are collapsed when no rows are checked");
+        Check(hideSelected.IsEnabled && confirmSelected.IsEnabled && model.CanHide && model.CanConfirm,
+            "bulk selection actions stay enabled with no rows checked");
+        confirmSelected.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+        Check(model.HasSelectionWarning && model.SelectionWarningText == "確定する受注を1件以上選択してください。",
+            "confirm with no selection shows the inline warning");
+        hideSelected.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+        Check(model.SelectionWarningText == "非表示にする受注を1件以上選択してください。",
+            "hide with no selection replaces the inline warning");
         var rowButton = Descendants<System.Windows.Controls.Button>(view).First(button => Equals(button.Content, "⋯"));
         rowButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
         var rowMenu = rowButton.ContextMenu!;
@@ -56,7 +66,7 @@ internal static partial class Program
         host.UpdateLayout();
         FlushBindings();
         Check(count.IsVisible && clear.IsVisible && clear.ActualHeight == 28
-            && Math.Abs(header.ActualHeight - initialHeaderHeight) < 1,
+            && header.ActualHeight <= initialHeaderHeight + 1 && !model.HasSelectionWarning,
             $"order selection controls: count={count.IsVisible}, clear={clear.IsVisible}/{clear.ActualHeight}, header={initialHeaderHeight}/{header.ActualHeight}");
         Render(view, "chumon-list-selection");
         model.GoToPageCommand.Execute(model.PageLinks[1]);
@@ -99,7 +109,7 @@ internal static partial class Program
         FlushBindings();
         Check(count.Visibility == Visibility.Collapsed && clear.Visibility == Visibility.Collapsed,
             "order clear button immediately hides both selection controls");
-        Check(!model.HasSelection && model.SelectedCount == 0 && !model.CanConfirm && !model.CanHide
+        Check(!model.HasSelection && model.SelectedCount == 0 && model.CanConfirm && model.CanHide
             && rows.All(row => !row.IsSelected),
             "clear selection removes checked orders across every page");
         model.PageSize = 10;

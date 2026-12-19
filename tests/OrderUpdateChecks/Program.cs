@@ -47,6 +47,20 @@ internal static partial class Program
             PresentationTraceSources.DataBindingSource.Switch.Level = SourceLevels.Error;
             PresentationTraceSources.DataBindingSource.Listeners.Add(new BindingListener());
             interactiveOrderMenu = args.Contains("--interactive-order-menu");
+            if (args.Contains("--draft-sort-only"))
+            {
+                CheckDraftSortSql();
+                Console.WriteLine($"PASS: {checks} draft sort checks.");
+                app.Shutdown();
+                return 0;
+            }
+            if (args.Contains("--draft-sort-db-only"))
+            {
+                CheckDraftSortDatabase();
+                Console.WriteLine($"PASS: {checks} draft sort database checks.");
+                app.Shutdown();
+                return 0;
+            }
             if (args.Contains("--export-only"))
             {
                 CheckOrderExportFiles(args.Contains("--benchmark"));

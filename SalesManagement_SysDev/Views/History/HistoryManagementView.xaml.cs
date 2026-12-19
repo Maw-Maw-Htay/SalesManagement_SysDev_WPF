@@ -63,6 +63,12 @@ public partial class HistoryManagementView : UserControl
     private void OperationTab_Click(object sender, RoutedEventArgs e) => SetSelectedTab(false);
     private void HiddenTab_Click(object sender, RoutedEventArgs e) => SetSelectedTab(true);
 
+    internal void ShowHiddenOrders(int? orderId)
+    {
+        HiddenPanel.ShowOrders(orderId);
+        SetSelectedTab(true);
+    }
+
     private void SetSelectedTab(bool hidden)
     {
         OperationTab.Visibility = AppSession.IsLogistics ? Visibility.Collapsed : Visibility.Visible;
