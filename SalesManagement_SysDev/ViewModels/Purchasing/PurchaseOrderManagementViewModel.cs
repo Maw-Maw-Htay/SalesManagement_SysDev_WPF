@@ -18,20 +18,27 @@ public sealed class PurchaseOrderRow : ViewModelBase
     public string OrderedQuantityText => Data.OrderedQuantity.ToString("N0", CultureInfo.CurrentCulture);
     public string ReceivedQuantityText => Data.ReceivedQuantity.ToString("N0", CultureInfo.CurrentCulture);
     public string RemainingQuantityText => Data.RemainingQuantity.ToString("N0", CultureInfo.CurrentCulture);
-    public string ProgressLabel => Data.ProgressLabel;
+    public string ProgressLabel => Data.ReceivingLabel switch
+    {
+        "入庫済" => "入庫完了",
+        "棚入れ待ち" => "入庫待ち",
+        "数量超過" or "数量要確認" or "明細なし" => "要確認",
+        var label => label
+    };
     public string ManagementLabel => Data.ManagementLabel;
     public Brush ProgressBackground => ProgressLabel switch
     {
-        "入庫済" => AppTheme.SuccessSurface,
-        "一部入庫" or "入庫待ち" or "棚入れ待ち" => AppTheme.WarningSurface,
-        "数量超過" or "数量要確認" => AppTheme.DangerSurface,
+        "入庫完了" => AppTheme.SuccessSurface,
+        "一部入庫" => (Brush)System.Windows.Application.Current.FindResource("ThemeOrderEntryHighlight"),
+        "入庫待ち" or "要確認" => AppTheme.WarningSurface,
+        "—" => Brushes.Transparent,
         _ => AppTheme.Subtle
     };
     public Brush ProgressForeground => ProgressLabel switch
     {
-        "入庫済" => AppTheme.SuccessText,
-        "一部入庫" or "入庫待ち" or "棚入れ待ち" => AppTheme.WarningText,
-        "数量超過" or "数量要確認" => AppTheme.DangerText,
+        "入庫完了" => AppTheme.SuccessText,
+        "一部入庫" => AppTheme.Primary,
+        "入庫待ち" or "要確認" => AppTheme.WarningText,
         _ => AppTheme.SecondaryText
     };
     public Brush ManagementBackground => ManagementLabel switch
@@ -47,6 +54,8 @@ public sealed class PurchaseOrderRow : ViewModelBase
         _ => AppTheme.WarningText
     };
     public bool IsSelectable => PurchaseOrderService.CanHide && Data.ManagementFlag == PurchaseOrderService.ActiveFlag;
+    public bool CanUpdateOrConfirm => IsSelectable && Data.IsUnconfirmed;
+    public bool CanPrint => PurchaseOrderService.CanView && Data.IsConfirmed;
     public bool IsSelected
     {
         get => isSelected;
@@ -78,7 +87,7 @@ public sealed partial class PurchaseOrderManagementViewModel : ViewModelBase, ID
     private int makerSelection, employeeSelection, searchRevision;
     private bool filtersExpanded = true, isLoading, isBusy, isDisposed;
 
-    public ObservableCollection<PurchaseOrderRow> Rows { get; } = [];
+    public IReadOnlyList<PurchaseOrderRow> Rows { get; private set; } = [];
     public IReadOnlyList<PurchaseMakerOption> MakerOptions => [new(0, "すべて"), .. makers];
     public IReadOnlyList<PurchaseEmployeeOption> EmployeeOptions => [new(0, "すべて"), .. employees];
     public IReadOnlyList<PurchaseProgressOption> ProgressOptions { get; } =
@@ -86,7 +95,8 @@ public sealed partial class PurchaseOrderManagementViewModel : ViewModelBase, ID
         new(PurchaseProgressFilter.All, "すべて"),
         new(PurchaseProgressFilter.Waiting, "入庫待ち"),
         new(PurchaseProgressFilter.Partial, "一部入庫"),
-        new(PurchaseProgressFilter.Received, "入庫済")
+        new(PurchaseProgressFilter.Received, "入庫完了"),
+        new(PurchaseProgressFilter.Review, "要確認")
     ];
     public string Keyword { get => keyword; set { if (Set(ref keyword, value ?? "")) ScheduleSearch(); } }
     public string OrderCode { get => orderCode; set { if (Set(ref orderCode, value)) ScheduleSearch(); } }
@@ -114,9 +124,21 @@ public sealed partial class PurchaseOrderManagementViewModel : ViewModelBase, ID
     public bool CanConfirmSelected => PurchaseOrderService.CanView && CanOperateOnSelectedOrder
         && SelectedRow?.Data is { WarehouseFlag: 0, HasLinkedReceipt: false };
     public bool CanClearSelection => SelectedRow != null;
-    public string SelectionText => SelectedRow == null ? "選択なし" : "選択 1 件";
+    public string SelectionText => SelectedRow == null ? "選択なし" : $"選択 {Rows.Count(x => x.IsSelected):N0} 件";
+    public bool? PageSelection => !Rows.Any(x => x.IsSelected) ? false
+        : Rows.All(x => !x.IsSelectable || x.IsSelected) ? true : null;
+    public bool CanSelectPage => Rows.Any(x => x.IsSelectable);
+
+    public void SelectPage(bool selected)
+    {
+        foreach (var row in Rows) row.SetSelectedFromViewModel(selected && row.IsSelectable);
+        SelectedRow = Rows.FirstOrDefault(x => x.IsSelected);
+        NotifySelection();
+    }
     public bool CanViewHidden => PurchaseOrderService.CanViewHidden;
     public int TotalCount => VisibleCount;
+    public int UnconfirmedCount => source.Count(x => x.ManagementFlag == PurchaseOrderService.ActiveFlag && x.IsUnconfirmed);
+    public int ConfirmedCount => source.Count(x => x.ManagementFlag == PurchaseOrderService.ActiveFlag && x.IsConfirmed);
     public int VisibleCount => source.Count(x => x.ManagementFlag == PurchaseOrderService.ActiveFlag);
     public int HiddenCount => CanViewHidden ? source.Count(x => x.ManagementFlag == PurchaseOrderService.HiddenFlag) : 0;
     public int WaitingCount => source.Count(x => x.ManagementFlag == PurchaseOrderService.ActiveFlag && x.IsOutstanding);
@@ -148,6 +170,8 @@ public sealed partial class PurchaseOrderManagementViewModel : ViewModelBase, ID
         || !string.IsNullOrWhiteSpace(OrderCode) || !string.IsNullOrWhiteSpace(ProductFilter) || dateInputError.Length > 0;
     private int CurrentTabCount => ActiveTab switch
     {
+        PurchaseManagementTab.Unconfirmed => UnconfirmedCount,
+        PurchaseManagementTab.Confirmed => ConfirmedCount,
         PurchaseManagementTab.Visible => progressTab switch
         {
             PurchaseProgressFilter.Waiting => WaitingCount,
@@ -242,7 +266,7 @@ public sealed partial class PurchaseOrderManagementViewModel : ViewModelBase, ID
 
     public void ClearSelection()
     {
-        if (SelectedRow != null) SelectedRow.SetSelectedFromViewModel(false);
+        foreach (var row in Rows.Where(x => x.IsSelected)) row.SetSelectedFromViewModel(false);
         SelectedRow = null;
     }
 
@@ -360,13 +384,13 @@ public sealed partial class PurchaseOrderManagementViewModel : ViewModelBase, ID
         var selectedId = SelectedRow?.Data.Id;
         ClearSelection();
         page = Math.Clamp(requested, 1, PageCount);
-        Rows.Clear();
-        foreach (var record in matches.Skip((page - 1) * PageSize).Take(PageSize))
-        {
-            var row = new PurchaseOrderRow(record) { SelectionChanged = OnSelectionChanged };
-            Rows.Add(row);
-            if (record.Id == selectedId && row.IsSelectable) SelectOnly(row);
-        }
+        // Let the grid observe only completed page snapshots, never a page being rebuilt.
+        Rows = matches.Skip((page - 1) * PageSize).Take(PageSize)
+            .Select(record => new PurchaseOrderRow(record) { SelectionChanged = OnSelectionChanged }).ToArray();
+        if (Rows.FirstOrDefault(x => x.Data.Id == selectedId && x.IsSelectable) is { } selected) SelectOnly(selected);
+        Notify(nameof(Rows));
+        Notify(nameof(CanSelectPage));
+        NotifySelection();
         NotifyCounts(); NotifyEmptyState(); NotifyPaging();
     }
 
@@ -411,16 +435,15 @@ public sealed partial class PurchaseOrderManagementViewModel : ViewModelBase, ID
         if (selected)
         {
             if (!row.IsSelectable) { row.SetSelectedFromViewModel(false); return; }
-            foreach (var other in Rows.Where(x => !ReferenceEquals(x, row) && x.IsSelected))
-                other.SetSelectedFromViewModel(false);
             SelectedRow = row;
         }
-        else if (ReferenceEquals(SelectedRow, row)) SelectedRow = null;
+        else if (ReferenceEquals(SelectedRow, row)) SelectedRow = Rows.FirstOrDefault(x => x.IsSelected);
         NotifySelection();
     }
 
     private void NotifyTabCounts()
     {
+        Notify(nameof(UnconfirmedCount)); Notify(nameof(ConfirmedCount));
         Notify(nameof(TotalCount)); Notify(nameof(VisibleCount)); Notify(nameof(HiddenCount));
         Notify(nameof(WaitingCount)); Notify(nameof(PartialCount)); Notify(nameof(ReceivedCount));
         Notify(nameof(AllTabText)); Notify(nameof(VisibleTabText)); Notify(nameof(HiddenTabText));
@@ -431,6 +454,7 @@ public sealed partial class PurchaseOrderManagementViewModel : ViewModelBase, ID
     private void NotifyEmptyState() { Notify(nameof(EmptyTitle)); Notify(nameof(EmptyDescription)); Notify(nameof(ShowEmptyState)); }
     private void NotifySelection()
     {
+        Notify(nameof(PageSelection));
         Notify(nameof(SelectedRow)); Notify(nameof(CanHide)); Notify(nameof(CanConfirmSelected)); Notify(nameof(CanClearSelection)); Notify(nameof(SelectionText));
     }
     private void NotifyActions()
@@ -448,10 +472,24 @@ public sealed partial class PurchaseOrderManagementViewModel : ViewModelBase, ID
 
 public sealed record PurchaseProgressOption(PurchaseProgressFilter Value, string Name);
 
-public sealed class PurchaseOrderDetailViewModel
+public sealed class PurchaseOrderDetailViewModel : ViewModelBase
 {
     public PurchaseOrderRecord Order { get; }
     public IReadOnlyList<PurchaseOrderLineRecord> Lines { get; }
+    private string lineSearch = "";
+    public string LineSearch
+    {
+        get => lineSearch;
+        set { if (Set(ref lineSearch, value ?? "")) Notify(nameof(VisibleLines)); }
+    }
+    public IReadOnlyList<PurchaseOrderLineRecord> VisibleLines => Lines.Where(line =>
+        line.ProductCode.Contains(LineSearch.Trim(), StringComparison.OrdinalIgnoreCase)
+        || line.ProductName.Contains(LineSearch.Trim(), StringComparison.CurrentCultureIgnoreCase)).ToArray();
+    public string RelatedReceiptNumbers => Receipts.Count == 0 ? "未生成" : string.Join("、", Receipts.Select(x => x.Code));
+    public string LineSummary => $"{Lines.Count:N0} 品目 / {Order.OrderedQuantity:N0} 点";
+    public double ReceivingProgress => !Order.IsConfirmed || Order.OrderedQuantity <= 0 ? 0
+        : Math.Min(100, 100d * Lines.Sum(line => (long)Math.Clamp(line.ReceivedQuantity, 0, Math.Max(0, line.OrderedQuantity)))
+            / Order.OrderedQuantity);
     public IReadOnlyList<PurchaseReceiptRecord> Receipts { get; }
     public string OfficeName { get; }
     public bool CanHide { get; }

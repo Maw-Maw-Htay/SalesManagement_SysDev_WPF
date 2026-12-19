@@ -4,8 +4,8 @@ using Microsoft.EntityFrameworkCore.Storage;
 
 namespace SalesManagement_SysDev;
 
-public enum PurchaseManagementTab { All, Visible, Hidden }
-public enum PurchaseProgressFilter { All, Waiting, Partial, Received }
+public enum PurchaseManagementTab { All, Visible, Hidden, Unconfirmed, Confirmed }
+public enum PurchaseProgressFilter { All, Waiting, Partial, Received, Review }
 public enum PurchaseReceiptStatus { Unknown, Waiting, Partial, Received, Excess }
 
 public sealed record PurchaseMakerOption(int Id, string Name);
@@ -26,6 +26,11 @@ public sealed record PurchaseOrderRecord(
     public string Code => $"PO-{Id:000000}";
     public int? WarehouseFlag { get; init; }
     public bool HasLinkedReceipt { get; init; }
+    public bool IsUnconfirmed => WarehouseFlag == 0 && !HasLinkedReceipt;
+    public bool IsConfirmed => WarehouseFlag == 1 || HasLinkedReceipt;
+    public string ConfirmationLabel => IsConfirmed ? "確定済み" : IsUnconfirmed ? "未確定" : "要確認";
+    public string ReceivingLabel => IsUnconfirmed ? "—" : ProgressLabel;
+    public string RegisteredOfficeName { get; init; } = "未記録";
     public int? RegisteredOfficeId { get; init; }
     public PurchaseReceiptStatus? RecordedProgress { get; init; }
     public int? RecordedRemaining { get; init; }
@@ -139,7 +144,10 @@ public static class PurchaseOrderFilter
         if (Validate(criteria) != null) return false;
         if (tab == PurchaseManagementTab.Hidden && (!canViewHidden || order.ManagementFlag != PurchaseOrderService.HiddenFlag)) return false;
         if (tab == PurchaseManagementTab.Visible && order.ManagementFlag != PurchaseOrderService.ActiveFlag) return false;
-        if (tab == PurchaseManagementTab.All && !canViewHidden && order.ManagementFlag != PurchaseOrderService.ActiveFlag) return false;
+        if (tab is PurchaseManagementTab.All or PurchaseManagementTab.Unconfirmed or PurchaseManagementTab.Confirmed
+            && order.ManagementFlag != PurchaseOrderService.ActiveFlag) return false;
+        if (tab == PurchaseManagementTab.Unconfirmed && !order.IsUnconfirmed) return false;
+        if (tab == PurchaseManagementTab.Confirmed && !order.IsConfirmed) return false;
         if (criteria.StartDate.HasValue && order.OrderDate.Date < criteria.StartDate.Value.Date) return false;
         if (criteria.EndDate.HasValue && order.OrderDate.Date > criteria.EndDate.Value.Date) return false;
         if (criteria.MakerId.HasValue && order.MakerId != criteria.MakerId.Value) return false;
@@ -166,9 +174,12 @@ public static class PurchaseOrderFilter
     {
         return progress switch
         {
-            PurchaseProgressFilter.Waiting => order.IsOutstanding,
+            PurchaseProgressFilter.Waiting => (order.IsUnconfirmed || order.IsConfirmed)
+                && order.ReceiptStatus == PurchaseReceiptStatus.Waiting,
             PurchaseProgressFilter.Partial => order.ReceiptStatus == PurchaseReceiptStatus.Partial,
             PurchaseProgressFilter.Received => order.IsFullyReceived,
+            PurchaseProgressFilter.Review => (!order.IsConfirmed && !order.IsUnconfirmed)
+                || order.ReceiptStatus is PurchaseReceiptStatus.Unknown or PurchaseReceiptStatus.Excess,
             _ => true
         };
     }
@@ -249,6 +260,7 @@ public static partial class PurchaseOrderService
                 .ToList();
 
         var receiptByOrder = receivedLines.ToLookup(x => x.OrderId);
+        var offices = db.MSalesOffices.AsNoTracking().ToDictionary(x => x.SoId, x => x.SoName);
         var orderedByOrder = orderedLines.GroupBy(x => x.OrderId).ToDictionary(x => x.Key, x => x.ToArray());
         var rows = headers.Select(header =>
         {
@@ -263,6 +275,7 @@ public static partial class PurchaseOrderService
                 WarehouseFlag = header.WarehouseFlag,
                 HasLinkedReceipt = header.HasLinkedReceipt,
                 RegisteredOfficeId = header.RegisteredOfficeId,
+                RegisteredOfficeName = header.RegisteredOfficeId is int id ? offices.GetValueOrDefault(id) ?? "未記録" : "未記録",
                 RecordedProgress = hasUnexpectedProduct ? PurchaseReceiptStatus.Unknown : PurchaseProgress.Classify(quantities, header.ProductLineCount),
                 RecordedRemaining = quantities.Sum(x => Math.Max(0, x.Ordered - x.Received))
             };

@@ -103,11 +103,16 @@ public static partial class PurchaseOrderService
 
     public static PurchaseOperationResult Confirm(int orderId, int actorId)
     {
+        using var db = new SalesManagementContext();
+        return ConfirmInContext(db, orderId, actorId);
+    }
+
+    internal static PurchaseOperationResult ConfirmInContext(SalesManagementContext db, int orderId, int actorId)
+    {
         if (!CanView || AppSession.Employee?.EmId != actorId)
             return Denied("発注を確定する権限がありません。");
         try
         {
-            using var db = new SalesManagementContext();
             using var transaction = db.Database.BeginTransaction(IsolationLevel.Serializable);
             var actor = ResolveActor(db, actorId);
             EnsureCanView(actor);

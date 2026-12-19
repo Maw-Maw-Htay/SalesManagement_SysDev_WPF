@@ -16,7 +16,7 @@ public partial class PurchaseOrderEditDialog : Window
     public IReadOnlyList<PurchaseLineInput> EditedLines { get; private set; } = [];
     public int MakerId => (int)(MakerInput.SelectedValue ?? 0);
     public DateTime? EditedOrderDate => OrderDateInput.SelectedDate;
-    public DateTime? EditedReceiptDate => ReceiptDateInput.SelectedDate;
+    public DateTime? ExistingReceiptDate { get; }
 
     public PurchaseOrderEditDialog(PurchaseOrderDetail detail, PurchaseCatalog catalog)
     {
@@ -25,7 +25,7 @@ public partial class PurchaseOrderEditDialog : Window
         MakerInput.ItemsSource = catalog.Makers;
         MakerInput.SelectedValue = detail.Order.MakerId;
         OrderDateInput.SelectedDate = detail.Order.OrderDate;
-        ReceiptDateInput.SelectedDate = detail.RequestedReceiptDate;
+        ExistingReceiptDate = detail.RequestedReceiptDate;
         ((DataGridComboBoxColumn)LinesGrid.Columns[0]).ItemsSource = products;
         LinesGrid.ItemsSource = new ObservableCollection<PurchaseOrderEditLine>(detail.Lines
             .Select(x => new PurchaseOrderEditLine { ProductId = x.ProductId, Quantity = x.OrderedQuantity }));

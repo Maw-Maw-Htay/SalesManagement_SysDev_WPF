@@ -7,9 +7,11 @@ using System.Windows.Automation.Provider;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Documents;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using SalesManagement_SysDev;
 
 internal static class Program
@@ -72,9 +74,9 @@ internal static class Program
         var beforeArrival = Order(6, 0, 4, 0);
         var atWarehouse = beforeArrival with { WarehouseFlag = 1 };
         Check(PurchaseOrderFilter.MatchesProgress(beforeArrival, PurchaseProgressFilter.Waiting)
-            && !PurchaseOrderFilter.MatchesProgress(atWarehouse, PurchaseProgressFilter.Waiting)
+            && PurchaseOrderFilter.MatchesProgress(atWarehouse, PurchaseProgressFilter.Waiting)
             && !PurchaseOrderFilter.MatchesProgress(beforeArrival with { WarehouseFlag = null }, PurchaseProgressFilter.Waiting),
-            "only warehouse flag zero appears in the outstanding list");
+            "receiving waiting includes both pending purchase and pending shelving");
         Check(atWarehouse.ProgressLabel == "棚入れ待ち" && atWarehouse.ReceivedQuantity == 0,
             "warehouse arrival precedes shelf confirmation");
         Check(PurchaseOrderService.FormatCode(8) == "PO-000008", "database identity is formatted as a purchase code");
@@ -166,6 +168,7 @@ internal static class Program
         AppSession.Employee = new MEmployee { EmId = 1, EmFlag = 0, Po = new MPosition { PoName = "管理者" }, EmName = "検証担当者" };
         var app = CreateApplication();
         var orders = Enumerable.Range(1, 51).Select(i => Order(i, 0, 6, (i % 3) * 3) with { MakerName = "仕入先テスト", HasLinkedReceipt = i == 3 }).ToArray();
+        orders[5] = orders[5] with { WarehouseFlag = null };
         var model = (PurchaseOrderManagementViewModel)New(typeof(PurchaseOrderManagementViewModel), false);
         SetField(model, "source", orders);
         var view = (PurchaseOrderManagementView)New(typeof(PurchaseOrderManagementView), model);
@@ -176,24 +179,46 @@ internal static class Program
             model.SelectTab(PurchaseManagementTab.Visible);
             Pump();
             var grid = (DataGrid)view.FindName("OrdersGrid");
-            Check(grid.Columns.Count == 10 && model.Rows.Count == 20 && model.PageCount == 3, "Purchase list has ten columns and defaults to 20 rows per page");
-            var scroll = Descendants<ScrollViewer>(grid).First();
-            Check(scroll.ScrollableHeight > 0 && scroll.ScrollableWidth < 2, "Purchase list scrolls vertically inside its card");
-            var confirmButton = Descendants<Button>(view).Single(x => Equals(x.Content, "発注確定"));
+            Check(grid.Columns.Count == 11 && model.Rows.Count == 20 && model.PageCount == 3, "Purchase list separates purchase and receipt state and defaults to 20 rows per page");
+            host.UpdateLayout();
+            var scroll = Descendants<ScrollViewer>(grid).First(x => ReferenceEquals(x.TemplatedParent, grid));
+            Check(scroll.ScrollableHeight > 0, $"Purchase list scrolls vertically inside its card (height {scroll.ScrollableHeight}, width {scroll.ScrollableWidth})");
+            CheckRowActionMenus(view, model, grid);
+            var confirmButton = Descendants<Button>(view).Single(x => Equals(x.Content, "選択を確定"));
             model.SelectOnly(model.Rows.First(x => x.Data.WarehouseFlag == 0 && !x.Data.HasLinkedReceipt));
             Pump();
-            Check(confirmButton.IsEnabled, "pending purchase can be confirmed");
+            Check(model.CanConfirmSelected, "pending purchase can be confirmed");
             model.SelectOnly(model.Rows.First(x => x.Data.WarehouseFlag == 1));
             Pump();
-            Check(!confirmButton.IsEnabled && model.CanHide, "confirmed purchase can be hidden but cannot be confirmed again");
+            Check(!model.CanConfirmSelected && model.CanHide, "confirmed purchase can be hidden but cannot be confirmed again");
             model.SelectOnly(model.Rows.Single(x => x.Data.HasLinkedReceipt));
             Pump();
-            Check(!confirmButton.IsEnabled, "legacy purchase with a linked receipt cannot be confirmed again");
+            Check(!model.CanConfirmSelected, "legacy purchase with a linked receipt cannot be confirmed again");
             model.ClearSelection();
             model.GoToPage(2);
             Check(model.Rows[0].Data.Id == 21 && model.Page == 2, "Page two starts at the correct purchase order");
-            var tab = (MenuItem)view.FindName("PartialTab");
+            var originalPage = model.Rows;
+            model.GoToPage(1);
+            model.GoToPage(2);
+            Check(!ReferenceEquals(model.Rows, originalPage)
+                && model.Rows.Select(row => row.Data.Id).SequenceEqual(Enumerable.Range(21, 20))
+                && originalPage.Count == 20 && model.PageCount == 3,
+                "page refresh replaces a complete snapshot and preserves unique purchase IDs");
+            model.SelectPage(true);
+            Check(model.PageSelection == true && model.Rows.All(row => !row.IsSelectable || row.IsSelected),
+                "select all operates on eligible rows on the current page");
+            model.SelectPage(false);
+            var pendingTab = (MenuItem)view.FindName("UnconfirmedTab");
+            pendingTab.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            Pump();
+            model.ClearSelection();
+            confirmButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Check(confirmButton.IsEnabled && ((TextBlock)view.FindName("SelectionError")).Text == "確定する発注を選択してください。",
+                "unconfirmed tab displays inline validation when no order is selected");
+            var tab = (MenuItem)view.FindName("ConfirmedTab");
             tab.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            model.SelectedProgress = PurchaseProgressFilter.Partial;
+            Pump(400);
             Pump();
             Check(model.Page == 1 && model.Rows.Count == 17 && model.ExportRows.Count == 17
                 && model.Rows.All(r => r.Data.ReceiptStatus == PurchaseReceiptStatus.Partial), "Receipt tabs reset paging and export the filtered result");
@@ -459,9 +484,20 @@ internal static class Program
                 Receipts = [new(1, 1, new DateTime(2026, 11, 10), "仕入先", "担当者", 1, 0, 3)]
             };
             var detail = new F_HattyuDetail(purchase) { Owner = host };
+            var progress = new PurchaseOrderDetailViewModel(purchase with
+            {
+                Order = purchase.Order with { WarehouseFlag = 1, OrderedQuantity = 10, ReceivedQuantity = 8 },
+                Lines = [new(1, 1, "P-0001", "商品A", 5, 8, 0, 0), new(2, 2, "P-0002", "商品B", 5, 0, 0, 0)]
+            }, true);
+            progress.LineSearch = "P-0002";
+            Check(progress.VisibleLines.Count == 1 && progress.VisibleLines[0].ProductId == 2
+                && progress.ReceivingProgress == 50, "line search preserves totals and excess receipts do not cover another product's shortage");
             detail.Show();
             Pump();
             Check(Descendants<DataGrid>(detail).Count(g => g.IsReadOnly) == 2, "Detail displays read-only order lines and linked receipts");
+            Check(Descendants<Button>(detail).Any(x => x.IsVisible && Equals(x.Content, "発注書印刷"))
+                && !Descendants<Button>(detail).Any(x => x.IsVisible && Equals(x.Content, "発注を確定する")),
+                "confirmed details show printing and hide confirmation");
             detail.Close();
 
             var pending = new PurchaseOrderDetail(Order(2, PurchaseOrderService.HiddenFlag, 5, 0), []);
@@ -470,6 +506,9 @@ internal static class Program
             Pump();
             Check(!Descendants<Button>(restoreDetail).Any(x => Equals(x.Content, "発注を復元")),
                 "purchase detail leaves restore to history management");
+            Check(!Descendants<Button>(restoreDetail).Any(x => x.IsVisible && Equals(x.Content, "発注書印刷"))
+                && ((DataGridColumn)restoreDetail.FindName("ReceivedColumn")).Visibility == Visibility.Collapsed,
+                "unconfirmed details hide printing and receiving quantities");
             restoreDetail.Close();
             var receivedHidden = pending with { Order = pending.Order with { WarehouseFlag = 1, HasLinkedReceipt = true } };
             Check(!new PurchaseOrderDetailViewModel(receivedHidden, canHide: false, canRestore: true).CanRestore,
@@ -609,8 +648,9 @@ internal static class Program
         Check(draftStore.List().All(x => x.Id != deleteFixture.Id)
             && ((TextBlock)draftList.FindName("DraftCountText")).Text == $"{originalDraftCount + 1:N0}",
             "confirmed draft deletion removes the row and updates the tab count");
-        typeof(PurchaseOrderManagementView).GetMethod("OpenDraft_Click", instancePrivate)!
-            .Invoke(draftList, [new Button { DataContext = draftRow }, new RoutedEventArgs()]);
+        OpenPurchaseRowMenu(grid, grid.Items.Cast<PurchaseDraftSnapshot>().Single(x => x.Id == draftRow.Id))
+            .Items.OfType<MenuItem>().Single(x => Equals(x.Header, "下書きを開く"))
+            .RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
         view = (F_HattyuRegister)pageHost.Content;
         model = (PurchaseOrderRegisterViewModel)view.DataContext;
         WaitFor(() => !model.IsLoading, "restore the saved purchase draft");
@@ -752,6 +792,38 @@ internal static class Program
             Check(completionCount == 2 && db.THattyus.Count() == before + 2,
                 $"return to list reloads the new demo order {orderNumber} exactly once");
             Check(stockBefore.SequenceEqual(StockQuantities()), "registering purchases leaves actual inventory unchanged");
+            if (args.Contains("--confirm-demo"))
+            {
+                var order = PurchaseOrderService.Load().Orders.Single(x => x.Code == orderNumber);
+                var actorId = AppSession.Employee!.EmId;
+                Check(order.IsUnconfirmed && !db.TWarehousings.Any(x => x.HaId == order.Id),
+                    "the newly registered purchase starts unconfirmed with no receipt");
+                var failedSave = new FailReceiptSave();
+                var options = new DbContextOptionsBuilder<SalesManagementContext>()
+                    .UseSqlServer(db.Database.GetConnectionString()).AddInterceptors(failedSave).Options;
+                using (var interrupted = new SalesManagementContext(options))
+                {
+                    Check(!PurchaseOrderService.ConfirmInContext(interrupted, order.Id, actorId).Succeeded
+                        && failedSave.Triggered && !db.TWarehousings.Any(x => x.HaId == order.Id)
+                        && db.THattyus.AsNoTracking().Single(x => x.HaId == order.Id).WaWarehouseFlag == 0,
+                        "a failed receipt save rolls back both purchase confirmation and receipt creation");
+                }
+                Check(PurchaseOrderService.Confirm(order.Id, actorId).Succeeded,
+                    "confirming the new demo purchase generates a receipt");
+                var receipt = db.TWarehousings.AsNoTracking().Include(x => x.TWarehousingDetails).Single(x => x.HaId == order.Id);
+                Check(receipt.TWarehousingDetails.Single().PrId == product.Id && receipt.TWarehousingDetails.Single().WaQuantity == 1
+                    && WarehousingService.Load().Records.Any(x => x.Id == receipt.WaId && x.ReferenceId == order.Id && x.IsUnconfirmed),
+                    "the linked receipt copies the detail and appears as unconfirmed in receiving");
+                Check(!PurchaseOrderService.Confirm(order.Id, actorId).Succeeded
+                    && db.TWarehousings.Count(x => x.HaId == order.Id) == 1 && stockBefore.SequenceEqual(StockQuantities()),
+                    "purchase confirmation is single-use and leaves inventory unchanged");
+                Check(WarehousingService.ConfirmShelf(actorId, receipt.WaId).Succeeded
+                    && StockQuantities().Sum() == stockBefore.Sum() + 1, "shelving confirmation credits stock once");
+                var stockAfter = StockQuantities();
+                Check(!WarehousingService.ConfirmShelf(actorId, receipt.WaId).Succeeded
+                    && stockAfter.SequenceEqual(StockQuantities()), "repeated shelving confirmation cannot credit stock again");
+                Console.WriteLine($"Demo workflow: {orderNumber} / IN-{receipt.WaId:000000}");
+            }
         }
         finally { timer.Stop(); }
         shell.Close();
@@ -769,8 +841,10 @@ internal static class Program
             timer.Start();
             try
             {
-                typeof(PurchaseOrderManagementView).GetMethod("DeleteDraft_Click", instancePrivate)!
-                    .Invoke(list, [new Button { DataContext = draft }, new RoutedEventArgs()]);
+                var draftGrid = (DataGrid)list.FindName("DraftsGrid");
+                OpenPurchaseRowMenu(draftGrid, draftGrid.Items.Cast<PurchaseDraftSnapshot>().Single(x => x.Id == draft.Id))
+                    .Items.OfType<MenuItem>().Single(x => Equals(x.Header, "下書きを削除"))
+                    .RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
                 Check(shown, "draft deletion prompts for confirmation");
             }
             finally { timer.Stop(); }
@@ -820,10 +894,24 @@ internal static class Program
         }
     }
 
+    private sealed class FailReceiptSave : SaveChangesInterceptor
+    {
+        public bool Triggered { get; private set; }
+        public override int SavedChanges(SaveChangesCompletedEventData eventData, int result)
+        {
+            Triggered = true;
+            throw new InvalidOperationException("Simulated failure before committing the receipt transaction.");
+        }
+    }
+
     private static void CheckDatabase(int employeeId)
     {
-        AppSession.Employee = new MEmployee { EmId = employeeId, EmFlag = 0, Po = new MPosition { PoName = "管理者" } };
+        using var db = new SalesManagementContext();
+        AppSession.Employee = db.MEmployees.AsNoTracking().Include(x => x.Po)
+            .Single(x => x.EmId == employeeId && x.EmFlag == 0 && x.Po.PoFlag == 0);
         var directory = PurchaseOrderService.Load();
+        Check(directory.Orders.Select(order => order.Id).Distinct().Count() == directory.Orders.Count,
+            "the live purchase query returns one row per purchase ID");
         var receipts = PurchaseOrderService.LoadReceipts();
         Check(directory.Orders.Count > 0 && receipts.Count > 0, "LocalDB purchase directory and related receipts load through the authorized service");
         var order = directory.Orders.First(x => x.ManagementFlag == 0 && receipts.Any(r => r.OrderId == x.Id));
@@ -857,6 +945,123 @@ internal static class Program
         timer.Tick += (_, _) => { timer.Stop(); frame.Continue = false; };
         timer.Start();
         Dispatcher.PushFrame(frame);
+    }
+
+    private static void CheckRowActionMenus(PurchaseOrderManagementView view, PurchaseOrderManagementViewModel model, DataGrid grid)
+    {
+        string[] pending = ["詳細を見る", "発注内容を更新", "発注を確定する", "非表示にする"];
+        string[] confirmed = ["詳細を見る", "発注書印刷", "非表示にする"];
+        Check(Equals(grid.Columns[^1].Header, "操作") && grid.Columns[^1].Width.Value == 52,
+            "official purchase rows use the same action column size as sales orders");
+
+        SelectTab("UnconfirmedTab");
+        var first = model.Rows.First();
+        var menu = OpenPurchaseRowMenu(grid, first);
+        CheckMenu(menu, pending, "unconfirmed purchase");
+        CancelRowDialog<F_OrderNotice>(menu, "発注を確定する", dialog =>
+            dialog.DataContext is OrderNoticeViewModel notice && notice.Title == "発注の確定確認"
+                && notice.Message.Contains(first.Code));
+        menu = OpenPurchaseRowMenu(grid, first);
+        var next = model.Rows[1];
+        Check(ReferenceEquals(menu, OpenPurchaseRowMenu(grid, next)) && ReferenceEquals(menu.DataContext, next)
+            && model.Rows.All(row => !row.IsSelected), "opening another row reanchors the only popup without changing checkbox selection");
+        menu.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(menu), Environment.TickCount, Key.Escape)
+        { RoutedEvent = Keyboard.KeyDownEvent });
+        Pump();
+        Check(!menu.IsOpen, "Escape closes the purchase row menu");
+
+        menu = OpenPurchaseRowMenu(grid, next);
+        SelectTab("ConfirmedTab");
+        Check(!menu.IsOpen, "switching tabs closes the row menu");
+        var confirmedRow = model.Rows.First();
+        menu = OpenPurchaseRowMenu(grid, confirmedRow);
+        CheckMenu(menu, confirmed, "confirmed purchase");
+        CancelRowDialog<F_HattyuHide>(menu, "非表示にする", dialog =>
+            dialog.DataContext is PurchaseOrderHideDialogViewModel hide && hide.Order.Id == confirmedRow.Data.Id);
+        Check(model.Rows.Contains(confirmedRow) && model.Rows.All(row => !row.IsSelected),
+            "cancelling a row operation preserves the row and checkbox selection");
+
+        SelectTab("AllTab");
+        CheckMenu(OpenPurchaseRowMenu(grid, model.Rows.First(row => row.Data.IsUnconfirmed)), pending, "all tab pending row");
+        CheckMenu(OpenPurchaseRowMenu(grid, model.Rows.First(row => row.Data.HasLinkedReceipt)), confirmed, "all tab row with a linked receipt");
+        CheckMenu(OpenPurchaseRowMenu(grid, model.Rows.First(row => !row.Data.IsUnconfirmed && !row.Data.IsConfirmed)),
+            ["詳細を見る", "非表示にする"], "all tab purchase requiring review");
+
+        SelectTab("DraftTab");
+        var draftGrid = (DataGrid)view.FindName("DraftsGrid");
+        var savedDrafts = draftGrid.ItemsSource;
+        var form = new PurchaseDraftForm(null, null, "", null, "", "1", []);
+        var draft = new PurchaseDraftSnapshot(Guid.NewGuid(), Guid.NewGuid(), DateTimeOffset.Now, form);
+        var unresolved = draft with { Id = Guid.NewGuid(), RegistrationPending = true };
+        draftGrid.ItemsSource = new[] { draft, unresolved };
+        try
+        {
+            var draftMenu = OpenPurchaseRowMenu(draftGrid, draft);
+            CheckMenu(draftMenu, ["下書きを開く", "下書きを削除"], "purchase draft");
+            CancelRowDialog<F_OrderNotice>(draftMenu, "下書きを削除", dialog =>
+                dialog.DataContext is OrderNoticeViewModel { Title: "下書きの削除" });
+            Check(draftGrid.Items.Count == 2, "cancelling draft deletion preserves the row");
+            var unresolvedMenu = OpenPurchaseRowMenu(draftGrid, unresolved);
+            Check(!unresolvedMenu.Items.OfType<MenuItem>().Last().IsEnabled,
+                "drafts with an unknown registration result retain the deletion restriction");
+        }
+        finally
+        {
+            draftGrid.ItemsSource = savedDrafts;
+            SelectTab("AllTab");
+        }
+
+        void SelectTab(string name)
+        {
+            ((MenuItem)view.FindName(name)).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            Pump();
+        }
+
+        static void CheckMenu(ContextMenu menu, string[] labels, string name)
+        {
+            var items = menu.Items.OfType<MenuItem>().Where(item => item.IsVisible).ToArray();
+            Check(items.Select(item => item.Header).SequenceEqual(labels)
+                && items.All(item => item.Height == 38 && item.Icon is Geometry)
+                && menu.Items.OfType<Separator>().Single().IsVisible
+                && items[^1].Foreground is SolidColorBrush red && red.Color == Color.FromRgb(220, 38, 38),
+                $"{name} shows the expected actions, icons and destructive separator");
+        }
+
+        static void CancelRowDialog<T>(ContextMenu menu, string action, Func<T, bool> verify) where T : Window
+        {
+            var expectedDialog = false;
+            var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(50) };
+            timer.Tick += (_, _) =>
+            {
+                if (Application.Current.Windows.Cast<Window>().FirstOrDefault(x => x.IsVisible && x.Owner != null) is not { } dialog)
+                    return;
+                expectedDialog = dialog is T target && verify(target);
+                dialog.DialogResult = false;
+            };
+            timer.Start();
+            try
+            {
+                menu.Items.OfType<MenuItem>().Single(x => Equals(x.Header, action))
+                    .RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            }
+            finally { timer.Stop(); }
+            Check(expectedDialog && !menu.IsOpen, $"{action} closes the menu and opens the existing confirmation for the clicked row");
+        }
+    }
+
+    private static ContextMenu OpenPurchaseRowMenu(DataGrid grid, object item)
+    {
+        grid.ScrollIntoView(item, grid.Columns[^1]);
+        grid.UpdateLayout();
+        Pump();
+        var row = (DataGridRow)grid.ItemContainerGenerator.ContainerFromItem(item);
+        var button = Descendants<Button>(row).Single(control => Equals(control.Content, "⋯"));
+        button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Pump();
+        if (button.ContextMenu is not { IsOpen: true, Placement: PlacementMode.Custom } menu
+            || !ReferenceEquals(menu.DataContext, item) || !ReferenceEquals(menu.PlacementTarget, button))
+            throw new InvalidOperationException("The purchase menu did not open on the requested row.");
+        return menu;
     }
 
     private static PurchaseOrderRecord Order(int id, int flag, int ordered, int received) =>

@@ -40,7 +40,7 @@ public partial class PurchaseOrderManagementView
 
     private void OpenDraft_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is Button { DataContext: PurchaseDraftSnapshot draft }) OpenDraft(draft);
+        if (TakeRowAction<PurchaseDraftSnapshot>(sender) is { } draft) OpenDraft(draft);
     }
 
     private void DraftsGrid_MouseDoubleClick(object sender, MouseButtonEventArgs e)
@@ -55,22 +55,27 @@ public partial class PurchaseOrderManagementView
 
     private void OpenDraft(PurchaseDraftSnapshot draft)
     {
+        if (!CanActOnRow(draft)) return;
+        isOpeningDetail = true;
         try { DraftRequested?.Invoke(PurchaseDraftStore.ForCurrentEmployee().Open(draft.Id)); }
         catch (Exception ex) { ShowDraftError("下書きを開けませんでした", ex); }
+        finally { isOpeningDetail = false; }
     }
 
     private void DeleteDraft_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is not Button { DataContext: PurchaseDraftSnapshot { RegistrationPending: false } draft }
+        if (TakeRowAction<PurchaseDraftSnapshot>(sender) is not { RegistrationPending: false } draft
             || Window.GetWindow(this) is not { } owner) return;
-        if (!F_OrderNotice.ConfirmDraftDeletion(owner,
-            $"仕入先：{draft.Supplier}\n発注日：{draft.DateDisplay}\n明細：{draft.ItemCount:N0} 品目\n\nこの発注下書きを削除しますか？")) return;
+        isOpeningDetail = true;
         try
         {
+            if (!F_OrderNotice.ConfirmDraftDeletion(owner,
+                $"仕入先：{draft.Supplier}\n発注日：{draft.DateDisplay}\n明細：{draft.ItemCount:N0} 品目\n\nこの発注下書きを削除しますか？")) return;
             PurchaseDraftStore.ForCurrentEmployee().Delete(draft);
             RefreshDrafts();
         }
         catch (Exception ex) { ShowDraftError("下書きを削除できませんでした", ex); }
+        finally { isOpeningDetail = false; }
     }
 
     private void ShowDraftError(string title, Exception ex)
