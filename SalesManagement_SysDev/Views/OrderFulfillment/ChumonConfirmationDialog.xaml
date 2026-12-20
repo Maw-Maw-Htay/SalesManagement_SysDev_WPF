@@ -1,0 +1,129 @@
+<Window x:Class="SalesManagement_SysDev.ChumonConfirmationDialog" x:ClassModifier="internal"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ xmlns:local="clr-namespace:SalesManagement_SysDev"
+ Title="注文の確定確認" WindowStyle="None" ResizeMode="CanResizeWithGrip" ShowInTaskbar="False"
+ Background="{DynamicResource ThemeSurface}" FontFamily="{StaticResource TypographyFontFamily}" FontSize="13">
+ <Window.Resources>
+  <ResourceDictionary>
+   <ResourceDictionary.MergedDictionaries>
+    <ResourceDictionary Source="/SalesManagement_SysDev;component/Resources/OrderManagement.xaml"/>
+    <ResourceDictionary Source="/SalesManagement_SysDev;component/Resources/OrderList.xaml"/>
+    <ResourceDictionary Source="/SalesManagement_SysDev;component/Resources/DraftNavigationNotice.xaml"/>
+   </ResourceDictionary.MergedDictionaries>
+   <Style x:Key="PreviewGrid" TargetType="DataGrid" BasedOn="{StaticResource ManagementListGrid}">
+    <Setter Property="AutoGenerateColumns" Value="False"/>
+    <Setter Property="IsReadOnly" Value="True"/>
+    <Setter Property="CanUserAddRows" Value="False"/>
+    <Setter Property="CanUserSortColumns" Value="False"/>
+    <Setter Property="EnableRowVirtualization" Value="False"/>
+    <Setter Property="HeadersVisibility" Value="Column"/>
+    <Setter Property="ColumnHeaderHeight" Value="34"/>
+    <Setter Property="RowHeight" Value="34"/>
+    <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Disabled"/>
+   </Style>
+   <Style x:Key="NumericHeader" TargetType="DataGridColumnHeader" BasedOn="{StaticResource OrderTableHeader}">
+    <Setter Property="HorizontalContentAlignment" Value="Right"/>
+   </Style>
+  </ResourceDictionary>
+ </Window.Resources>
+ <Grid Background="{DynamicResource ThemeSurface}">
+  <Grid.RowDefinitions><RowDefinition Height="52"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+  <Border Background="{DynamicResource ThemeOrderNavy}" Padding="16,0,10,0" MouseLeftButtonDown="Title_MouseLeftButtonDown">
+   <DockPanel VerticalAlignment="Center">
+    <Button DockPanel.Dock="Right" Style="{StaticResource ThemeIconButton}" Click="Cancel_Click" AutomationProperties.Name="閉じる">
+     <local:LucideIcon Data="{StaticResource IconX}" Width="17" Height="17" Stroke="White"/>
+    </Button>
+    <local:LucideIcon DockPanel.Dock="Left" Data="{StaticResource IconCheckCircle}" Width="19" Height="19" Stroke="White" Margin="0,0,8,0"/>
+    <TextBlock Text="注文の確定確認" FontSize="18" FontWeight="SemiBold" Foreground="White" VerticalAlignment="Center"/>
+   </DockPanel>
+  </Border>
+  <ScrollViewer x:Name="PreviewScroll" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                PanningMode="VerticalOnly" PreviewMouseWheel="PreviewScroll_PreviewMouseWheel">
+   <StackPanel Margin="16,12">
+    <Grid><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
+     <Border Grid.Column="0" Background="{DynamicResource ThemeSubtle}" CornerRadius="6" Padding="10,6" Margin="0,0,4,0"><TextBlock Foreground="{DynamicResource ThemeText}" FontWeight="SemiBold"><Run Text="選択件数　"/><Run Text="{Binding SelectedCount, Mode=OneWay, StringFormat={}{0:N0}件}"/></TextBlock></Border>
+<Border Grid.Column="1" Background="{DynamicResource ThemeSuccessSurface}" CornerRadius="6" Padding="10,6" Margin="4,0"><TextBlock Foreground="{DynamicResource ThemeSuccessText}" FontWeight="SemiBold"><Run Text="確定可能　"/><Run Text="{Binding EligibleCount, Mode=OneWay, StringFormat={}{0:N0}件}"/></TextBlock></Border>
+<Border Grid.Column="2" Background="{DynamicResource ThemeDangerSurface}" CornerRadius="6" Padding="10,6" Margin="4,0,0,0"><TextBlock Foreground="{DynamicResource ThemeDangerText}" FontWeight="SemiBold"><Run Text="確定不可　"/><Run Text="{Binding BlockedCount, Mode=OneWay, StringFormat={}{0:N0}件}"/></TextBlock></Border>
+    </Grid>
+    <TextBlock Text="注文を確定すると、在庫が減算され、出庫データが作成されます。" Foreground="{DynamicResource ThemeSecondaryText}" Margin="0,8,0,12" TextWrapping="Wrap"/>
+    <StackPanel Orientation="Horizontal" Margin="0,0,0,5">
+     <local:LucideIcon Data="{StaticResource IconCheckCircle}" Width="16" Height="16" Stroke="{DynamicResource ThemeSuccessText}" Margin="0,0,6,0"/>
+     <TextBlock Text="{Binding EligibleCount, StringFormat=確定可能な注文（{0:N0}件）}" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource ThemeSuccessText}"/>
+    </StackPanel>
+    <DataGrid ItemsSource="{Binding Eligible}" Style="{StaticResource PreviewGrid}">
+     <DataGrid.Columns>
+      <DataGridTextColumn Header="注文番号" Binding="{Binding OrderNumber}" Width="112" ElementStyle="{StaticResource TableText}" />
+<DataGridTextColumn Header="顧客名" Binding="{Binding CustomerName}" Width="*" ElementStyle="{StaticResource TableText}" />
+<DataGridTextColumn Header="品目数" Binding="{Binding ProductCount, StringFormat={}{0:N0}}" Width="84" ElementStyle="{StaticResource TableNumber}" HeaderStyle="{StaticResource NumericHeader}" />
+<DataGridTextColumn Header="合計数量" Binding="{Binding TotalQuantity, StringFormat={}{0:N0}}" Width="100" ElementStyle="{StaticResource TableNumber}" HeaderStyle="{StaticResource NumericHeader}" />
+<DataGridTextColumn Header="合計金額" Binding="{Binding TotalText}" Width="146" ElementStyle="{StaticResource TableNumber}" HeaderStyle="{StaticResource NumericHeader}" />
+     </DataGrid.Columns>
+    </DataGrid>
+    <TextBlock HorizontalAlignment="Right" Margin="0,6,0,12" Foreground="{DynamicResource ThemeText}" FontWeight="SemiBold">
+     <Run Text="確定対象の合計金額　"/><Run Text="{Binding EligibleTotal, Mode=OneWay}"/>
+    </TextBlock>
+    <StackPanel Visibility="{Binding HasBlocked, Converter={StaticResource BooleanVisibility}}">
+     <StackPanel Orientation="Horizontal" Margin="0,0,0,5">
+      <local:LucideIcon Data="{StaticResource DraftNavigationAlertIcon}" Width="16" Height="16" Stroke="{DynamicResource ThemeDangerText}" Margin="0,0,6,0"/>
+      <TextBlock Text="{Binding BlockedCount, StringFormat=確定できない注文（{0:N0}件）}" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource ThemeDangerText}"/>
+     </StackPanel>
+     <TextBlock Text="{Binding BlockedNotice}" Foreground="{DynamicResource ThemeSecondaryText}" Margin="0,0,0,5" TextWrapping="Wrap"/>
+     <DataGrid ItemsSource="{Binding Blocked}" Style="{StaticResource PreviewGrid}" RowHeight="NaN" MinRowHeight="34" AreRowDetailsFrozen="True"
+               RowDetailsVisibilityMode="Collapsed" CanUserResizeColumns="False">
+      <DataGrid.Columns>
+       <DataGridTextColumn Header="注文番号" Binding="{Binding OrderNumber}" Width="112" ElementStyle="{StaticResource TableText}" />
+<DataGridTextColumn Header="顧客名" Binding="{Binding CustomerName}" Width="1*" ElementStyle="{StaticResource TableText}" />
+<DataGridTextColumn Header="確定不可の理由" Binding="{Binding Reason}" Width="2*" ElementStyle="{StaticResource TableText}" />
+<DataGridTextColumn Header="対象商品数" Binding="{Binding ProductCount}" Width="96" ElementStyle="{StaticResource TableNumber}" HeaderStyle="{StaticResource NumericHeader}" />
+       <DataGridTemplateColumn Header="詳細" Width="82">
+        <DataGridTemplateColumn.CellTemplate><DataTemplate>
+         <ToggleButton Content="明細" IsEnabled="{Binding HasIssues}" Checked="DetailsToggle_Changed" Unchecked="DetailsToggle_Changed"
+                       HorizontalAlignment="Center" VerticalAlignment="Center" Padding="8,2" AutomationProperties.Name="{Binding OrderNumber, StringFormat={}{0} のエラー明細}"/>
+        </DataTemplate></DataGridTemplateColumn.CellTemplate>
+       </DataGridTemplateColumn>
+      </DataGrid.Columns>
+      <DataGrid.RowDetailsTemplate><DataTemplate>
+       <StackPanel Margin="0,2,0,6" Width="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=DataGrid}}">
+        <Grid Background="{DynamicResource ThemePaleBlue}"><Grid.ColumnDefinitions><ColumnDefinition Width="144"/><ColumnDefinition Width="*"/><ColumnDefinition Width="72"/><ColumnDefinition Width="72"/><ColumnDefinition Width="72"/><ColumnDefinition Width="1.5*"/></Grid.ColumnDefinitions>
+<TextBlock Grid.Column="0" Text="商品コード" Margin="8,4" Foreground="{DynamicResource ThemeText}" FontWeight="SemiBold" />
+<TextBlock Grid.Column="1" Text="商品名" Margin="8,4" Foreground="{DynamicResource ThemeText}" FontWeight="SemiBold" />
+<TextBlock Grid.Column="2" Text="必要数量" Margin="8,4" Foreground="{DynamicResource ThemeText}" FontWeight="SemiBold" TextAlignment="Right"/>
+<TextBlock Grid.Column="3" Text="現在庫" Margin="8,4" Foreground="{DynamicResource ThemeText}" FontWeight="SemiBold" TextAlignment="Right"/>
+<TextBlock Grid.Column="4" Text="不足数量" Margin="8,4" Foreground="{DynamicResource ThemeText}" FontWeight="SemiBold" TextAlignment="Right"/>
+<TextBlock Grid.Column="5" Text="エラー理由" Margin="8,4" Foreground="{DynamicResource ThemeText}" FontWeight="SemiBold" />
+</Grid>
+        <ItemsControl ItemsSource="{Binding Issues}">
+         <ItemsControl.ItemTemplate><DataTemplate><Grid Margin="0,2"><Grid.ColumnDefinitions><ColumnDefinition Width="144"/><ColumnDefinition Width="*"/><ColumnDefinition Width="72"/><ColumnDefinition Width="72"/><ColumnDefinition Width="72"/><ColumnDefinition Width="1.5*"/></Grid.ColumnDefinitions>
+<TextBlock Grid.Column="0" Text="{Binding ProductCode}" Margin="8,4" Foreground="{DynamicResource ThemeText}" TextWrapping="Wrap" />
+<TextBlock Grid.Column="1" Text="{Binding ProductName}" Margin="8,4" Foreground="{DynamicResource ThemeText}" TextWrapping="Wrap" />
+<TextBlock Grid.Column="2" Text="{Binding Required}" Margin="8,4" Foreground="{DynamicResource ThemeText}" TextWrapping="Wrap" TextAlignment="Right"/>
+<TextBlock Grid.Column="3" Text="{Binding Current}" Margin="8,4" Foreground="{DynamicResource ThemeText}" TextWrapping="Wrap" TextAlignment="Right"/>
+<TextBlock Grid.Column="4" Text="{Binding Shortage, TargetNullValue=—}" Margin="8,4" Foreground="{DynamicResource ThemeText}" TextWrapping="Wrap" TextAlignment="Right"/>
+<TextBlock Grid.Column="5" Text="{Binding Reason}" Margin="8,4" Foreground="{DynamicResource ThemeText}" TextWrapping="Wrap" />
+</Grid></DataTemplate></ItemsControl.ItemTemplate>
+        </ItemsControl>
+       </StackPanel>
+      </DataTemplate></DataGrid.RowDetailsTemplate>
+     </DataGrid>
+    </StackPanel>
+   </StackPanel>
+  </ScrollViewer>
+  <Border Grid.Row="2" BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="0,1,0,0" Padding="16,8">
+   <DockPanel>
+    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="12,0,0,0">
+     <Button Content="キャンセル" Style="{StaticResource ThemeButton}" Background="{DynamicResource ThemeSurface}" Foreground="{DynamicResource ThemeText}"
+             BorderBrush="{DynamicResource ThemeBorder}" IsCancel="True" Click="Cancel_Click" Height="36" Margin="0,0,8,0"/>
+     <Button Style="{StaticResource ThemeButton}" Background="{DynamicResource ThemeOrderNavy}" BorderBrush="{DynamicResource ThemeOrderNavy}" Foreground="White"
+             Height="36" Click="Accept_Click" IsEnabled="{Binding CanConfirm}">
+      <StackPanel Orientation="Horizontal">
+       <local:LucideIcon Data="{StaticResource IconCheck}" Width="15" Height="15" Stroke="White" Margin="0,0,6,0"/>
+       <TextBlock Text="{Binding EligibleCount, StringFormat={}{0:N0}件の注文を確定する}"/>
+      </StackPanel>
+     </Button>
+    </StackPanel>
+    <TextBlock Text="{Binding Footer}" Foreground="{DynamicResource ThemeText}" VerticalAlignment="Center" TextWrapping="Wrap"/>
+   </DockPanel>
+  </Border>
+ </Grid>
+</Window>
