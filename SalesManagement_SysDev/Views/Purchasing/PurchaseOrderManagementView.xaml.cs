@@ -16,30 +16,34 @@ public partial class PurchaseOrderManagementView : UserControl
     private readonly HashSet<DatePicker> invalidDates = [];
     internal event EventHandler? RegistrationRequested;
 
-    internal async Task RefreshAfterRegistrationAsync(int orderId, bool openDetail)
-    {
-        await viewModel.LoadAsync();
-        if (openDetail) await OpenDetailAsync(orderId);
-    }
-
     public PurchaseOrderManagementView() : this(new PurchaseOrderManagementViewModel()) { }
 
     internal PurchaseOrderManagementView(PurchaseOrderManagementViewModel viewModel)
     {
         InitializeComponent();
         this.viewModel = viewModel;
+        OrdersGrid.AddHandler(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler(RowGridScrolled));
+        DraftsGrid.AddHandler(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler(RowGridScrolled));
         viewModel.IsFiltersExpanded = false;
         DataContext = viewModel;
-        UpdateTabs(viewModel.CanViewHidden ? VisibleTab : AllTab);
-        viewModel.Rows.CollectionChanged += (_, e) =>
+        UpdateTabs(AllTab);
+        viewModel.PropertyChanged += (_, e) =>
         {
-            if (e.Action == NotifyCollectionChangedAction.Add && e.NewStartingIndex == 0)
-                OrdersGrid.ScrollIntoView(e.NewItems![0]);
+            if (e.PropertyName == nameof(PurchaseOrderManagementViewModel.SelectionText))
+                SelectionError.Text = "";
         };
+        Loaded += (_, _) => RefreshDrafts();
         Unloaded += (_, _) => viewModel.Dispose();
     }
 
-    private async void Reload_Click(object sender, RoutedEventArgs e) => await viewModel.LoadAsync();
+    private void SelectPage_Click(object sender, RoutedEventArgs e) =>
+        viewModel.SelectPage(viewModel.PageSelection != true);
+
+    private async void Reload_Click(object sender, RoutedEventArgs e)
+    {
+        RefreshDrafts();
+        if (!DraftTab.IsChecked) await viewModel.LoadAsync();
+    }
     private void ToggleFilters_Click(object sender, RoutedEventArgs e) => viewModel.ToggleFilters();
     private void ClearConditions_Click(object sender, RoutedEventArgs e)
     {
@@ -48,10 +52,8 @@ public partial class PurchaseOrderManagementView : UserControl
     }
     private void ClearQuickSearch_Click(object sender, RoutedEventArgs e) { viewModel.Keyword = ""; QuickSearch.Focus(); }
     private void AllTab_Click(object sender, RoutedEventArgs e) => SelectTab(AllTab, PurchaseManagementTab.All);
-    private void VisibleTab_Click(object sender, RoutedEventArgs e) => SelectTab(VisibleTab, PurchaseManagementTab.Visible);
-    private void WaitingTab_Click(object sender, RoutedEventArgs e) => SelectTab(WaitingTab, PurchaseManagementTab.Visible, PurchaseProgressFilter.Waiting);
-    private void PartialTab_Click(object sender, RoutedEventArgs e) => SelectTab(PartialTab, PurchaseManagementTab.Visible, PurchaseProgressFilter.Partial);
-    private void ReceivedTab_Click(object sender, RoutedEventArgs e) => SelectTab(ReceivedTab, PurchaseManagementTab.Visible, PurchaseProgressFilter.Received);
+    private void UnconfirmedTab_Click(object sender, RoutedEventArgs e) => SelectTab(UnconfirmedTab, PurchaseManagementTab.Unconfirmed);
+    private void ConfirmedTab_Click(object sender, RoutedEventArgs e) => SelectTab(ConfirmedTab, PurchaseManagementTab.Confirmed);
 
     private void SelectTab(MenuItem item, PurchaseManagementTab tab, PurchaseProgressFilter progress = PurchaseProgressFilter.All)
     {
@@ -61,8 +63,23 @@ public partial class PurchaseOrderManagementView : UserControl
 
     private void UpdateTabs(MenuItem active)
     {
-        foreach (var tab in new[] { AllTab, VisibleTab, WaitingTab, PartialTab, ReceivedTab })
+        CloseRowMenu();
+        SelectionError.Text = "";
+        foreach (var tab in new[] { AllTab, UnconfirmedTab, ConfirmedTab, DraftTab })
             tab.IsChecked = ReferenceEquals(tab, active);
+        var showingDrafts = ReferenceEquals(active, DraftTab);
+        var officialVisibility = showingDrafts ? Visibility.Collapsed : Visibility.Visible;
+        QuickSearchField.Visibility = officialVisibility;
+        OfficialFilterButton.Visibility = officialVisibility;
+        StatusActions.Visibility = officialVisibility;
+        OfficialListCard.Visibility = officialVisibility;
+        DraftListCard.Visibility = showingDrafts ? Visibility.Visible : Visibility.Collapsed;
+        if (showingDrafts)
+        {
+            viewModel.IsFiltersExpanded = false;
+            OfficialFilterChips.Visibility = Visibility.Collapsed;
+        }
+        else OfficialFilterChips.ClearValue(VisibilityProperty);
     }
 
     private void Previous_Click(object sender, RoutedEventArgs e) => viewModel.GoToPage(viewModel.Page - 1);
@@ -99,6 +116,8 @@ public partial class PurchaseOrderManagementView : UserControl
             "OrderDate" => x => x.OrderDate,
             "MakerName" => x => x.MakerName,
             "EmployeeName" => x => x.EmployeeName,
+            "RegisteredOfficeName" => x => x.RegisteredOfficeName,
+            "ConfirmationLabel" => x => x.ConfirmationLabel,
             "ProductLineCount" => x => x.ProductLineCount,
             "OrderedQuantity" => x => x.OrderedQuantity,
             "ReceiptStatus" => x => x.ReceiptStatus,
@@ -120,7 +139,7 @@ public partial class PurchaseOrderManagementView : UserControl
 
     private void StatusFiltersRow_SizeChanged(object sender, SizeChangedEventArgs e)
     {
-        var wrapActions = e.NewSize.Width < 930;
+        var wrapActions = e.NewSize.Width < 1030;
         Grid.SetRow(StatusActions, wrapActions ? 1 : 0);
         Grid.SetColumn(StatusActions, wrapActions ? 0 : 1);
         Grid.SetColumnSpan(StatusActions, wrapActions ? 2 : 1);
@@ -132,12 +151,20 @@ public partial class PurchaseOrderManagementView : UserControl
 
     private async void Print_Click(object sender, RoutedEventArgs e)
     {
-        if ((OrdersGrid.SelectedItem as PurchaseOrderRow ?? viewModel.SelectedRow) is not { } row || isOpeningDetail) return;
+        if ((OrdersGrid.SelectedItem as PurchaseOrderRow ?? viewModel.SelectedRow) is { } row)
+            await PrintOrderAsync(row.Data.Id);
+    }
+
+    private async Task PrintOrderAsync(int orderId, bool confirmedOnly = false)
+    {
+        if (isOpeningDetail) return;
         isOpeningDetail = true;
         try
         {
-            var detail = await Task.Run(() => PurchaseOrderService.LoadDetail(row.Data.Id));
+            var detail = await Task.Run(() => PurchaseOrderService.LoadDetail(orderId));
             if (detail == null) F_OrderNotice.Show(Window.GetWindow(this), "発注書", "対象の発注を表示できません。", OrderNoticeKind.Warning);
+            else if (confirmedOnly && !detail.Order.IsConfirmed)
+                F_OrderNotice.Show(Window.GetWindow(this), "発注書", "発注確定後に発注書を印刷できます。", OrderNoticeKind.Warning);
             else new PurchaseOrderPrintPreview(detail) { Owner = Window.GetWindow(this) }.ShowDialog();
         }
         catch (Exception ex)
@@ -172,7 +199,8 @@ public partial class PurchaseOrderManagementView : UserControl
         if (isOpeningDetail || viewModel.IsLoading || viewModel.IsBusy
             || !PurchaseOrderService.CanAssignOffice || AppSession.Employee is not { } actor) return;
         var owner = Window.GetWindow(this);
-        if ((OrdersGrid.SelectedItem as PurchaseOrderRow ?? viewModel.SelectedRow) is not { Data.RegisteredOfficeId: null } row)
+        if (viewModel.Rows.Count(item => item.IsSelected) > 1
+            || (viewModel.SelectedRow ?? OrdersGrid.SelectedItem as PurchaseOrderRow) is not { Data.RegisteredOfficeId: null } row)
         {
             F_OrderNotice.Show(owner, "旧発注の営業所を設定", "営業所が未設定の発注を一覧から1件選んでください。",
                 OrderNoticeKind.Information);
@@ -215,27 +243,58 @@ public partial class PurchaseOrderManagementView : UserControl
 
     private async void ConfirmSelected_Click(object sender, RoutedEventArgs e)
     {
-        if (isOpeningDetail || !viewModel.CanConfirmSelected || viewModel.SelectedRow is not { } row
-            || AppSession.Employee is not { } actor) return;
-        var owner = Window.GetWindow(this);
-        if (!F_OrderNotice.Confirm(owner, "発注確定", "選択した発注を確定し、入庫情報を作成しますか？", "確定する"))
+        if (isOpeningDetail || viewModel.IsLoading || !PurchaseOrderService.CanView) return;
+        var orders = viewModel.Rows.Where(x => x.IsSelected && x.IsSelectable && x.Data.IsUnconfirmed).Select(x => x.Data).ToArray();
+        if (orders.Length == 0)
+        {
+            SelectionError.Text = "確定する発注を選択してください。";
             return;
+        }
+        await ConfirmOrdersAsync(orders);
+    }
+
+    private async Task ConfirmOrdersAsync(IReadOnlyList<PurchaseOrderRecord> orders)
+    {
+        if (isOpeningDetail || viewModel.IsLoading || viewModel.IsBusy
+            || !PurchaseOrderService.CanView || AppSession.Employee is not { } actor) return;
         isOpeningDetail = true;
         try
         {
-            var result = await Task.Run(() => PurchaseOrderService.Confirm(row.Data.Id, actor.EmId));
-            await viewModel.LoadAsync();
-            F_OrderNotice.Show(owner, "発注確定", result.Message,
-                result.Succeeded ? OrderNoticeKind.Success : OrderNoticeKind.Error);
+            if (await PurchaseConfirmationFlow.RunAsync(Window.GetWindow(this), actor.EmId, orders) != null)
+                await viewModel.LoadAsync();
         }
         finally { isOpeningDetail = false; }
     }
 
     private async void HideSelected_Click(object sender, RoutedEventArgs e)
     {
-        if (viewModel.SelectedRow is not { } row || !PurchaseOrderService.CanHide) return;
+        if (isOpeningDetail || !PurchaseOrderService.CanHide) return;
+        if (viewModel.SelectedRow is not { } row)
+        {
+            SelectionError.Text = "非表示にする発注を選択してください。";
+            return;
+        }
+        var selected = viewModel.Rows.Where(x => x.IsSelected && x.IsSelectable).Select(x => x.Data).ToArray();
         var dialog = new F_HattyuHide(row.Data) { Owner = Window.GetWindow(this) };
+        if (selected.Length > 1 && !F_OrderNotice.Confirm(Window.GetWindow(this), "選択した発注を非表示",
+            $"選択した {selected.Length:N0} 件に同じ非表示理由を適用します。", "理由を入力する", destructive: true)) return;
         if (dialog.ShowDialog() != true) return;
+        if (selected.Length > 1 && AppSession.Employee is { } actor)
+        {
+            isOpeningDetail = true;
+            try
+            {
+                var results = await Task.Run(() => selected.Select(x => (x.Code, Result: PurchaseOrderService.Hide(actor.EmId, x.Id, dialog.Reason))).ToArray());
+                var failures = results.Where(x => !x.Result.Succeeded).ToArray();
+                var summary = $"成功：{results.Length - failures.Length}件\n失敗：{failures.Length}件";
+                foreach (var failure in failures) summary += $"\n{failure.Code}：{failure.Result.Message}";
+                F_OrderNotice.Show(Window.GetWindow(this), "非表示の結果", summary,
+                    failures.Length == 0 ? OrderNoticeKind.Success : OrderNoticeKind.Warning);
+                await viewModel.LoadAsync();
+            }
+            finally { isOpeningDetail = false; }
+            return;
+        }
         PurchaseOperationResult result;
         try { result = await viewModel.HideAsync(row, dialog.Reason); }
         catch (Exception ex)
@@ -247,19 +306,10 @@ public partial class PurchaseOrderManagementView : UserControl
             result.Message, result.Succeeded ? OrderNoticeKind.Success : OrderNoticeKind.Error);
     }
 
-    private async void Detail_Click(object sender, RoutedEventArgs e)
-    {
-        e.Handled = true;
-        if (isOpeningDetail) return;
-        if (sender is not Button { Tag: PurchaseOrderRow row }) return;
-        await OpenDetailAsync(row.Data.Id);
-    }
-
     private async void OrdersGrid_MouseDoubleClick(object sender, MouseButtonEventArgs e)
     {
         if (e.OriginalSource is not DependencyObject source) return;
-        // The row's 「詳細」 button has its own Click handler. Let it own the gesture;
-        // otherwise the same double-click can start both handlers and stack dialogs.
+        // Buttons and check boxes handle their own gestures.
         if (FindAncestor<ButtonBase>(source) != null || FindAncestor<CheckBox>(source) != null)
         {
             e.Handled = true;

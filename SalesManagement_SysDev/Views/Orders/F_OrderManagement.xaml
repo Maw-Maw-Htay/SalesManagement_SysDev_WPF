@@ -19,6 +19,12 @@
                 <ResourceDictionary Source="/SalesManagement_SysDev;component/Resources/Issue45Buttons.xaml" />
                 <ResourceDictionary Source="/SalesManagement_SysDev;component/Resources/OrderList.xaml" />
             </ResourceDictionary.MergedDictionaries>
+            <DataTemplate x:Key="OrderDraftPlainHeading">
+                <DockPanel>
+                    <Border DockPanel.Dock="Right" Width="22" Margin="4,0,0,0" />
+                    <TextBlock Text="{Binding}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                </DockPanel>
+            </DataTemplate>
             <Style x:Key="OrderCompactClearSelection" TargetType="Button" BasedOn="{StaticResource ThemeIconButton}">
                 <Setter Property="Height" Value="28" />
                 <Setter Property="MinHeight" Value="0" />
@@ -56,7 +62,9 @@
                 <ContextMenu x:Key="OrderRowActions" Style="{StaticResource OrderRowActionMenu}" Closed="RowMenuClosed" QueryCursor="RowMenuQueryCursor"
                              AutomationProperties.Name="受注の操作">
                     <MenuItem Header="詳細を見る" Icon="{StaticResource IconEye}" Style="{StaticResource OrderRowMenuItem}" Click="RowDetailsClick" />
-                    <MenuItem Header="受注を確定する" Icon="{StaticResource IconCheckCircle}" Style="{StaticResource OrderRegisteredMenuItem}"
+                    <MenuItem Header="受注内容を編集する" Icon="{StaticResource IconEdit}" Style="{StaticResource OrderUpdateMenuItem}"
+                              IsEnabled="{Binding CanUpdate}" Click="RowUpdateClick" />
+                    <MenuItem Header="受注を確定する" Icon="{StaticResource IconCheckCircle}" Style="{StaticResource OrderConfirmMenuItem}"
                               IsEnabled="{Binding CanConfirm}" Click="RowConfirmClick" />
                     <MenuItem Header="編集を続ける" Icon="{StaticResource IconEdit}" Style="{StaticResource OrderDraftMenuItem}" Click="RowOpenDraftClick" />
                     <Separator Style="{StaticResource OrderRowMenuSeparator}" />
@@ -444,7 +452,7 @@
                                               AutomationProperties.Name="{Binding OrderNumber, StringFormat='{}{0} を選択'}" />
                                 </DataTemplate></DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
-                            <DataGridTextColumn Header="受注番号" Binding="{Binding OrderNumber}" SortMemberPath="OrderId"
+            <DataGridTextColumn Header="受注番号" Binding="{Binding OrderNumber}" SortMemberPath="OrderId"
                                                 Width="118" MinWidth="110" HeaderStyle="{StaticResource OrderTableCenterHeader}"
                                                 HeaderTemplate="{StaticResource OrderSortableHeading}" ElementStyle="{StaticResource TableCenter}" />
                             <DataGridTextColumn Header="受注日" Binding="{Binding OrderDate, StringFormat='yyyy-MM-dd'}" SortMemberPath="OrderDate" Width="96" MinWidth="92"

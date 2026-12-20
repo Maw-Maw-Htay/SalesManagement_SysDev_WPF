@@ -395,19 +395,11 @@
                                 Visibility="{Binding ShowConfirmAction, Converter={StaticResource OrderBooleanVisibility}}" />
                     </StackPanel>
                     <StackPanel x:Name="SelectionAlertPanel" Grid.Row="2" Grid.ColumnSpan="2" Margin="0,4,0,0"
-                                Orientation="Horizontal" HorizontalAlignment="Right">
-                        <StackPanel.Style>
-                            <Style TargetType="StackPanel">
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding SelectionAlert}" Value="">
-                                        <Setter Property="Visibility" Value="Collapsed" />
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </StackPanel.Style>
+                                Orientation="Horizontal" HorizontalAlignment="Right"
+                                Visibility="{Binding HasSelectionWarning, Converter={StaticResource OrderBooleanVisibility}}">
                         <local:LucideIcon Data="{StaticResource DraftNavigationAlertIcon}" Width="14" Height="14"
                                           Stroke="{DynamicResource ThemeDangerText}" Margin="0,0,5,0" VerticalAlignment="Center" />
-                        <TextBlock x:Name="SelectionAlertText" Text="{Binding SelectionAlert}" FontSize="13"
+                        <TextBlock x:Name="SelectionAlertText" Text="{Binding SelectionWarningText}" FontSize="13"
                                    Foreground="{DynamicResource ThemeDangerText}" AutomationProperties.LiveSetting="Polite" />
                     </StackPanel>
                 </Grid>

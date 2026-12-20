@@ -239,11 +239,11 @@ public partial class OrderManagementView : UserControl
         var selected = ViewModel.SelectedRows;
         if (selected.Count == 0)
         {
-            ViewModel.SelectionAlert = "確定する注文を選択してください。";
+            ViewModel.ShowConfirmSelectionWarning();
             return;
         }
 
-        ViewModel.SelectionAlert = "";
+        ViewModel.ClearSelectionWarning();
         await ConfirmOrdersAsync(selected);
     }
 
@@ -269,11 +269,11 @@ public partial class OrderManagementView : UserControl
         var selected = ViewModel.SelectedForHiding;
         if (selected.Count == 0)
         {
-            ViewModel.SelectionAlert = "非表示にする注文を選択してください。";
+            ViewModel.ShowHideSelectionWarning();
             return;
         }
 
-        ViewModel.SelectionAlert = "";
+        ViewModel.ClearSelectionWarning();
         var owner = Window.GetWindow(this);
         var dialog = new OrderHideConfirmationDialog(selected, owner);
         if (dialog.ShowDialog() != true) return;

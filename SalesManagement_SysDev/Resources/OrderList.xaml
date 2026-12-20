@@ -302,6 +302,16 @@
             <DataTrigger Binding="{Binding IsHidden}" Value="True"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger>
         </Style.Triggers>
     </Style>
+    <Style x:Key="OrderUpdateMenuItem" TargetType="MenuItem" BasedOn="{StaticResource OrderRegisteredMenuItem}">
+        <Style.Triggers>
+            <DataTrigger Binding="{Binding IsConfirmed}" Value="True"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger>
+        </Style.Triggers>
+    </Style>
+    <Style x:Key="OrderConfirmMenuItem" TargetType="MenuItem" BasedOn="{StaticResource OrderRegisteredMenuItem}">
+        <Style.Triggers>
+            <DataTrigger Binding="{Binding IsConfirmed}" Value="True"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger>
+        </Style.Triggers>
+    </Style>
     <Style x:Key="OrderHideMenuItem" TargetType="MenuItem" BasedOn="{StaticResource OrderRegisteredMenuItem}">
         <Style.Triggers>
             <Trigger Property="IsEnabled" Value="True"><Setter Property="Foreground" Value="#DC2626" /></Trigger>

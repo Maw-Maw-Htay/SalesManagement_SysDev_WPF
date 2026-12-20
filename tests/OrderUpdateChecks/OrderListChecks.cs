@@ -2,17 +2,161 @@ using System.ComponentModel;
 using System.Globalization;
 using System.IO;
 using System.Reflection;
+using System.Text.RegularExpressions;
+using System.Xml.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using SalesManagement_SysDev;
 
 internal static partial class Program
 {
     private const string OrderListFixture = "一覧検証";
+
+    private static void CheckDraftSortSql()
+    {
+        using var db = new SalesManagementContext();
+        var columns = new[]
+        {
+            OrderListSort.OrderDate, OrderListSort.DeliveryDate, OrderListSort.CustomerName, OrderListSort.EmployeeName
+        };
+        foreach (var column in columns)
+        foreach (var direction in new[] { ListSortDirection.Ascending, ListSortDirection.Descending })
+        {
+            var request = new OrderListRequest(new OrderSearchCriteria(), OrderStatusTab.Draft, column, direction);
+            var sql = OrderDraftListQuery.Sort(db.Set<OrderDraftListEntry>(), request).Skip(10).Take(10).ToQueryString();
+            var order = sql[sql.LastIndexOf("ORDER BY", StringComparison.Ordinal)..];
+            var key = column == OrderListSort.Total ? nameof(OrderDraftListEntry.Subtotal) : column.ToString();
+            var firstExpression = order["ORDER BY".Length..].Split(',')[0].Trim();
+            var descending = direction == ListSortDirection.Descending;
+            Check(Regex.IsMatch(firstExpression, $@"\[{key}\](?:\s+COLLATE\s+\w+)?{(descending ? @"\s+DESC" : "")}$")
+                && order.IndexOf($"[{key}]", StringComparison.Ordinal) < order.IndexOf("UpdatedAt", StringComparison.Ordinal)
+                && order.IndexOf("OFFSET", StringComparison.Ordinal) > order.IndexOf($"[{key}]", StringComparison.Ordinal)
+                && order.Contains("FETCH NEXT", StringComparison.Ordinal),
+                $"draft {column} {direction} is ordered in SQL before page two is fetched");
+        }
+        var xaml = XDocument.Load(Path.Combine("SalesManagement_SysDev", "Views", "Orders", "F_OrderManagement.xaml"));
+        var grid = xaml.Descendants().Single(element => element.Name.LocalName == "DataGrid"
+            && element.Attributes().Any(attribute => attribute.Name.LocalName == "Name" && attribute.Value == "grid"));
+        var headings = new Dictionary<string, OrderListSort>
+        {
+            ["受注日"] = OrderListSort.OrderDate, ["納期日"] = OrderListSort.DeliveryDate,
+            ["顧客名"] = OrderListSort.CustomerName, ["社員名"] = OrderListSort.EmployeeName
+        };
+        foreach (var (heading, sort) in headings)
+        {
+            var column = grid.Descendants().Single(element => (string?)element.Attribute("Header") == heading);
+            Check((string?)column.Attribute("SortMemberPath") == sort.ToString(),
+                $"draft {heading} header selects {sort}");
+        }
+        SetRole("管理者");
+        var requests = 0;
+        var model = new OrderManagementViewModel(() => { }, () => { }, () => { }, _ => { }, _ => { }, false,
+            () => { }, () => { }, _ => requests++);
+        model.SelectTab(OrderStatusTab.Draft);
+        foreach (var sort in new[] { OrderListSort.OrderId, OrderListSort.LineCount, OrderListSort.OfficeName, OrderListSort.Total, OrderListSort.Status })
+        {
+            var before = requests;
+            Check(!model.SortAscendingCommand.CanExecute(sort.ToString()) && !model.SortDescendingCommand.CanExecute(sort.ToString()),
+                $"draft {sort} sort controls are disabled");
+            model.SortBy(sort.ToString());
+            Check(requests == before && model.SortColumn == OrderListSort.OrderDate,
+                $"draft {sort} header click leaves sorting unchanged");
+        }
+        foreach (var sort in columns)
+        {
+            Check(model.SortAscendingCommand.CanExecute(sort.ToString()) && model.SortDescendingCommand.CanExecute(sort.ToString()),
+                $"draft {sort} remains sortable");
+            model.SortBy(sort.ToString(), ListSortDirection.Ascending);
+            Check(model.SortColumn == sort && model.SortDirection == ListSortDirection.Ascending,
+                $"draft {sort} ascending sort is selected");
+            model.SortBy(sort.ToString());
+            Check(model.SortColumn == sort && model.SortDirection == ListSortDirection.Descending,
+                $"draft {sort} header click reverses the direction");
+        }
+        model.SelectTab(OrderStatusTab.All);
+        Check(model.SortAscendingCommand.CanExecute(nameof(OrderListSort.OfficeName)),
+            "registered order tabs retain their sortable columns");
+    }
+
+    private static void CheckDraftSortDatabase()
+    {
+        const string connectionVariable = "SALESMANAGEMENT_CONNECTION_STRING";
+        var previousConnection = Environment.GetEnvironmentVariable(connectionVariable);
+        var previousEmployee = AppSession.Employee;
+        using var configuration = new SalesManagementContext();
+        var catalog = "SalesManagement_DraftSortChecks_" + Guid.NewGuid().ToString("N");
+        var connection = new SqlConnectionStringBuilder(configuration.Database.GetDbConnection().ConnectionString) { InitialCatalog = catalog };
+        var server = Environment.GetEnvironmentVariable("ORDER_UPDATE_TEST_SERVER");
+        if (!string.IsNullOrWhiteSpace(server)) connection.DataSource = server;
+        Environment.SetEnvironmentVariable(connectionVariable, connection.ConnectionString);
+        var created = false;
+        try
+        {
+            using var db = new SalesManagementContext();
+            created = db.Database.EnsureCreated();
+            Check(created, "draft sort uses a new disposable database");
+            Seed(db);
+            AppSession.Employee = db.MEmployees.Include(employee => employee.Po).Include(employee => employee.So).Single();
+            var offices = db.MSalesOffices.AsNoTracking().OrderBy(office => office.SoId).ToArray();
+            var date = new DateTime(2026, 11, 1);
+            var store = new OrderDraftService();
+            var tokens = Enumerable.Range(0, 13).Select(index =>
+            {
+                var office = offices[index % offices.Length];
+                var lines = Enumerable.Range(0, index % 4).Select(_ =>
+                    new OrderDraftLine(1, "TEST", "商品", 100 + index, 1, "1")).ToArray();
+                var form = new OrderDraftForm(new OrderDraftHeader(new(office.SoId, office.SoName),
+                    new(null, $"顧客{index % 3}"), new(date.AddDays(index), ""),
+                    new(index % 3 == 0 ? null : date.AddDays(20 - index), ""),
+                    "下書き並べ替え検証", new(null, ""), null, ""), lines);
+                return store.Save(new OrderDraftToken(Guid.NewGuid()), form).Id;
+            }).ToHashSet();
+            store.Save(new OrderDraftToken(Guid.NewGuid()), new OrderDraftForm(new OrderDraftHeader(
+                new(offices[0].SoId, offices[0].SoName), new(null, "対象外"), new(date, ""),
+                new(date, ""), "別の検索結果", new(null, ""), null, ""), []));
+            var japanese = StringComparer.Create(CultureInfo.GetCultureInfo("ja-JP"), ignoreCase: true);
+            var sorts = new (OrderListSort Sort, Comparison<OrderListRow> Compare)[]
+            {
+                (OrderListSort.OrderDate, (a, b) => Nullable.Compare(a.OrderDate, b.OrderDate)),
+                (OrderListSort.DeliveryDate, (a, b) => Nullable.Compare(a.DeliveryDate, b.DeliveryDate)),
+                (OrderListSort.CustomerName, (a, b) => japanese.Compare(a.CustomerName, b.CustomerName)),
+                (OrderListSort.EmployeeName, (a, b) => japanese.Compare(a.EmployeeName, b.EmployeeName)),
+            };
+            foreach (var (sort, compare) in sorts)
+            foreach (var direction in new[] { ListSortDirection.Ascending, ListSortDirection.Descending })
+            {
+                var request = new OrderListRequest(new OrderSearchCriteria { QuickSearch = "下書き並べ替え検証" },
+                    OrderStatusTab.Draft, sort, direction);
+                var first = WaitFor(OrderDraftService.ReadPageAsync(db, request, 1, 10, [], CancellationToken.None));
+                var second = WaitFor(OrderDraftService.ReadPageAsync(db, request, 2, 10, [], CancellationToken.None));
+                var rows = first.Rows.Concat(second.Rows).ToArray();
+                Check(first.TotalCount == 13 && first.Rows.Count == 10 && second.Rows.Count == 3 && second.Number == 2
+                    && rows.Select(row => row.DraftToken!.Id).ToHashSet().SetEquals(tokens)
+                    && rows.Zip(rows.Skip(1)).All(pair =>
+                        (direction == ListSortDirection.Descending ? -compare(pair.First, pair.Second)
+                            : compare(pair.First, pair.Second)) <= 0),
+                    $"draft {sort} {direction} sorts the full filtered result across both pages");
+            }
+        }
+        finally
+        {
+            AppSession.Employee = previousEmployee;
+            try
+            {
+                if (created && connection.InitialCatalog == catalog)
+                {
+                    using var cleanup = new SalesManagementContext();
+                    cleanup.Database.EnsureDeleted();
+                }
+            }
+            finally { Environment.SetEnvironmentVariable(connectionVariable, previousConnection); }
+        }
+    }
 
     private static void CheckOrderListWorkspace(SalesManagementContext db)
     {
@@ -264,13 +408,12 @@ internal static partial class Program
             confirmed.IsChecked = false;
             var confirmedMenu = OpenOrderMenu(grid, confirmed);
             var disabledActions = confirmedMenu.Items.OfType<MenuItem>().Where(item => !item.IsEnabled && item.Visibility == Visibility.Visible).ToArray();
-            var muted = Color.FromRgb(0x94, 0xA3, 0xB8);
             Render(confirmedMenu, "order-row-menu-confirmed");
-            Check(disabledActions.Select(item => item.Header).SequenceEqual(new[] { "受注を確定する" })
-                && !confirmedMenu.Items.OfType<MenuItem>().Any(item => Equals(item.Header, "編集する"))
-                && disabledActions.All(item => HasColor(item.Foreground, muted) && HasColor(Descendants<LucideIcon>(item).Single().Stroke, muted) && item.Cursor == Cursors.No),
-                "confirmed orders remain read-only and show the disabled confirm action with gray text, muted icon and disabled cursor. "
-                + string.Join(", ", disabledActions.Select(item => $"{item.Header} ({item.Foreground}, {Descendants<LucideIcon>(item).Single().Stroke}, {item.Cursor})")));
+            Check(VisibleMenuItems(confirmedMenu).Select(item => item.Header)
+                    .SequenceEqual(new[] { "詳細を見る", "非表示にする" })
+                && disabledActions.Length == 0
+                && !confirmedMenu.Items.OfType<MenuItem>().Any(item => Equals(item.Header, "受注内容を編集する")),
+                "confirmed orders show only details and hide actions, with edit and confirm removed from the menu");
             foreach (var item in disabledActions) item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
             Check(confirmedMenu.IsOpen && shell.Title == "受注管理" && !model.IsBusy, "disabled row actions cannot run even when invoked programmatically");
             confirmedMenu.IsOpen = false;
@@ -320,9 +463,9 @@ internal static partial class Program
             });
             WaitUntil(() => !model.IsLoading);
             actions = OpenOrderMenu(grid, model.Rows.Single());
-            Check(!actions.Items.OfType<MenuItem>().Any(item => Equals(item.Header, "編集する"))
-                && VisibleMenuItems(actions).Any(item => Equals(item.Header, "詳細を見る")),
-                "registered pending orders expose read-only details without an edit action");
+            Check(VisibleMenuItems(actions).Any(item => Equals(item.Header, "詳細を見る"))
+                && actions.Items.OfType<MenuItem>().Single(item => Equals(item.Header, "受注内容を編集する")).IsEnabled,
+                "registered pending orders expose the existing edit action");
             actions.IsOpen = false;
             Search($"ORD-{linked.OrId:000000}");
             Check(!model.Rows.Single().CanConfirm, "pending rows already linked to an order cannot be confirmed");
@@ -385,6 +528,40 @@ internal static partial class Program
                 "the next page restores the selected draft by its own ID");
             model.ClearSelectionCommand.Execute(null);
             Check(!model.HasSelection && model.Rows.All(row => !row.IsChecked), "clear-selection clears drafts on all pages");
+            var draftSorts = new (string Header, OrderListSort Sort, Comparison<OrderListRow> Compare)[]
+            {
+                ("納期日", OrderListSort.DeliveryDate, (left, right) => Nullable.Compare(left.DeliveryDate, right.DeliveryDate)),
+                ("顧客名", OrderListSort.CustomerName, (left, right) => japanese.Compare(left.CustomerName, right.CustomerName)),
+                ("社員名", OrderListSort.EmployeeName, (left, right) => japanese.Compare(left.EmployeeName, right.EmployeeName)),
+                ("受注日", OrderListSort.OrderDate, (left, right) => Nullable.Compare(left.OrderDate, right.OrderDate))
+            };
+            foreach (var (heading, sort, compare) in draftSorts)
+            {
+                var header = headers.Single(item => Equals(item.Content, heading));
+                Check(header.Column.SortMemberPath == sort.ToString(), $"draft {heading} header targets {sort}");
+                model.SortAscendingCommand.Execute(sort.ToString());
+                WaitUntil(() => !model.IsLoading);
+                foreach (var descending in new[] { false, true })
+                {
+                    Check(model.PageNumber == 1 && model.SortColumn == sort
+                        && model.SortDirection == (descending ? ListSortDirection.Descending : ListSortDirection.Ascending)
+                        && header.SortDirection == model.SortDirection, $"draft {heading} shows its selected direction");
+                    var pageOne = model.Rows.ToArray();
+                    model.NextPageCommand.Execute(null);
+                    WaitUntil(() => !model.IsLoading);
+                    var allRows = pageOne.Concat(model.Rows).ToArray();
+                    Check(model.PageNumber == 2 && allRows.Length == drafts.Length
+                        && allRows.Select(row => row.DraftToken!.Id).ToHashSet().SetEquals(drafts.Select(draft => draft.Token.Id))
+                        && allRows.Zip(allRows.Skip(1)).All(pair =>
+                            (descending ? -compare(pair.First, pair.Second) : compare(pair.First, pair.Second)) <= 0),
+                        $"draft {heading} {(descending ? "descending" : "ascending")} sorts all search results before paging");
+                    if (!descending)
+                    {
+                        typeof(DataGridColumnHeader).GetMethod("OnClick", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(header, null);
+                        WaitUntil(() => !model.IsLoading);
+                    }
+                }
+            }
             Search(customers[0].ClId.ToString());
             Check(drafts.Where(draft => draft.Form.Header.Customer.Id == customers[0].ClId)
                 .All(draft => model.Rows.Any(row => row.DraftToken!.Id == draft.Token.Id)), "draft quick search matches the customer ID");

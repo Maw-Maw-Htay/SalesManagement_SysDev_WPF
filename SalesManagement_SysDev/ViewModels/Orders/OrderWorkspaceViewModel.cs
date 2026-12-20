@@ -151,7 +151,9 @@ public sealed partial class OrderManagementViewModel : ViewModelBase
     public IReadOnlyList<OrderPageLink> PageLinks => BuildPageLinks().ToArray();
     public string PageRange => Rows.Count == 0 ? "0件を表示"
         : $"{TotalCount:N0}件中 {(PageNumber - 1) * PageSize + 1:N0}～{(PageNumber - 1) * PageSize + Rows.Count:N0}件を表示";
-    private bool UseDraftDefaultSort => IsDraftTab && sortColumn == OrderListSort.OrderId;
+    private bool UseDraftDefaultSort => IsDraftTab && !IsDraftSortable(sortColumn);
+    internal static bool IsDraftSortable(OrderListSort sort) => sort is OrderListSort.OrderDate or OrderListSort.DeliveryDate
+        or OrderListSort.CustomerName or OrderListSort.EmployeeName;
     public OrderListSort SortColumn => UseDraftDefaultSort ? OrderListSort.OrderDate : sortColumn;
     public ListSortDirection SortDirection => UseDraftDefaultSort ? ListSortDirection.Descending : sortDirection;
 
@@ -195,7 +197,8 @@ public sealed partial class OrderManagementViewModel : ViewModelBase
         UpdateAvailability();
     }
 
-    private bool CanSort(string? name) => CanUseOrderList && name is not null && (!IsDraftTab || name != nameof(OrderListSort.OrderId));
+    private bool CanSort(string? name) => CanUseOrderList && Enum.TryParse<OrderListSort>(name, out var sort)
+        && (!IsDraftTab || IsDraftSortable(sort));
 
     internal void SortBy(string? name, ListSortDirection? direction = null)
     {

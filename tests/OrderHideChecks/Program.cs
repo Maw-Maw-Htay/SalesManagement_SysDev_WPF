@@ -34,11 +34,17 @@ internal static class Program
             PresentationTraceSources.DataBindingSource.Switch.Level = SourceLevels.Error;
             PresentationTraceSources.DataBindingSource.Listeners.Add(new BindingListener());
             SetRole("管理者");
+            if (args.Contains("--visibility-db-only"))
+            {
+                CheckDatabase(skipLoginFixture: true);
+                Console.WriteLine($"PASS: {checks} visibility database checks.");
+                app.Shutdown(); return 0;
+            }
             var detailsOnly=args.Contains("--details-only");
             var readOnlyDatabase=args.Contains("--database-read-only");
             if(readOnlyDatabase) CheckExistingDatabaseRead();
             else if(detailsOnly) { CheckOrderDetails(); CheckDetailModalClosing(); }
-            else { CheckViewModel(); CheckHistoryPresentation(); CheckOrderDetails(); CheckDetailModalClosing(); CheckCloseRoutes(); CheckLayouts(); }
+            else { CheckViewModel(); CheckCompletionDialog(); CheckHistoryPresentation(); CheckOrderDetails(); CheckDetailModalClosing(); CheckCloseRoutes(); CheckLayouts(); }
             if (!readOnlyDatabase && !detailsOnly && !args.Contains("--skip-database")) CheckDatabase();
             else Console.WriteLine("SKIPPED: database integration checks.");
             Check(bindingErrors.Count == 0, "no XAML binding errors: " + string.Join(" | ", bindingErrors));
@@ -82,6 +88,36 @@ internal static class Program
         EmId=1, EmName="検証担当者", SoId=office, Po=new MPosition { PoName=role },
         So=new MSalesOffice { SoId=office, SoName="北大阪営業所" }
     };
+    private static void CheckCompletionDialog()
+    {
+        var automatic = new ManagementCompletionDialog(1, 0);
+        var watch = Stopwatch.StartNew();
+        automatic.ShowDialog();
+        Check(watch.Elapsed >= TimeSpan.FromSeconds(5) && watch.Elapsed < TimeSpan.FromSeconds(8)
+            , "successful completion closes automatically after five seconds");
+
+        foreach (var buttonName in new[] { "CloseButton", "CloseIcon" })
+        {
+            var dialog = new ManagementCompletionDialog(2, 0);
+            dialog.Loaded += (_, _) => dialog.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle,
+                new Action(() => ((Button)dialog.FindName(buttonName)).RaiseEvent(new RoutedEventArgs(Button.ClickEvent))));
+            watch.Restart();
+            dialog.ShowDialog();
+            Check(watch.Elapsed < TimeSpan.FromSeconds(5), buttonName + " closes immediately");
+        }
+        Check(((Button)new ManagementCompletionDialog(1, 0).FindName("CloseButton")!).Content?.ToString() == "閉じる",
+            "completion dialog keeps only the close action");
+
+        var failed = new ManagementCompletionDialog(1, 1, "ORD-000166：対象外です。");
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(6) };
+        var remainedOpen = false;
+        timer.Tick += (_, _) => { timer.Stop(); remainedOpen = failed.IsVisible; failed.Close(); };
+        failed.Loaded += (_, _) => timer.Start();
+        failed.ShowDialog();
+        Check(remainedOpen && ((TextBlock)failed.FindName("FailureDetailsText")).Text.Contains("ORD-000166"),
+            "failed completion stays open and displays the failed order");
+    }
+
     private static void CheckViewModel()
     {
         var source = new ControlledSource(); var closed = false;
@@ -647,7 +683,13 @@ internal static class Program
         var success=(bool)typeof(BusinessService).GetMethod("HideOrderCore",BindingFlags.Static|BindingFlags.NonPublic)!.Invoke(null,values)!;
         return new(id,success,(string)values[^1]!);
     }
-    private static void CheckDatabase()
+    private static OrderHideResult Restore(int id, string reason)
+    {
+        using var db=Context(); object?[] values=[db,id,AppSession.Employee?.EmId ?? 0,reason,null];
+        var success=(bool)typeof(BusinessService).GetMethod("RestoreOrderCore",BindingFlags.Static|BindingFlags.NonPublic)!.Invoke(null,values)!;
+        return new(id,success,(string)values[^1]!);
+    }
+    private static void CheckDatabase(bool skipLoginFixture = false)
     {
         using var config=new SalesManagementContext();
         var catalog="SalesManagement_OrderHideChecks_"+Guid.NewGuid().ToString("N");
@@ -658,7 +700,7 @@ internal static class Program
         try
         {
             using (var db=Context()) { db.Database.EnsureCreated(); created=true; Seed(db); }
-            CheckLoginAgainstFixture();
+            if (!skipLoginFixture) CheckLoginAgainstFixture();
             Check(!Hide(1,"　\r\n").Succeeded && !Hide(0).Succeeded && !Hide(99999).Succeeded, "service rejects whitespace, invalid and missing targets");
             SetRole("物流"); Check(!Hide(1).Succeeded,"service role denial");
             AppSession.Employee=null; Check(!Hide(1).Succeeded,"service unauthenticated denial");
@@ -699,6 +741,16 @@ internal static class Program
             SetRole("営業",2);
             using (var db=Context()) Check(OrderHistoryService.Read(db,new OrderHistoryFilter()).Rows.Count==0,"audit queries enforce branch scope");
             SetRole("管理者");
+            using (var db=Context())
+            {
+                db.MEmployees.Include(x=>x.Po).Single(x=>x.EmId==1).Po.PoName="管理者";
+                db.SaveChanges();
+            }
+            var restored = Restore(1, "非表示データから復元");
+            Check(restored.Succeeded, "existing order restoration succeeds after logical hide: " + restored.Message);
+            using (var db=Context())
+                Check(db.TOrders.Single(x=>x.OrId==1).OrFlag==0 && db.TOrders.Count(x=>x.OrFlag==2)==4,
+                    "restored order returns to the active count while remaining orders stay hidden");
         }
         finally
         {

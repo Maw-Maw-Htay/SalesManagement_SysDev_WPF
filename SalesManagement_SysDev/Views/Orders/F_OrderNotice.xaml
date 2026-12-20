@@ -30,7 +30,7 @@
                     <DockPanel LastChildFill="True" VerticalAlignment="Center">
                         <Button DockPanel.Dock="Right" Command="{Binding CloseCommand}" Style="{StaticResource ThemeIconButton}" Width="30" Height="30" ToolTip="閉じる" AutomationProperties.Name="メッセージを閉じる"><TextBlock Text="×" Foreground="White" FontSize="20" /></Button>
                         <TextBlock Text="{Binding Glyph}" Foreground="{Binding AccentBrush}" FontSize="21" FontWeight="Bold" Margin="0,0,12,0" VerticalAlignment="Center" />
-                        <TextBlock Text="{Binding Title}" Foreground="White" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center" TextWrapping="Wrap" />
+                        <TextBlock x:Name="noticeTitle" Text="{Binding Title}" Foreground="White" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center" TextWrapping="Wrap" />
                     </DockPanel>
                 </Border>
                 <Grid x:Name="noticeBody" Grid.Row="1" Margin="22,22,22,18">

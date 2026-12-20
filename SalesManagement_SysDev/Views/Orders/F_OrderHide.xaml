@@ -42,7 +42,7 @@
                     </Border>
                     <StackPanel Margin="0,6,0,10">
                         <TextBlock Text="{Binding VisibilityHelp}" FontSize="12" Foreground="{StaticResource ThemeSecondaryText}" TextWrapping="Wrap" Margin="0,0,0,2" />
-                        <TextBlock Text="再表示は管理者が実行できます。データは削除されません。" FontSize="12" Foreground="{StaticResource ThemeSecondaryText}" TextWrapping="Wrap">
+                        <TextBlock Text="復元は管理者が実行できます。データは削除されません。" FontSize="12" Foreground="{StaticResource ThemeSecondaryText}" TextWrapping="Wrap">
                             <TextBlock.Style>
                                 <Style TargetType="TextBlock">
                                     <Style.Triggers>

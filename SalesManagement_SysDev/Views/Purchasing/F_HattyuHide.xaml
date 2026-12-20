@@ -30,7 +30,7 @@
                     </Grid>
                 </Border>
                 <Border Background="{StaticResource ThemeWarningSurface}" BorderBrush="{StaticResource ThemeWarning}" BorderThickness="1" CornerRadius="6" Padding="11" Margin="0,0,0,14">
-                    <TextBlock Text="発注データは削除されません。管理状態のみ変更します。入庫待ちの発注も入庫管理の参照と履歴を維持します。" Foreground="{StaticResource ThemeText}" TextWrapping="Wrap" />
+                    <TextBlock Text="非表示にした発注は、履歴管理の「非表示データ」から確認・復元できます。復元は管理者が実行できます。データは削除されません。" Foreground="{StaticResource ThemeText}" TextWrapping="Wrap" />
                 </Border>
                 <TextBlock Text="非表示理由 *（必須）" Style="{StaticResource FormLabel}" />
                 <TextBox Text="{Binding Reason, UpdateSourceTrigger=PropertyChanged}" MaxLength="500" Height="88" AcceptsReturn="True"

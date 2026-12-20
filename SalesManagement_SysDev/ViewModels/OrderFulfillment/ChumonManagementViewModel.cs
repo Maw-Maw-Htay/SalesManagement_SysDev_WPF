@@ -105,6 +105,7 @@ public sealed partial class ChumonManagementViewModel : ViewModelBase
     private string orderFilter = "";
     private string customerFilter = "";
     private DateTime? fromDate;
+    private string selectionWarningText = "";
     private DateTime? toDate;
     private DateTime? deliveryFrom;
     private DateTime? deliveryTo;
@@ -115,7 +116,6 @@ public sealed partial class ChumonManagementViewModel : ViewModelBase
     private string sortColumn = nameof(OrderManagementRow.OrderDate);
     private ListSortDirection sortDirection = ListSortDirection.Descending;
     private string feedback = "";
-    private string selectionAlert = "";
     private bool isFiltersExpanded;
     private bool isBusy;
     private readonly DispatcherTimer searchTimer = new() { Interval = TimeSpan.FromMilliseconds(280) };
@@ -186,7 +186,8 @@ public sealed partial class ChumonManagementViewModel : ViewModelBase
     public int SelectedCount => Rows.Count(x => x.IsSelected);
     public bool HasSelection => SelectedCount > 0;
     public string SelectionText => $"{SelectedCount:N0}件選択中";
-    public string SelectionAlert { get => selectionAlert; internal set => Set(ref selectionAlert, value); }
+    public string SelectionWarningText => selectionWarningText;
+    public bool HasSelectionWarning => selectionWarningText.Length > 0;
     public RelayCommand ClearSelectionCommand { get; }
     public RelayCommand PreviousPageCommand { get; }
     public RelayCommand NextPageCommand { get; }
@@ -296,7 +297,7 @@ public sealed partial class ChumonManagementViewModel : ViewModelBase
 
     public void SelectTab(int tab)
     {
-        SelectionAlert = "";
+        ClearSelectionWarning();
         ActiveTab = tab; Refresh();
     }
 
@@ -321,7 +322,7 @@ public sealed partial class ChumonManagementViewModel : ViewModelBase
         if (nextPage != pageNumber)
         {
             foreach (var row in Rows) row.SetSelected(false);
-            SelectionAlert = "";
+            ClearSelectionWarning();
         }
         pageNumber = nextPage;
         var page = filteredRows.Skip((pageNumber - 1) * PageSize).Take(PageSize).ToList();
@@ -551,7 +552,7 @@ public sealed partial class ChumonManagementViewModel : ViewModelBase
             row.SelectionChanged = NotifySelection;
             if (!preserveSelection) row.SetSelected(false);
         }
-        if (!preserveSelection) SelectionAlert = "";
+        if (!preserveSelection) ClearSelectionWarning();
         ShowPage(requestedPage);
         Notify(nameof(HasConditions)); Notify(nameof(FilterValidationMessage));
     }
@@ -567,11 +568,25 @@ public sealed partial class ChumonManagementViewModel : ViewModelBase
 
     private void NotifySelection()
     {
-        if (HasSelection) SelectionAlert = "";
+        if (HasSelection) ClearSelectionWarning();
         Notify(nameof(SelectedCount)); Notify(nameof(SelectionText)); Notify(nameof(HasSelection));
         Notify(nameof(ShowConfirmAction)); Notify(nameof(ShowHideAction));
         Notify(nameof(CanConfirm)); Notify(nameof(CanHide)); Notify(nameof(CanSelectAll));
         Notify(nameof(PageSelectionState));
+    }
+
+    internal void ShowConfirmSelectionWarning() => SetSelectionWarning("確定する注文を選択してください。");
+
+    internal void ShowHideSelectionWarning() => SetSelectionWarning("非表示にする注文を選択してください。");
+
+    internal void ClearSelectionWarning() => SetSelectionWarning("");
+
+    private void SetSelectionWarning(string text)
+    {
+        if (selectionWarningText == text) return;
+        selectionWarningText = text;
+        Notify(nameof(SelectionWarningText));
+        Notify(nameof(HasSelectionWarning));
     }
 
     private void ScheduleTextSearch()

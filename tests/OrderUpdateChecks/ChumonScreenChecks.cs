@@ -81,12 +81,12 @@ internal static partial class Program
         var windowCount = Application.Current.Windows.Count;
         bulkHide.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
         FlushBindings();
-        Check(alert.IsVisible && alertText.Text == "非表示にする注文を選択してください。"
+        Check(alert.IsVisible && model.HasSelectionWarning && alertText.Text == "非表示にする注文を選択してください。" && model.SelectionWarningText == alertText.Text
             && Application.Current.Windows.Count == windowCount && !model.IsBusy,
             "empty hide shows an inline alert without starting an operation or opening a dialog");
         bulkConfirm.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
         FlushBindings();
-        Check(alert.IsVisible && alertText.Text == "確定する注文を選択してください。"
+        Check(alert.IsVisible && model.HasSelectionWarning && alertText.Text == "確定する注文を選択してください。" && model.SelectionWarningText == alertText.Text
             && Application.Current.Windows.Count == windowCount && !model.IsBusy,
             "empty confirmation shows its own inline alert without starting an operation or opening a dialog");
         Render(view, "chumon-list-empty-selection");
@@ -105,7 +105,7 @@ internal static partial class Program
         model.Rows[0].IsSelected = true;
         host.UpdateLayout();
         FlushBindings();
-        Check(count.IsVisible && clear.IsVisible && clear.ActualHeight == 28 && alert.Visibility == Visibility.Collapsed
+        Check(count.IsVisible && clear.IsVisible && clear.ActualHeight == 28 && alert.Visibility == Visibility.Collapsed && !model.HasSelectionWarning
             && Math.Abs(header.ActualHeight - initialHeaderHeight) < 1,
             $"order selection controls: count={count.IsVisible}, clear={clear.IsVisible}/{clear.ActualHeight}, header={initialHeaderHeight}/{header.ActualHeight}");
         Render(view, "chumon-list-selection");
@@ -159,7 +159,7 @@ internal static partial class Program
         Check(count.Visibility == Visibility.Collapsed && clear.Visibility == Visibility.Collapsed,
             "order clear button immediately hides both selection controls");
         Check(!model.HasSelection && model.SelectedCount == 0 && bulkConfirm.IsEnabled && bulkHide.IsEnabled
-            && rows.All(row => !row.IsSelected),
+            && model.CanConfirm && model.CanHide && rows.All(row => !row.IsSelected),
             "clear selection removes checked orders across every page");
 
         OrderManagementRow[] ReadAllRows()
