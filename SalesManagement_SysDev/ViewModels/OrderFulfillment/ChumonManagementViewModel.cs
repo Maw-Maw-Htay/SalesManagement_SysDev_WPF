@@ -10,7 +10,8 @@ public enum OrderStatusTab { All, Pending, Confirmed, Hidden, History, Draft }
 public sealed record OrderLineView(int ProductId, string ProductCode, string ProductName, int Quantity, decimal? UnitPrice,
     decimal? LineTotal, InventoryStockLookup Stock, long RequiredStockQuantity, int Number)
 {
-    public string ProductLabel => $"{ProductCode} / {ProductName}";
+    public bool HasSufficientStock => Stock.State == InventoryStockState.Available
+        && Stock.Quantity > 0 && Stock.Quantity >= RequiredStockQuantity;
     public string CurrentStockText => Stock.State switch
     {
         InventoryStockState.Available => Stock.Quantity?.ToString("N0") ?? "—",
@@ -21,8 +22,8 @@ public sealed record OrderLineView(int ProductId, string ProductCode, string Pro
 
     public string Availability => Stock.State switch
     {
-        InventoryStockState.Available when Stock.Quantity == 0 => "在庫0",
-        InventoryStockState.Available when Stock.Quantity > 0 => Stock.Quantity < RequiredStockQuantity ? "在庫不足" : "在庫あり",
+        InventoryStockState.Available when Stock.Quantity == 0 => "在庫切れ",
+        InventoryStockState.Available when Stock.Quantity > 0 => HasSufficientStock ? "在庫あり" : "在庫不足",
         InventoryStockState.MissingRecord => "在庫未登録",
         InventoryStockState.InactiveRecord => "有効在庫なし",
         InventoryStockState.DuplicateActiveRecords => "在庫行重複",
@@ -32,9 +33,20 @@ public sealed record OrderLineView(int ProductId, string ProductCode, string Pro
     };
 }
 
-public sealed record OrderDetailView(int OrderId, string CustomerName, string CustomerPhone, string CustomerAddress,
+public sealed record OrderDetailView(int OrderId, int CustomerId, string CustomerName, string CustomerPhone, string CustomerAddress,
     string OfficeName, DateTime? OrderDate, DateTime? DeliveryDate, string State, string ManagementState,
-    int RelatedOrderId, decimal? Total, IReadOnlyList<OrderLineView> Lines);
+    int RelatedOrderId, decimal? Total, IReadOnlyList<OrderLineView> Lines)
+{
+    public string OrderNumber => $"CH-{OrderId:000000}";
+    public string CustomerCode => CustomerInput.FormatCode(CustomerId);
+    public string RelatedOrderNumber => $"ORD-{RelatedOrderId:000000}";
+    public int ProductCount => Lines.Select(line => line.ProductId).Distinct().Count();
+    public long TotalQuantity => Lines.Sum(line => (long)line.Quantity);
+    public string LineSummary => $"{ProductCount:N0} 品目 / 合計 {TotalQuantity:N0} 個";
+    public string TotalText => Total?.ToString("¥#,##0") ?? "金額記録なし";
+    public bool IsOverdue => State == "未確定" && DeliveryDate?.Date < DateTime.Today;
+    public bool HasStockProblems => Lines.Any(line => !line.HasSufficientStock);
+}
 
 public sealed record ChumonFilterOption(int Value, string Label);
 
@@ -49,6 +61,7 @@ public sealed class OrderManagementRow : ViewModelBase
     public string Office { get; init; } = "";
     public DateTime? OrderDate { get; init; }
     public DateTime? DeliveryDate { get; init; }
+    public bool IsOverdue => State == "未確定" && DeliveryDate?.Date < DateTime.Today;
     public string State { get; init; } = "未確定";
     public int RelatedOrderId { get; init; }
     public int LineCount { get; init; }
@@ -58,12 +71,26 @@ public sealed class OrderManagementRow : ViewModelBase
     public string ManagementState => ManagementFlag == 2 ? "非表示" : "通常表示";
     public bool IsEligible => ManagementFlag == 0 && State == "未確定";
     public bool CanHide => ManagementFlag == 0;
+    public bool CanSelect => ManagementFlag == 0;
+    public bool CanShowHide => CanHide && AppSession.CanManageOrders;
+    public bool CanShowConfirm => IsEligible && AppSession.CanManageOrders;
     public bool IsHidden => ManagementFlag == 2;
     public bool CanRestore => false;
     public bool IsDraft => false;
-    public bool IsSelected { get => isSelected; set { if (Set(ref isSelected, value)) { Notify(nameof(IsChecked)); SelectionChanged?.Invoke(); } } }
+    public bool IsSelected
+    {
+        get => isSelected;
+        set { if (SetSelected(value)) SelectionChanged?.Invoke(); }
+    }
     public bool IsChecked => IsSelected;
     internal Action? SelectionChanged { get; set; }
+
+    internal bool SetSelected(bool value)
+    {
+        if (!Set(ref isSelected, value, nameof(IsSelected))) return false;
+        Notify(nameof(IsChecked));
+        return true;
+    }
 }
 
 public sealed partial class ChumonManagementViewModel : ViewModelBase
@@ -88,6 +115,7 @@ public sealed partial class ChumonManagementViewModel : ViewModelBase
     private string sortColumn = nameof(OrderManagementRow.OrderDate);
     private ListSortDirection sortDirection = ListSortDirection.Descending;
     private string feedback = "";
+    private string selectionAlert = "";
     private bool isFiltersExpanded;
     private bool isBusy;
     private readonly DispatcherTimer searchTimer = new() { Interval = TimeSpan.FromMilliseconds(280) };
@@ -155,22 +183,26 @@ public sealed partial class ChumonManagementViewModel : ViewModelBase
     public string PendingTabText => $"未確定　{PendingCount:N0}";
     public string ConfirmedTabText => $"確定済み　{ConfirmedCount:N0}";
     public string HiddenTabText => $"非表示　{HiddenCount:N0}";
-    public int SelectedCount => filteredRows.Count(x => x.IsSelected);
+    public int SelectedCount => Rows.Count(x => x.IsSelected);
     public bool HasSelection => SelectedCount > 0;
     public string SelectionText => $"{SelectedCount:N0}件選択中";
+    public string SelectionAlert { get => selectionAlert; internal set => Set(ref selectionAlert, value); }
     public RelayCommand ClearSelectionCommand { get; }
     public RelayCommand PreviousPageCommand { get; }
     public RelayCommand NextPageCommand { get; }
-    public IReadOnlyList<OrderManagementRow> SelectedForConfirmation => filteredRows.Where(x => x.IsSelected && x.IsEligible).ToList();
-    public IReadOnlyList<OrderManagementRow> SelectedForHiding => filteredRows.Where(x => x.IsSelected && x.ManagementFlag == 0).ToList();
-    public bool CanConfirm => !IsBusy && SelectedForConfirmation.Count > 0;
-    public bool CanHide => !IsBusy && SelectedForHiding.Count > 0;
+    public IReadOnlyList<OrderManagementRow> SelectedRows => Rows.Where(row => row.IsSelected).ToList();
+    public IReadOnlyList<OrderManagementRow> SelectedForHiding => Rows.Where(row => row.IsSelected && row.CanHide).ToList();
+    public bool ShowConfirmAction => AppSession.CanManageOrders && ActiveTab is 0 or 1;
+    public bool ShowHideAction => AppSession.CanManageOrders && ActiveTab is 0 or 1 or 2;
+    public bool CanConfirm => !IsBusy && ShowConfirmAction;
+    public bool CanHide => !IsBusy && ShowHideAction;
     public bool HasConditions => !string.IsNullOrWhiteSpace(QuickSearchText) || !string.IsNullOrWhiteSpace(OrderFilter)
         || !string.IsNullOrWhiteSpace(CustomerFilter) || FromDate.HasValue || ToDate.HasValue
         || DeliveryFrom.HasValue || DeliveryTo.HasValue || OfficeFilter != NoFilter
         || StateFilter != NoFilter || ManagementFilter != NoFilter;
-    public bool CanSelectAll => !IsBusy && Rows.Any(x => x.IsEligible);
-    public bool AllEligibleSelected => Rows.Any(x => x.IsEligible) && Rows.All(x => !x.IsEligible || x.IsSelected);
+    public bool CanSelectAll => !IsBusy && Rows.Any(row => row.CanSelect);
+    public bool? PageSelectionState => !Rows.Any(row => row.IsSelected) ? false
+        : Rows.All(row => !row.CanSelect || row.IsSelected) ? true : null;
     public string CountText => $"全 {ResultCount:N0} 件";
     private int TotalForTab => ActiveTab switch { 1 => PendingCount, 2 => ConfirmedCount, 3 => HiddenCount, _ => AllCount };
 
@@ -264,27 +296,39 @@ public sealed partial class ChumonManagementViewModel : ViewModelBase
 
     public void SelectTab(int tab)
     {
-        foreach (var row in allRows) row.IsSelected = false;
+        SelectionAlert = "";
         ActiveTab = tab; Refresh();
     }
 
     public void ToggleSelectVisible(bool selected)
     {
-        foreach (var row in Rows) row.IsSelected = selected && row.IsEligible;
-        NotifySelection();
+        ApplyPageSelection(selected ? Rows : []);
     }
 
-    public void ClearSelection()
+    public void ClearSelection() => ApplyPageSelection([]);
+
+    internal void ApplyPageSelection(IEnumerable<OrderManagementRow> selectedRows)
     {
-        foreach (var row in allRows) row.IsSelected = false;
+        var selected = selectedRows.ToHashSet();
+        foreach (var row in Rows)
+            row.SetSelected(row.CanSelect && selected.Contains(row));
         NotifySelection();
     }
 
     public void ShowPage(int requestedPage)
     {
-        pageNumber = Math.Clamp(requestedPage, 1, PageCount);
+        var nextPage = Math.Clamp(requestedPage, 1, PageCount);
+        if (nextPage != pageNumber)
+        {
+            foreach (var row in Rows) row.SetSelected(false);
+            SelectionAlert = "";
+        }
+        pageNumber = nextPage;
+        var page = filteredRows.Skip((pageNumber - 1) * PageSize).Take(PageSize).ToList();
+        var visible = page.ToHashSet();
+        foreach (var row in Rows.Where(row => !visible.Contains(row))) row.SetSelected(false);
         Rows.Clear();
-        foreach (var row in filteredRows.Skip((pageNumber - 1) * PageSize).Take(PageSize)) Rows.Add(row);
+        foreach (var row in page) Rows.Add(row);
         Notify(nameof(PageNumber)); Notify(nameof(PageCount)); Notify(nameof(PageLinks)); Notify(nameof(PageRangeText));
         Notify(nameof(CanPreviousPage)); Notify(nameof(CanNextPage));
         Notify(nameof(ResultCount)); Notify(nameof(CountText)); NotifySelection();
@@ -297,7 +341,7 @@ public sealed partial class ChumonManagementViewModel : ViewModelBase
         if (column is null || !CanSort(column) || (SortColumn == column && SortDirection == direction)) return;
         sortColumn = column;
         sortDirection = direction;
-        Refresh(preserveSelection: true);
+        Refresh(preserveSelection: true, requestedPage: PageNumber);
         Notify(nameof(SortColumn));
         Notify(nameof(SortDirection));
     }
@@ -378,46 +422,63 @@ public sealed partial class ChumonManagementViewModel : ViewModelBase
                         line.ChQuantity, unit, total, stocks[line.PrId], requested.Quantity, index + 1);
                 }).ToList();
                 var orderTotal = baseLines.Values.SelectMany(x => x).Sum(x => x.OrTotalPrice);
-                return new OrderDetailView(c.ChId, c.Cl.ClName, c.Cl.ClPhone, c.Cl.ClAddress, c.So.SoName,
+                return new OrderDetailView(c.ChId, c.ClId, c.Cl.ClName, c.Cl.ClPhone, c.Cl.ClAddress, c.So.SoName,
                     c.ChDate, c.Or.OrDeliveryDate, (c.ChStateFlag ?? 0) == 1 ? "確定済み" : "未確定",
                     c.ChFlag == 2 ? "非表示" : "通常表示", c.OrId, baseLines.Count > 0 ? orderTotal : null, lines);
             });
         }
-        catch { Feedback = "注文詳細を取得できませんでした。"; return null; }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Trace.TraceError($"注文 {id} の詳細取得に失敗しました: {ex}");
+            Feedback = "注文詳細を読み込めませんでした。データベースの接続状態を確認してください。";
+            return null;
+        }
     }
 
-    public async Task<(int Success, int Failure, string Result)> ConfirmSelectedAsync()
-    {
-        var selected = SelectedForConfirmation.ToList();
-        return await ConfirmRowsAsync(selected);
-    }
-
-    public Task<(int Success, int Failure, string Result)> ConfirmSingleAsync(OrderManagementRow row) => ConfirmRowsAsync([row]);
-
-    private async Task<(int Success, int Failure, string Result)> ConfirmRowsAsync(IReadOnlyCollection<OrderManagementRow> selected)
+    internal async Task<(int Success, int Failure, string Result)> ConfirmRowsAsync(IReadOnlyCollection<OrderManagementRow> selected)
     {
         if (IsBusy) return (0, 1, "別の注文操作を処理中です。");
         if (selected.Count == 0) return (0, 0, "確定可能な注文を選択してください。");
+        if (!AppSession.CanManageOrders || AppSession.Employee is not { } employee)
+            return (0, selected.Count, "注文を確定する権限がありません。");
         IsBusy = true;
-        var succeeded = 0; var failed = new List<string>(); var outboundIds = new List<string>();
+        var succeeded = new List<string>();
+        var failed = new List<string>();
         try
         {
             foreach (var row in selected)
             {
                 var result = await Task.Run(() =>
                 {
-                    var ok = BusinessService.ConfirmChumon(row.OrderId, AppSession.Employee!.EmId, out var message, out var outboundId);
-                    return (ok, message, outboundId);
+                    try
+                    {
+                        var ok = BusinessService.ConfirmChumon(row.OrderId, employee.EmId, out var message, out var outboundId);
+                        return (ok, message, outboundId);
+                    }
+                    catch (Exception ex)
+                    {
+                        System.Diagnostics.Trace.TraceError($"注文 {row.OrderNumber} の確定に失敗しました: {ex}");
+                        return (ok: false, message: "注文を確定できませんでした。データベースの接続状態を確認してください。", outboundId: (int?)null);
+                    }
                 });
-                if (result.ok) { succeeded++; if (result.outboundId.HasValue) outboundIds.Add($"{row.OrderNumber} → 出庫 {result.outboundId.Value}"); }
+                if (result.ok)
+                {
+                    succeeded.Add(result.outboundId is int outboundId
+                        ? $"{row.OrderNumber}　出庫番号 OUT-{outboundId:000000}" : row.OrderNumber);
+                }
                 else failed.Add($"{row.OrderNumber}\n{result.message}");
             }
         }
-        finally { await LoadAsync(); IsBusy = false; }
-        var summary = $"成功　{succeeded:N0} 件\n失敗　{failed.Count:N0} 件\n処理日時　{DateTime.Now:yyyy/MM/dd HH:mm}";
-        if (outboundIds.Count > 0) summary += "\n\n" + string.Join("\n", outboundIds.Take(5));
-        if (failed.Count > 0) summary += "\n\n" + string.Join("\n\n", failed.Take(5));
-        return (succeeded, failed.Count, summary);
+        finally
+        {
+            await LoadAsync();
+            IsBusy = false;
+        }
+        var summary = $"成功　{succeeded.Count:N0} 件\n失敗　{failed.Count:N0} 件";
+        if (succeeded.Count > 0)
+            summary += "\n\n確定した注文の出庫データは出庫管理から確認できます。\n" + string.Join("\n", succeeded);
+        if (failed.Count > 0) summary += "\n\n" + string.Join("\n\n", failed);
+        return (succeeded.Count, failed.Count, summary);
     }
 
     public async Task<(int Success, int Failure, string Result)> HideSelectedAsync(string? reason)
@@ -450,7 +511,7 @@ public sealed partial class ChumonManagementViewModel : ViewModelBase
         return (succeeded, failed.Count, summary);
     }
 
-    private void Refresh(bool preserveSelection = false)
+    private void Refresh(bool preserveSelection = false, int requestedPage = 1)
     {
         searchTimer.Stop();
         IEnumerable<OrderManagementRow> query = allRows;
@@ -488,9 +549,10 @@ public sealed partial class ChumonManagementViewModel : ViewModelBase
         foreach (var row in allRows)
         {
             row.SelectionChanged = NotifySelection;
-            if (!preserveSelection) row.IsSelected = false;
+            if (!preserveSelection) row.SetSelected(false);
         }
-        ShowPage(1);
+        if (!preserveSelection) SelectionAlert = "";
+        ShowPage(requestedPage);
         Notify(nameof(HasConditions)); Notify(nameof(FilterValidationMessage));
     }
 
@@ -505,9 +567,11 @@ public sealed partial class ChumonManagementViewModel : ViewModelBase
 
     private void NotifySelection()
     {
+        if (HasSelection) SelectionAlert = "";
         Notify(nameof(SelectedCount)); Notify(nameof(SelectionText)); Notify(nameof(HasSelection));
+        Notify(nameof(ShowConfirmAction)); Notify(nameof(ShowHideAction));
         Notify(nameof(CanConfirm)); Notify(nameof(CanHide)); Notify(nameof(CanSelectAll));
-        Notify(nameof(AllEligibleSelected));
+        Notify(nameof(PageSelectionState));
     }
 
     private void ScheduleTextSearch()

@@ -37,6 +37,26 @@ public sealed partial class F_OrderNotice : Window
         dialog.ShowDialog();
     }
 
+    internal static bool ShowScrollable(Window? owner, string title, string message, OrderNoticeKind kind, string? confirmLabel = null)
+    {
+        var dialog = new F_OrderNotice(title, message, kind, confirmLabel ?? "閉じる", showCancel: confirmLabel != null)
+        {
+            Title = title
+        };
+        AttachOwner(dialog, owner);
+        if (owner == null) dialog.WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        var text = dialog.noticeBody.Children[0];
+        dialog.noticeBody.Children.Remove(text);
+        dialog.noticeBody.Children.Add(new System.Windows.Controls.ScrollViewer
+        {
+            Content = text,
+            VerticalScrollBarVisibility = System.Windows.Controls.ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = System.Windows.Controls.ScrollBarVisibility.Disabled,
+            MaxHeight = Math.Max(40, dialog.MaxHeight - 164)
+        });
+        return dialog.ShowDialog() == true;
+    }
+
     public static bool Confirm(Window? owner, string title, string message, string confirmLabel = "確定",
         string cancelLabel = "キャンセル", bool destructive = false)
     {

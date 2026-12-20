@@ -126,7 +126,12 @@ public sealed partial class BusinessService
             foreach (var (productId, quantity) in quantities)
             {
                 var stock = stocks.SingleOrDefault(x => x.PrId == productId);
-                if (stock == null || stock.StQuantity < quantity)
+                if (stock == null)
+                {
+                    message = $"商品ID {productId} の有効な在庫情報がありません。在庫の登録状態を確認してください。";
+                    return false;
+                }
+                if (stock.StQuantity < quantity)
                 { message = "在庫が不足しているため確定できません。"; return false; }
                 var before = stock.StQuantity;
                 stock.StQuantity -= quantity;
@@ -153,8 +158,9 @@ public sealed partial class BusinessService
             message = "注文を確定し、在庫を更新して出庫情報を作成しました。";
             return true;
         }
-        catch (Exception)
+        catch (Exception ex)
         {
+            System.Diagnostics.Trace.TraceError($"注文 {id} の確定処理に失敗しました: {ex}");
             tx.Rollback();
             message = "注文確定に失敗しました。データベースの状態を確認して再度お試しください。";
             return false;

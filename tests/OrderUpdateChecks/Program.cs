@@ -13,6 +13,7 @@ using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using SalesManagement_SysDev;
 
 internal static partial class Program
@@ -54,6 +55,12 @@ internal static partial class Program
                 return 0;
             }
             SetRole("管理者");
+            if (args.Contains("--chumon-input-preview"))
+            {
+                CheckChumonListSelection(interactive: true);
+                app.Shutdown();
+                return 0;
+            }
             if (args.Contains("--shell-window"))
             {
                 var shell = new F_Main();
@@ -147,7 +154,7 @@ internal static partial class Program
             "order detail checks the total quantity for duplicate product lines");
         Check((line with { RequiredStockQuantity = 5 }).Availability == "在庫あり",
             "order detail labels sufficient stock");
-        Check((line with { Stock = new(InventoryStockState.Available, 0) }).Availability == "在庫0",
+        Check((line with { Stock = new(InventoryStockState.Available, 0) }).Availability == "在庫切れ",
             "order detail distinguishes an empty shelf from an unavailable balance");
         var duplicate = line with { Stock = new(InventoryStockState.DuplicateActiveRecords) };
         Check(duplicate.CurrentStockText == "—" && duplicate.Availability == "在庫行重複",
@@ -516,6 +523,7 @@ internal static partial class Program
                 var hiddenCustomer = CustomerService.Hide(db, 1, customerId, "新規受注での使用を停止");
                 Check(hiddenCustomer.Succeeded, "hide a customer after order acceptance: " + hiddenCustomer.Message);
             }
+            CheckChumonTransactionFailures(orderId);
             using (var db = TestContext())
             {
                 var order = db.TChumons.Single(x => x.OrId == orderId);
@@ -525,6 +533,13 @@ internal static partial class Program
             }
             using (var db = TestContext())
             {
+                var order = db.TChumons.Single(x => x.OrId == orderId);
+                Check(!BusinessService.ConfirmChumonCore(db, order.ChId, 1, out var reason, out var duplicate)
+                    && reason.Contains("確定済み") && duplicate == null
+                    && db.TSyukkos.Count(x => x.OrId == orderId) == 1
+                    && db.TSyukkoDetails.Single(x => x.SyId == outboundId).SyQuantity == 2
+                    && db.InventoryActivities.Count(x => x.OrderId == order.ChId && x.Kind == InventoryActivityKind.OrderConfirmation) == 1,
+                    "duplicate order confirmation preserves the single outbound and inventory movement");
                 var confirmed = OutboundService.ConfirmInContext(db, 1, outboundId);
                 Check(confirmed.Succeeded && db.TStocks.Single().StQuantity == 48
                     && db.TArrivals.Count(x => x.OrId == orderId && x.SoId == customerOffice) == 1,
@@ -543,6 +558,29 @@ internal static partial class Program
                 Check(!WarehousingService.ConfirmShelfInContext(db, 1, inboundId, expected: null).Succeeded
                     && db.TStocks.Single().StQuantity == 53,
                     "repeating shelf confirmation does not add stock again");
+                var order = db.TChumons.Single(x => x.OrId == orderId);
+                var previousConnection = Environment.GetEnvironmentVariable("SALESMANAGEMENT_CONNECTION_STRING");
+                try
+                {
+                    Environment.SetEnvironmentVariable("SALESMANAGEMENT_CONNECTION_STRING", testConnection);
+                    var detail = WaitFor(new ChumonManagementViewModel(loadOnCreate: false).GetDetailsAsync(order.ChId));
+                    Check(detail?.CustomerId == order.ClId && detail.CustomerCode == CustomerInput.FormatCode(order.ClId),
+                        "order details display the ID from the existing customer relationship");
+                }
+                finally
+                {
+                    Environment.SetEnvironmentVariable("SALESMANAGEMENT_CONNECTION_STRING", previousConnection);
+                }
+                Check(BusinessService.HideChumonCore(db, order.ChId, 1, "検証", out var hideReason),
+                    "confirmed order can be hidden: " + hideReason);
+            }
+            using (var db = TestContext())
+            {
+                var hidden = db.TChumons.Single(x => x.OrId == orderId);
+                Check(hidden.ChFlag == 2 && hidden.ChStateFlag == 1 && db.TStocks.Single().StQuantity == 53
+                    && db.TSyukkos.Any(x => x.SyId == outboundId)
+                    && db.InventoryActivities.Count(x => x.OrderId == hidden.ChId && x.Kind == InventoryActivityKind.OrderConfirmation) == 1,
+                    "hiding a confirmed order preserves its stock deduction, history and outbound record");
             }
         }
         finally
@@ -557,6 +595,63 @@ internal static partial class Program
             }
         }
     }
+
+    private static void CheckChumonTransactionFailures(int relatedOrderId)
+    {
+        int orderId;
+        int productId;
+        using (var db = TestContext())
+        {
+            orderId = db.TChumons.Single(x => x.OrId == relatedOrderId).ChId;
+            var stock = db.TStocks.Single();
+            productId = stock.PrId;
+            db.TStocks.Remove(stock);
+            db.SaveChanges();
+        }
+        using (var db = TestContext())
+        {
+            Check(!BusinessService.ConfirmChumonCore(db, orderId, 1, out var missing, out _)
+                && missing.Contains("在庫情報") && !db.TStocks.Any() && !db.TSyukkos.Any(),
+                "missing stock prevents confirmation without creating stock or outbound rows");
+            db.TStocks.Add(new TStock { PrId = productId, StQuantity = 1 });
+            db.SaveChanges();
+        }
+        using (var db = TestContext())
+        {
+            Check(!BusinessService.ConfirmChumonCore(db, orderId, 1, out var shortage, out _)
+                && shortage.Contains("在庫が不足") && !db.TSyukkos.Any(),
+                "insufficient stock prevents confirmation");
+            db.TStocks.Single().StQuantity = 50;
+            db.SaveChanges();
+        }
+        var failure = new FailSecondSave();
+        var options = new DbContextOptionsBuilder<SalesManagementContext>()
+            .UseSqlServer(testConnection).AddInterceptors(failure).Options;
+        using (var db = new SalesManagementContext(options))
+        {
+            Check(!BusinessService.ConfirmChumonCore(db, orderId, 1, out var reason, out var outbound)
+                && reason.Contains("データベース") && outbound == null && failure.Attempts == 2,
+                "the second save can fail after the outbound header and stock changes were saved");
+        }
+        using (var db = TestContext())
+        {
+            Check(db.TStocks.Single().StQuantity == 50 && db.TChumons.Single(x => x.ChId == orderId).ChStateFlag == 0
+                && !db.TSyukkos.Any() && !db.TSyukkoDetails.Any() && !db.InventoryActivities.Any(x => x.OrderId == orderId),
+                "failed confirmation rolls back stock, movement history, outbound and order status");
+        }
+    }
+
+    private sealed class FailSecondSave : SaveChangesInterceptor
+    {
+        internal int Attempts { get; private set; }
+
+        public override InterceptionResult<int> SavingChanges(DbContextEventData eventData, InterceptionResult<int> result)
+        {
+            if (++Attempts == 2) throw new InvalidOperationException("Injected failure during order confirmation.");
+            return result;
+        }
+    }
+
     private static void Seed(SalesManagementContext db)
     {
         var office = new MSalesOffice { SoName="北大阪営業所" };

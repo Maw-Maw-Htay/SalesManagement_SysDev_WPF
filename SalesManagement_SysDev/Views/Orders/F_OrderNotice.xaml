@@ -33,7 +33,7 @@
                         <TextBlock Text="{Binding Title}" Foreground="White" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center" TextWrapping="Wrap" />
                     </DockPanel>
                 </Border>
-                <Grid Grid.Row="1" Margin="22,22,22,18">
+                <Grid x:Name="noticeBody" Grid.Row="1" Margin="22,22,22,18">
                     <TextBlock Text="{Binding Message}" Foreground="{StaticResource ThemeText}" FontSize="14" TextWrapping="Wrap" LineHeight="22" />
                 </Grid>
                 <Border Grid.Row="2" BorderBrush="{StaticResource ThemeBorder}" BorderThickness="0,1,0,0" Padding="20,8">
