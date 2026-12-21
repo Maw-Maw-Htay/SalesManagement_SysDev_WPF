@@ -537,6 +537,7 @@ internal static partial class Program
                 var hiddenCustomer = CustomerService.Hide(db, 1, customerId, "新規受注での使用を停止");
                 Check(hiddenCustomer.Succeeded, "hide a customer after order acceptance: " + hiddenCustomer.Message);
             }
+            CheckLegacyChumonHistoryMigration(orderId);
             CheckChumonTransactionFailures(orderId);
             using (var db = TestContext())
             {
@@ -607,6 +608,59 @@ internal static partial class Program
                 using var db = TestContext(); db.Database.EnsureDeleted();
                 Console.WriteLine("Disposable database removed: " + catalog);
             }
+        }
+    }
+
+    private static void CheckLegacyChumonHistoryMigration(int relatedOrderId)
+    {
+        int orderId;
+        using (var db = TestContext())
+        {
+            orderId = db.TChumons.Single(order => order.OrId == relatedOrderId).ChId;
+            db.Database.ExecuteSqlRaw("""
+                ALTER TABLE dbo.T_InventoryActivity DROP COLUMN OrderId, ReceiptId, TransactionOfficeId;
+                ALTER TABLE dbo.T_InventoryActivity ADD CONSTRAINT CK_InventoryActivityKind CHECK (Kind IN (0, 1, 2));
+                ALTER TABLE dbo.T_InventoryActivity ADD CONSTRAINT CK_InventoryActivityAdjustment CHECK (
+                    Kind <> 0 OR ([Before] IS NOT NULL AND [Before] >= 0 AND [After] IS NOT NULL AND [After] >= 0
+                                   AND [Before] <> [After] AND ApproverId IS NOT NULL AND ApproverId <> ActorId));
+                INSERT dbo.T_InventoryActivity
+                    (BatchId, ProductId, ProductName, OccurredAt, Kind, [Before], [After], Reason, ActorId, ActorOfficeId, ActorName)
+                SELECT NEWID(), PrID, PrName, SYSDATETIMEOFFSET(), 1, 50, 50, N'検証用の旧履歴', EmID, SoID, EmName
+                FROM dbo.M_Product CROSS JOIN dbo.M_Employee;
+                """);
+        }
+
+        using var trace = new StringWriter();
+        using var listener = new TextWriterTraceListener(trace);
+        Trace.Listeners.Add(listener);
+        try
+        {
+            using var db = TestContext();
+            var accepted = BusinessService.ConfirmChumonCore(db, orderId, 1, out var message, out var outbound);
+            listener.Flush();
+            Check(!accepted && outbound == null && message.Contains("データベース") && trace.ToString().Contains("207")
+                && trace.ToString().Contains("OrderId") && trace.ToString().Contains("ReceiptId")
+                && trace.ToString().Contains("TransactionOfficeId"),
+                "the live legacy shape reproduces SQL Server error 207 on confirmation");
+        }
+        finally { Trace.Listeners.Remove(listener); }
+
+        using (var db = TestContext())
+        {
+            Check(db.TStocks.Single().StQuantity == 50 && db.TChumons.Single(order => order.ChId == orderId).ChStateFlag == 0
+                && !db.TSyukkos.Any() && !db.TSyukkoDetails.Any(), "legacy schema failure leaves stock, order and outbound unchanged");
+            using var stream = typeof(Program).Assembly.GetManifestResourceStream("SalesManagement.PrepareStockMovementHistory.sql")
+                ?? throw new InvalidOperationException("Missing stock movement history SQL.");
+            using var reader = new StreamReader(stream);
+            var sql = reader.ReadToEnd();
+            db.Database.ExecuteSqlRaw(sql);
+            var legacy = db.InventoryActivities.AsNoTracking().Single();
+            db.Database.ExecuteSqlRaw(sql);
+            var preserved = db.InventoryActivities.AsNoTracking().Single();
+            Check(preserved.Id == legacy.Id && preserved.BatchId == legacy.BatchId && preserved.Kind == InventoryActivityKind.Hidden
+                && preserved.Reason == "検証用の旧履歴" && preserved.Before == 50 && preserved.After == 50
+                && preserved.OrderId == null && preserved.ReceiptId == null && preserved.TransactionOfficeId == null,
+                "existing migration preserves legacy history and supports reapplication");
         }
     }
 
