@@ -232,7 +232,7 @@ public static class ShipmentService
         using var db = new SalesManagementContext();
         try
         {
-            using var transaction = db.Database.BeginTransaction(IsolationLevel.Serializable);
+            using var transaction = OperationAuditService.Begin(db, IsolationLevel.Serializable, "shipping", "confirm");
             var actor = ResolveActor(db, actorId);
             EnsureCanView(actor);
             var shipment = db.TShipments.FromSqlInterpolated(
@@ -350,7 +350,7 @@ public static class ShipmentService
         using var db = new SalesManagementContext();
         try
         {
-            using var transaction = db.Database.BeginTransaction(IsolationLevel.Serializable);
+            using var transaction = OperationAuditService.Begin(db, IsolationLevel.Serializable, "shipping", "hide", reason);
             var actor = ResolveActor(db, actorId);
             EnsureCanView(actor);
             var shipment = db.TShipments.FromSqlInterpolated(

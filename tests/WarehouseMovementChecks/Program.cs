@@ -99,6 +99,7 @@ internal static partial class Program
         if (!db.Database.EnsureCreated()) throw new InvalidOperationException("Could not create a fresh test database.");
         try
         {
+            OperationHistoryFixture.Apply(db);
             var office = new MSalesOffice { SoName = "テスト営業所", SoAddress = "", SoPhone = "", SoPostal = "", SoFax = "" };
             var employee = Employee("管理者");
             employee.So = office;

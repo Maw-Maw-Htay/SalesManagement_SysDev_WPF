@@ -2,17 +2,28 @@ using Microsoft.EntityFrameworkCore;
 
 namespace SalesManagement_SysDev;
 
-public sealed record HiddenHistoryRow(string Module, int Id, string Number, string Name, string Reason, DateTimeOffset? HiddenAt)
+public sealed record HiddenHistoryRow(string Module, int Id, string Number, string Name, string Reason, DateTimeOffset? HiddenAt,
+    int? ActorId = null, string? RecordedActorName = null, string? RecordedOfficeName = null)
 {
     public string Timestamp => HiddenAt?.ToOffset(TimeSpan.FromHours(9)).ToString("yyyy/MM/dd HH:mm:ss") ?? "未記録";
-    // The existing hidden flags do not consistently retain the actor or office that hid a row.
-    public string ActorName => "未記録";
-    public string OfficeName => "未記録";
+    public string ActorName => !string.IsNullOrWhiteSpace(RecordedActorName) ? RecordedActorName
+        : ActorId is int id ? $"E-{id:0000}" : "未記録";
+    public string OfficeName => string.IsNullOrWhiteSpace(RecordedOfficeName) ? "未記録" : RecordedOfficeName;
 }
 
 /// <summary>Read-only current hidden records. Identifiers below are a fixed trusted catalog.</summary>
 public static class HiddenHistoryService
 {
+    public static bool CanRestoreAny => GetRestorableModules(AppSession.Role).Count > 0;
+
+    public static IReadOnlyList<string> GetRestorableModules(string role) => role switch
+    {
+        "管理者" => ["受注管理", "発注管理", "入庫管理", "在庫管理", "顧客管理", "商品管理"],
+        "営業" => CustomerService.CanViewHidden ? ["顧客管理"] : [],
+        "物流" => ProductService.CanViewHidden ? ["商品管理"] : [],
+        _ => []
+    };
+
     // Only modules with an existing restore operation are selectable. The operation itself
     // rechecks permissions, current state and business constraints in its owning service.
     public static IReadOnlySet<(string Module, int Id)> RestorableRows(IReadOnlyList<HiddenHistoryRow> visibleRows)
@@ -48,6 +59,10 @@ public static class HiddenHistoryService
     public static (bool Succeeded, string Message) Restore(HiddenHistoryRow row)
     {
         if (AppSession.Employee is not { } actor) return (false, "ログイン状態を確認してください。");
+        if (!GetModules(AppSession.Role).Contains(row.Module)
+            || !GetRestorableModules(AppSession.Role).Contains(row.Module)
+            || !RestorableRows([row]).Contains((row.Module, row.Id)))
+            return (false, "このデータを復元する権限がありません。");
         try
         {
             switch (row.Module)
@@ -96,8 +111,8 @@ public static class HiddenHistoryService
         new("発注管理", "T_Hattyu", "Ha", "PO-", 6, "m.MaName", "LEFT JOIN dbo.M_Maker m ON m.MaID=x.MaID"),
         new("入庫管理", "T_Warehousing", "Wa", "IN-", 6, "m.MaName", "LEFT JOIN dbo.T_Hattyu h ON h.HaID=x.HaID LEFT JOIN dbo.M_Maker m ON m.MaID=h.MaID"),
         new("出庫管理", "T_Syukko", "Sy", "OUT-", 6, "c.ClName", "LEFT JOIN dbo.M_Client c ON c.ClID=x.ClID"),
-        new("入荷管理", "T_Arrival", "Ar", "AR-", 6, "c.ClName", "LEFT JOIN dbo.M_Client c ON c.ClID=x.ClID"),
-        new("出荷管理", "T_Shipment", "Sh", "SH-", 6, "c.ClName", "LEFT JOIN dbo.M_Client c ON c.ClID=x.ClID"),
+        new("入荷管理", "T_Arrival", "Ar", "AR-", 6, "c.ClName", "LEFT JOIN dbo.M_Client c ON c.ClID=x.ClID", "x.SoID"),
+        new("出荷管理", "T_Shipment", "Sh", "SH-", 6, "c.ClName", "LEFT JOIN dbo.M_Client c ON c.ClID=x.ClID", "x.SoID"),
         new("顧客管理", "M_Client", "Cl", "C-", 4, "x.ClName", Office: "x.SoID"),
         new("商品管理", "M_Product", "Pr", "P-", 4, "x.PrName"),
         new("社員管理", "M_Employee", "Em", "E-", 4, "x.EmName")
@@ -136,16 +151,21 @@ public static class HiddenHistoryService
             }
             var audit = "";
             var date = "CAST(NULL AS datetimeoffset)";
+            var actorId = "CAST(NULL AS int)";
+            var actorName = "CAST(NULL AS nvarchar(100))";
+            var officeName = "CAST(NULL AS nvarchar(100))";
             var reason = module == "在庫管理" ? "CAST(NULL AS nvarchar(max))" : $"x.{source.Prefix}Hidden";
             if (module == "受注管理" && await HasTable("T_OrderOperationHistory"))
             {
-                audit = "OUTER APPLY (SELECT TOP(1) RecordedAt FROM dbo.T_OrderOperationHistory WHERE OrderId=x.OrID AND Operation=N'受注非表示' ORDER BY RecordedAt DESC, Id DESC) a";
+                audit = "OUTER APPLY (SELECT TOP(1) RecordedAt, ActorEmployeeId, ActorName, ActorOfficeName FROM dbo.T_OrderOperationHistory WHERE OrderId=x.OrID AND Operation=N'受注非表示' ORDER BY RecordedAt DESC, Id DESC) a";
                 date = "a.RecordedAt";
+                actorId = "a.ActorEmployeeId"; actorName = "a.ActorName"; officeName = "a.ActorOfficeName";
             }
             if (module == "在庫管理" && await HasTable("T_StockHideHistory"))
             {
-                audit = "OUTER APPLY (SELECT TOP(1) RecordedAt, Reason FROM dbo.T_StockHideHistory WHERE StID=x.StID ORDER BY RecordedAt DESC, Id DESC) a";
+                audit = "OUTER APPLY (SELECT TOP(1) RecordedAt, Reason, EmID FROM dbo.T_StockHideHistory WHERE StID=x.StID ORDER BY RecordedAt DESC, Id DESC) a";
                 date = "TODATETIMEOFFSET(a.RecordedAt, '+00:00')"; reason = "a.Reason";
+                actorId = "a.EmID";
             }
             var flag = $"x.{source.Prefix}Flag";
             var condition = module is "商品管理" or "顧客管理" ? $"{flag} IN (1,2)" : $"{flag}=2";
@@ -158,7 +178,7 @@ public static class HiddenHistoryService
                 var parameter = command.CreateParameter(); parameter.ParameterName = name; parameter.Value = value; command.Parameters.Add(parameter);
             }
             command.CommandText = $"""
-                SELECT {id}, {code}, COALESCE({source.Name}, N'未記録'), {reason}, {date}
+                SELECT {id}, {code}, COALESCE({source.Name}, N'未記録'), {reason}, {date}, {actorId}, {actorName}, {officeName}
                 FROM dbo.{source.Table} x {source.Join} {audit}
                 WHERE {condition} {scope}
                   AND (@keyword=N'' OR CHARINDEX(@keyword, {code})>0 OR CONVERT(nvarchar(12), {id})=@keyword
@@ -170,7 +190,10 @@ public static class HiddenHistoryService
             while (await reader.ReadAsync(token))
                 rows.Add(new(module, reader.GetInt32(0), reader.GetString(1), reader.GetString(2),
                     reader.IsDBNull(3) || string.IsNullOrWhiteSpace(reader.GetString(3)) ? "未記録" : reader.GetString(3),
-                    reader.IsDBNull(4) ? null : reader.GetFieldValue<DateTimeOffset>(4)));
+                    reader.IsDBNull(4) ? null : reader.GetFieldValue<DateTimeOffset>(4),
+                    reader.IsDBNull(5) ? null : reader.GetInt32(5),
+                    reader.IsDBNull(6) ? null : reader.GetString(6),
+                    reader.IsDBNull(7) ? null : reader.GetString(7)));
             return rows;
         }
         finally { await db.Database.CloseConnectionAsync(); }

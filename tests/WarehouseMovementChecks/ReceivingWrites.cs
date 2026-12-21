@@ -27,10 +27,13 @@ internal static partial class Program
             using var fixture = new SqlConnection(fixtureString);
             fixture.Open();
             RequireReceivingFixture(fixture, database);
+            OperationHistoryFixture.Apply(fixture);
             Sql(fixture, """
                 CREATE TABLE dbo.M_Position (PoID int PRIMARY KEY, PoName nvarchar(50) NOT NULL, PoFlag int NOT NULL);
-                CREATE TABLE dbo.M_Employee (EmID int PRIMARY KEY, PoID int NOT NULL, SoID int NOT NULL, EmFlag int NOT NULL);
-                CREATE TABLE dbo.M_Maker (MaID int PRIMARY KEY, MaFlag int NOT NULL);
+                CREATE TABLE dbo.M_Employee (EmID int PRIMARY KEY, PoID int NOT NULL, SoID int NOT NULL, EmFlag int NOT NULL,
+                    EmName nvarchar(50) NOT NULL DEFAULT N'試験社員');
+                CREATE TABLE dbo.M_SalesOffice (SoID int PRIMARY KEY, SoName nvarchar(50) NOT NULL);
+                CREATE TABLE dbo.M_Maker (MaID int PRIMARY KEY, MaFlag int NOT NULL, MaName nvarchar(50) NOT NULL DEFAULT N'試験仕入先');
                 CREATE TABLE dbo.M_Product (PrID int PRIMARY KEY, MaID int NOT NULL, ScID int NOT NULL, PrName nvarchar(50) NOT NULL,
                     Price decimal(9,0) NOT NULL, PrJCode nvarchar(13) NULL, PrSafetyStock int NOT NULL,
                     PrModelNumber nvarchar(20) NOT NULL, PrColor nvarchar(20) NOT NULL, PrReleaseDate date NOT NULL,
@@ -38,7 +41,8 @@ internal static partial class Program
                 CREATE TABLE dbo.T_Stock (StID int IDENTITY PRIMARY KEY, PrID int NOT NULL REFERENCES dbo.M_Product(PrID),
                     StQuantity int NOT NULL, StFlag int NOT NULL);
                 CREATE TABLE dbo.T_Hattyu (HaID int PRIMARY KEY, MaID int NOT NULL, EmID int NOT NULL, HaDate date NOT NULL,
-                    WaWarehouseFlag int NULL, HaFlag int NOT NULL, HaHidden nvarchar(max) NULL);
+                    WaWarehouseFlag int NULL, HaFlag int NOT NULL, HaHidden nvarchar(max) NULL, RegisteredOfficeId int NULL);
+                CREATE TABLE dbo.T_Chumon (ChID int PRIMARY KEY, SoID int NOT NULL);
                 CREATE TABLE dbo.T_HattyuDetail (HaDetailID int PRIMARY KEY, HaID int NOT NULL REFERENCES dbo.T_Hattyu(HaID),
                     PrID int NOT NULL REFERENCES dbo.M_Product(PrID), HaQuantity int NOT NULL);
                 CREATE TABLE dbo.T_Warehousing (WaID int PRIMARY KEY, HaID int NOT NULL REFERENCES dbo.T_Hattyu(HaID),
@@ -46,17 +50,19 @@ internal static partial class Program
                 CREATE TABLE dbo.T_WarehousingDetail (WaDetailID int PRIMARY KEY, WaID int NOT NULL REFERENCES dbo.T_Warehousing(WaID),
                     PrID int NOT NULL REFERENCES dbo.M_Product(PrID), WaQuantity int NOT NULL);
                 INSERT dbo.M_Position VALUES (1,N'管理者',0);
-                INSERT dbo.M_Employee VALUES (1,1,4,0);
-                INSERT dbo.M_Maker VALUES (1,0);
+                INSERT dbo.M_Employee (EmID, PoID, SoID, EmFlag) VALUES (1,1,4,0);
+                INSERT dbo.M_SalesOffice VALUES (4, N'試験営業所');
+                INSERT dbo.M_Maker (MaID, MaFlag) VALUES (1,0);
                 INSERT dbo.M_Product VALUES (1,1,1,N'試験商品',10,NULL,5,'A',N'黒','20251001',1,NULL),
                     (2,1,1,N'別の試験商品',20,NULL,5,'B',N'白','20251001',2,NULL);
                 INSERT dbo.T_Stock (PrID,StQuantity,StFlag) VALUES (1,12,0);
-                INSERT dbo.T_Hattyu VALUES (101,1,1,'20251001',NULL,0,NULL);
+                INSERT dbo.T_Hattyu VALUES (101,1,1,'20251001',NULL,0,NULL,4);
                 INSERT dbo.T_HattyuDetail VALUES (1,101,1,16),(2,101,2,4);
                 INSERT dbo.T_Warehousing VALUES (1,101,1,'20251002',0,0,NULL),(2,101,1,'20251003',0,0,NULL),
                     (3,101,1,'20251004',0,2,NULL),(4,101,1,'20251005',1,2,NULL);
                 INSERT dbo.T_WarehousingDetail VALUES (1,1,1,2),(2,1,1,3),(3,1,2,4),(4,2,1,6);
                 """);
+            Sql(fixture, File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "PrepareStockMovementHistory.sql")));
 
             AppSession.Employee = Employee("管理者");
             AppSession.Employee.EmId = 1;

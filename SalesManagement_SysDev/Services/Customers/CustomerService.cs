@@ -120,7 +120,7 @@ public static class CustomerService
         if (invalid != null) return new(false, invalid);
         try
         {
-            using var tx = db.Database.BeginTransaction(IsolationLevel.Serializable);
+            using var tx = OperationAuditService.Begin(db, IsolationLevel.Serializable, "customer", "register");
             var actor = GetActor(db, employeeId);
             if (!CanAssignOffice(db, actor, officeId)) return new(false, "担当営業所を選択してください。");
             if (!allowPossibleDuplicate)
@@ -142,8 +142,9 @@ public static class CustomerService
             return new(true, "顧客を登録しました。", client.ClId);
         }
         catch (UnauthorizedAccessException) { return Denied(); }
-        catch (Exception)
+        catch (Exception error)
         {
+            System.Diagnostics.Trace.TraceError("顧客登録に失敗しました: {0}", error);
             return new(false, "顧客を登録できませんでした。入力内容とデータベースの状態を確認してください。");
         }
     }
@@ -163,7 +164,7 @@ public static class CustomerService
         if (invalid != null) return new(false, invalid);
         try
         {
-            using var tx = db.Database.BeginTransaction(IsolationLevel.Serializable);
+            using var tx = OperationAuditService.Begin(db, IsolationLevel.Serializable, "customer", "update");
             var actor = GetActor(db, employeeId);
             var client = FindForUpdate(db, actor, expected.Id);
             if (client == null || client.ClFlag != ActiveFlag) return new(false, "顧客が存在しないか、更新できる状態ではありません。");
@@ -199,7 +200,7 @@ public static class CustomerService
         if (string.IsNullOrWhiteSpace(reason)) return new(false, "非表示理由を入力してください。");
         try
         {
-            using var tx = db.Database.BeginTransaction(IsolationLevel.Serializable);
+            using var tx = OperationAuditService.Begin(db, IsolationLevel.Serializable, "customer", "hide", reason);
             var actor = GetActor(db, employeeId);
             var client = FindForUpdate(db, actor, customerId);
             if (client == null) return new(false, "顧客が存在しないか、所属営業所の範囲外です。");
@@ -230,7 +231,7 @@ public static class CustomerService
             return new(false, "この顧客の管理状態は復元対象ではありません。");
         try
         {
-            using var tx = db.Database.BeginTransaction(IsolationLevel.Serializable);
+            using var tx = OperationAuditService.Begin(db, IsolationLevel.Serializable, "customer", "restore");
             var actor = GetActor(db, employeeId);
             var client = FindForUpdate(db, actor, expected.Id);
             if (client == null || !IsRestorable(client.ClFlag, client.ClHidden)

@@ -553,6 +553,8 @@ public sealed partial class PurchaseOrderRegisterViewModel : ViewModelBase
     private DateTime? requestedReceiptDate;
     private bool isLoading = true, isSaving, isRegistrationFlowActive;
     private bool hasDateInputError, hasRequestedReceiptDateInputError, supportsRequestedReceiptDate;
+    private ((int Employee, int Maker, DateTime? Date, DateTime? ReceiptDate) Header,
+        PurchaseLineInput[] Lines, Guid Id)? registrationAttempt;
 
     public ObservableCollection<PurchaseOrderDraftLine> Lines { get; } = [];
     public IReadOnlyList<PurchaseMakerOption> Makers => Draft?.Form.Maker is { } saved
@@ -909,10 +911,15 @@ public sealed partial class PurchaseOrderRegisterViewModel : ViewModelBase
         Feedback = "発注を登録しています…";
         try
         {
+            var header = (AppSession.Employee!.EmId, SelectedMaker.Id, OrderDate, RequestedReceiptDate);
+            if (registrationAttempt is not { } attempt || attempt.Header != header || !attempt.Lines.SequenceEqual(input))
+                registrationAttempt = (header, input, Guid.NewGuid());
+            var commandId = registrationAttempt.Value.Id;
             var result = Draft is { } draft
                 ? await RegisterDraftAsync(draft, input, dateText)
                 : await Task.Run(() => PurchaseOrderService.Register(
-                    AppSession.Employee!.EmId, SelectedMaker.Id, OrderDate, input, RequestedReceiptDate));
+                    header.Item1, header.Item2, header.Item3, input, header.Item4, commandId));
+            if (result.Succeeded) registrationAttempt = null;
             Feedback = result.Message;
             return result;
         }

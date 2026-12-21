@@ -1,0 +1,11 @@
+<Project>
+  <ItemGroup Condition="'$(MSBuildProjectName)' == 'OrderHideChecks' Or '$(MSBuildProjectName)' == 'OrderUpdateChecks' Or '$(MSBuildProjectName)' == 'CustomerManagementChecks' Or '$(MSBuildProjectName)' == 'ProductManagementChecks' Or '$(MSBuildProjectName)' == 'WarehouseMovementChecks'">
+    <Compile Include="$(MSBuildThisFileDirectory)OperationHistoryFixture.cs" Link="OperationHistoryFixture.cs" />
+    <None Include="$(MSBuildThisFileDirectory)../SalesManagement_SysDev/Data/Database/PrepareOperationHistory.sql"
+          Link="PrepareOperationHistory.sql" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(MSBuildProjectName)' == 'WarehouseMovementChecks'">
+    <None Include="$(MSBuildThisFileDirectory)../SalesManagement_SysDev/Data/Database/PrepareStockMovementHistory.sql"
+          Link="PrepareStockMovementHistory.sql" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

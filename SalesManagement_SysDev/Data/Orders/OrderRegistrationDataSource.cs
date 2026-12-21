@@ -21,6 +21,9 @@ public interface IOrderRegistrationDataSource : IDisposable
         productIds.Distinct().ToDictionary(id => id, id => LoadStock(id));
     bool Register(int employeeId, int customerId, int officeId, DateTime orderDate, DateTime deliveryDate,
         string remarks, IReadOnlyCollection<OrderDetailUpdate> details, out int orderId, out string message);
+    bool Register(int employeeId, int customerId, int officeId, DateTime orderDate, DateTime deliveryDate,
+        string remarks, IReadOnlyCollection<OrderDetailUpdate> details, Guid commandId, out int orderId, out string message) =>
+        Register(employeeId, customerId, officeId, orderDate, deliveryDate, remarks, details, out orderId, out message);
     OrderDetailSnapshot? LoadRegisteredOrder(int orderId);
     bool Update(OrderDetailSnapshot original, int employeeId, int customerId, DateTime orderDate, DateTime? deliveryDate,
         string remarks, IReadOnlyCollection<OrderDetailUpdate> details, out string message) =>
@@ -54,6 +57,10 @@ internal sealed class OrderRegistrationDataSource : IOrderRegistrationDataSource
     public bool Register(int employeeId, int customerId, int officeId, DateTime orderDate, DateTime deliveryDate,
         string remarks, IReadOnlyCollection<OrderDetailUpdate> details, out int orderId, out string message) =>
         BusinessService.CreateOrder(employeeId, customerId, officeId, orderDate, remarks, details, out orderId, out message, deliveryDate);
+
+    public bool Register(int employeeId, int customerId, int officeId, DateTime orderDate, DateTime deliveryDate,
+        string remarks, IReadOnlyCollection<OrderDetailUpdate> details, Guid commandId, out int orderId, out string message) =>
+        BusinessService.CreateOrder(employeeId, customerId, officeId, orderDate, remarks, details, out orderId, out message, deliveryDate, commandId);
 
     public OrderDetailSnapshot? LoadRegisteredOrder(int orderId)
     {

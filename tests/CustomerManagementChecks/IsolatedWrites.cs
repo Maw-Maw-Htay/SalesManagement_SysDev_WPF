@@ -28,10 +28,12 @@ internal static partial class Program
             using var fixture = new SqlConnection(fixtureConnectionString);
             fixture.Open();
             RequireFixture(fixture, catalog);
+            OperationHistoryFixture.Apply(fixture);
             Execute(fixture, """
                 CREATE TABLE dbo.M_Position (PoID int PRIMARY KEY, PoName nvarchar(30) NOT NULL, PoFlag int NOT NULL);
                 CREATE TABLE dbo.M_SalesOffice (SoID int PRIMARY KEY, SoName nvarchar(50) NOT NULL, SoFlag int NOT NULL);
-                CREATE TABLE dbo.M_Employee (EmID int PRIMARY KEY, SoID int NOT NULL, PoID int NOT NULL, EmFlag int NOT NULL);
+                CREATE TABLE dbo.M_Employee (EmID int PRIMARY KEY, SoID int NOT NULL, PoID int NOT NULL, EmFlag int NOT NULL,
+                    EmName nvarchar(50) NOT NULL DEFAULT N'試験社員');
                 CREATE TABLE dbo.M_Client (
                     ClID int IDENTITY PRIMARY KEY, SoID int NOT NULL REFERENCES dbo.M_SalesOffice(SoID),
                     ClName nvarchar(50) NOT NULL, ClPhone nvarchar(13) NOT NULL, ClPostal nvarchar(7) NOT NULL,
@@ -41,7 +43,7 @@ internal static partial class Program
                 CREATE TABLE dbo.T_Stock (StID int PRIMARY KEY, Quantity int NOT NULL);
                 INSERT dbo.M_Position VALUES (1, N'管理者', 0), (2, N'営業', 0);
                 INSERT dbo.M_SalesOffice VALUES (4, N'試験営業所', 0), (5, N'第二試験営業所', 0);
-                INSERT dbo.M_Employee VALUES (1, 4, 1, 0), (2, 4, 2, 0);
+                INSERT dbo.M_Employee (EmID, SoID, PoID, EmFlag) VALUES (1, 4, 1, 0), (2, 4, 2, 0);
                 INSERT dbo.M_Client (SoID, ClName, ClPhone, ClPostal, ClAddress, ClFAX, ClFlag, ClHidden)
                     VALUES (4, N'既存試験顧客', '06-1111-2222', '5300001', N'試験住所一丁目', '', 0, NULL),
                            (5, N'範囲外試験顧客', '06-3333-4444', '', '', '', 1, N'試験の非表示理由');
@@ -87,7 +89,7 @@ internal static partial class Program
 
             var hidden = Invoke("Hide", 1, 1, "試験の非表示理由");
             var hiddenRecord = Read(1);
-            Check(hidden.Succeeded && hiddenRecord.ManagementFlag == 1 && hiddenRecord.HiddenReason == "試験の非表示理由"
+            Check(hidden.Succeeded && hiddenRecord.ManagementFlag == CustomerService.HiddenFlag && hiddenRecord.HiddenReason == "試験の非表示理由"
                 && !Invoke("Hide", 1, 1, "再実行").Succeeded, "hide writes the verified flag and rejects a repeat");
             var restored = Invoke("Restore", 1, hiddenRecord);
             Check(restored.Succeeded && Read(1).ManagementFlag == 0 && Read(1).HiddenReason == null

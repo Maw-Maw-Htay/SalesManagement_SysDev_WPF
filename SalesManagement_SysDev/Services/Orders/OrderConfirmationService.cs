@@ -18,7 +18,7 @@ public sealed partial class BusinessService
 
     internal static bool ConfirmOrderCore(SalesManagementContext db, int orderId, int employeeId, out string message)
     {
-        using var transaction = db.Database.BeginTransaction(IsolationLevel.Serializable);
+        using var transaction = OperationAuditService.Begin(db, IsolationLevel.Serializable, "orders", "confirm");
         try
         {
             var order = db.TOrders.Include(x => x.TOrderDetails).FirstOrDefault(x => x.OrId == orderId && x.OrFlag == 0);

@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 
 namespace SalesManagement_SysDev;
@@ -16,6 +16,8 @@ public sealed class HistoryManagementFilter
     public int? EmployeeId { get; init; }
     public int PageIndex { get; init; }
     public int PageSize { get; init; } = 20;
+    public string SortColumn { get; init; } = nameof(HistoryEventRow.Timestamp);
+    public bool SortDescending { get; init; } = true;
 }
 
 public sealed record HistoryEventRow(
@@ -33,6 +35,14 @@ public sealed record HistoryEventRow(
     OrderOperationHistory? OrderEntry,
     EmployeeAssignmentHistory? EmployeeEntry)
 {
+    internal long? SharedEventId { get; init; }
+    internal string? BeforeJson { get; init; }
+    internal string? AfterJson { get; init; }
+    internal string? Reason { get; init; }
+    internal string? TargetType { get; init; }
+    internal string? TargetKey { get; init; }
+    internal string? ActorOffice { get; init; }
+    internal int? ApproverId { get; init; }
     public string Timestamp => RecordedAt.ToOffset(OrderHistoryService.JapanOffset)
         .ToString("yyyy/MM/dd HH:mm:ss", CultureInfo.InvariantCulture);
     public System.Windows.Media.Brush OperationForeground => OrderEntry is { } entry
@@ -47,22 +57,23 @@ public sealed record HistoryManagementPage(IReadOnlyList<HistoryEventRow> Rows, 
 public sealed record HistoryModule(string Key, string Label, bool HasAuditSource);
 
 /// <summary>Read-only aggregation of operation events that are already recorded by the application.</summary>
-public static class HistoryManagementService
+public static partial class HistoryManagementService
 {
     public const string OrdersModule = "受注管理";
     public const string EmployeesModule = "社員管理";
     public const string MasterModule = "マスタ";
     private static readonly HistoryModule[] modules = [new("", "すべて", true), new(OrdersModule, "受注", true),
-        new("注文管理", "注文", false), new("発注管理", "発注", false), new("入庫管理", "入庫", false),
-        new("出庫管理", "出庫", false), new("入荷管理", "入荷", false), new("出荷管理", "出荷", false),
-        new("売上管理", "売上", false), new("在庫管理", "在庫", false), new(MasterModule, "マスタ", true)];
+        new("注文管理", "注文", true), new("発注管理", "発注", true), new("入庫管理", "入庫", true),
+        new("出庫管理", "出庫", true), new("入荷管理", "入荷", true), new("出荷管理", "出荷", true),
+        new("売上管理", "売上", true), new("在庫管理", "在庫", true), new("顧客管理", "顧客", true),
+        new("商品管理", "商品", true), new(EmployeesModule, "社員", true)];
     public static readonly IReadOnlyList<string> EmployeeOperations = ["社員登録", "所属・権限変更"];
 
     public static IReadOnlyList<HistoryModule> GetModules(string role) => role switch
     {
         "管理者" => modules,
-        "営業" => modules.Where(x => x.Key is "" or OrdersModule or "注文管理" or "入荷管理" or "出荷管理" or "売上管理" or MasterModule)
-            .Select(x => x.Key == MasterModule ? x with { HasAuditSource = false } : x).ToArray(),
+        "営業" => modules.Where(x => x.Key is "" or OrdersModule or "注文管理" or "入荷管理" or "出荷管理" or "売上管理" or "顧客管理").ToArray(),
+        "物流" => modules.Where(x => x.Key is "" or "発注管理" or "入庫管理" or "出庫管理" or "在庫管理" or "商品管理").ToArray(),
         _ => []
     };
 
@@ -72,32 +83,44 @@ public static class HistoryManagementService
         ArgumentNullException.ThrowIfNull(db);
         ArgumentNullException.ThrowIfNull(filter);
 
-        var employee = await GetAuthorizedViewerAsync(db, cancellationToken);
+        var employee = await GetAuthorizedViewerAsync(db, cancellationToken, allowLogistics: true);
         var isAdmin = employee.Po.PoName == "管理者";
+        if (!GetModules(employee.Po.PoName).Any(module => module.Key == filter.Module)
+            && !(isAdmin && filter.Module == MasterModule))
+            throw new UnauthorizedAccessException("対象業務の操作履歴を参照する権限がありません。");
         var canReadOrders = isAdmin || employee.Po.PoName == "営業";
         var canReadEmployees = isAdmin;
-        if (!canReadOrders && !canReadEmployees)
-            throw new UnauthorizedAccessException("履歴を参照する権限がありません。");
         if (filter.Module == EmployeesModule && !canReadEmployees)
             throw new UnauthorizedAccessException("社員の変更履歴を参照する権限がありません。");
         if (filter.Module == OrdersModule && !canReadOrders)
             throw new UnauthorizedAccessException("受注履歴を参照する権限がありません。");
         if (filter.From?.Date > filter.To?.Date) throw new ArgumentException("開始日は終了日以前の日付を指定してください。");
+        if (await HasSharedHistoryAsync(db, cancellationToken))
+            return await ReadSharedPageAsync(db, employee, filter, cancellationToken);
 
         var orders = canReadOrders && !filter.EmployeeId.HasValue
             ? ApplyOrderFilters(db.OrderOperationHistories.AsNoTracking(), filter, employee.SoId, isAdmin) : null;
         var assignments = canReadEmployees ? ApplyEmployeeFilters(db.EmployeeAssignmentHistories.AsNoTracking(), filter) : null;
         var orderCount = orders == null ? 0 : await orders.CountAsync(cancellationToken);
         var employeeCount = assignments == null ? 0 : await assignments.CountAsync(cancellationToken);
-        var counts = new Dictionary<string, int> { [""] = orderCount + employeeCount, [OrdersModule] = orderCount };
+        var counts = new Dictionary<string, int> { [""] = orderCount + employeeCount };
+        if (canReadOrders) counts[OrdersModule] = orderCount;
         if (canReadEmployees) counts[MasterModule] = counts[EmployeesModule] = employeeCount;
         var total = counts.GetValueOrDefault(filter.Module);
-        var pageSize = Math.Clamp(filter.PageSize, 1, 50);
+        var pageSize = Math.Clamp(filter.PageSize, 1, 100);
         var index = Math.Clamp(filter.PageIndex, 0, total == 0 ? 0 : (total - 1) / pageSize);
         if (total == 0) return new([], 0, 0, pageSize, counts);
 
         var orderPage = filter.Module is "" or OrdersModule ? orders : null;
         var employeePage = filter.Module is "" or EmployeesModule or MasterModule ? assignments : null;
+        if (filter.SortColumn != nameof(HistoryEventRow.Timestamp) || !filter.SortDescending)
+        {
+            var entries = new List<HistoryEventRow>();
+            if (orderPage != null) entries.AddRange((await orderPage.ToListAsync(cancellationToken)).Select(ToEventRow));
+            if (employeePage != null) entries.AddRange((await employeePage.ToListAsync(cancellationToken)).Select(ToEventRow));
+            return new(SortEvents(entries, filter.SortColumn, filter.SortDescending).Skip(index * pageSize)
+                .Take(pageSize).ToArray(), total, index, pageSize, counts);
+        }
         if (employeePage is null && orderPage is not null)
         {
             var entries = await orderPage.OrderByDescending(x => x.RecordedAt).ThenByDescending(x => x.Id)
@@ -127,11 +150,28 @@ public static class HistoryManagementService
         return new(keys.Where(x => rows.ContainsKey((x.Source, x.Id))).Select(x => rows[(x.Source, x.Id)]).ToArray(), total, index, pageSize, counts);
     }
 
+    internal static IEnumerable<HistoryEventRow> SortEvents(IEnumerable<HistoryEventRow> rows, string column, bool descending)
+    {
+        IComparable? Key(HistoryEventRow row) => column switch
+        {
+            nameof(HistoryEventRow.Module) => row.Module,
+            nameof(HistoryEventRow.Operation) => row.Operation,
+            nameof(HistoryEventRow.TargetNumber) => row.TargetNumber,
+            nameof(HistoryEventRow.TargetName) => row.TargetName,
+            nameof(HistoryEventRow.ActorName) => row.ActorName,
+            _ => row.RecordedAt
+        };
+        return (descending ? rows.OrderByDescending(Key) : rows.OrderBy(Key))
+            .ThenByDescending(row => row.RecordedAt).ThenBy(row => row.Module).ThenByDescending(row => row.EventId);
+    }
+
     public static async Task<IReadOnlyList<HistoryEventRow>> ReadTimelineAsync(SalesManagementContext db, HistoryEventRow target,
         CancellationToken cancellationToken = default)
     {
-        var employee = await GetAuthorizedViewerAsync(db, cancellationToken);
-        if (target.Module == OrdersModule && target.OrderId is int orderId)
+        var employee = await GetAuthorizedViewerAsync(db, cancellationToken, allowLogistics: true);
+        if (await HasSharedHistoryAsync(db, cancellationToken))
+            return await ReadSharedTimelineAsync(db, employee, target, cancellationToken);
+        if (employee.Po.PoName != "物流" && target.Module == OrdersModule && target.OrderId is int orderId)
         {
             var query = db.OrderOperationHistories.AsNoTracking().Where(x => x.OrderId == orderId);
             if (employee.Po.PoName != "管理者") query = query.Where(x => x.OfficeId == employee.SoId);
@@ -174,7 +214,8 @@ public static class HistoryManagementService
         if (!string.IsNullOrWhiteSpace(filter.Actor))
         {
             var actor = filter.Actor.Trim().ToUpperInvariant();
-            query = query.Where(x => x.ActorName.ToUpper().Contains(actor));
+            var actorId = TryGetEmployeeId(actor, out var matchingActorId) ? matchingActorId : (int?)null;
+            query = query.Where(x => x.ActorName.ToUpper().Contains(actor) || actorId.HasValue && x.ActorEmployeeId == actorId);
         }
         if (filter.From.HasValue)
         {
@@ -220,7 +261,8 @@ public static class HistoryManagementService
         if (!string.IsNullOrWhiteSpace(filter.Actor))
         {
             var actor = filter.Actor.Trim().ToUpperInvariant();
-            query = query.Where(x => x.ActorName.ToUpper().Contains(actor));
+            var actorId = TryGetEmployeeId(actor, out var matchingActorId) ? matchingActorId : (int?)null;
+            query = query.Where(x => x.ActorName.ToUpper().Contains(actor) || actorId.HasValue && x.ActorEmployeeId == actorId);
         }
         if (filter.From.HasValue)
         {

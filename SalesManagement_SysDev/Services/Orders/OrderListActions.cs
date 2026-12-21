@@ -236,7 +236,7 @@ public static class CsvOrderImportService
             throw new UnauthorizedAccessException("CSV取込は管理者または営業担当者のみ実行できます。");
 
         using var db = new SalesManagementContext();
-        using var transaction = db.Database.BeginTransaction(IsolationLevel.Serializable);
+        using var transaction = OperationAuditService.Begin(db, IsolationLevel.Serializable, "orders", "import");
         if (BusinessService.ResolveOrderActor(db, session.EmId) is not { } actor)
             throw new UnauthorizedAccessException("CSV取込の権限を確認できません。再ログインしてください。");
 

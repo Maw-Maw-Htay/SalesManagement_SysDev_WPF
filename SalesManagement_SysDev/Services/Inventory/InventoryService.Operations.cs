@@ -74,7 +74,7 @@ public static partial class InventoryService
             if (AppSession.Employee is not { } session
                 || WarehouseActorResolver.Resolve(db, session.EmId) is not { IsAdministrator: true })
                 return (false, "発注方式を設定できるのは有効な管理者です。");
-            await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
+            await using var transaction = await OperationAuditService.BeginAsync(db, IsolationLevel.Serializable, "inventory", "update_reorder");
             var productExists = await db.MProducts.AnyAsync(row => row.PrId == productId && row.PrFlag == ProductService.ActiveFlag);
             if (!productExists) return (false, "対象の商品は表示中ではありません。");
             var setting = await db.InventorySettings.SingleOrDefaultAsync(row => row.ProductId == productId);
@@ -119,7 +119,7 @@ public static partial class InventoryService
         try
         {
             using var db = new SalesManagementContext();
-            using var transaction = db.Database.BeginTransaction(IsolationLevel.Serializable);
+            using var transaction = OperationAuditService.Begin(db, IsolationLevel.Serializable, "inventory", "restore");
             EnsureCanRestore(db);
 
             var rows = db.TStocks.FromSqlInterpolated(
@@ -193,7 +193,7 @@ public static partial class InventoryService
         try
         {
             using var db = new SalesManagementContext();
-            using var transaction = db.Database.BeginTransaction(IsolationLevel.Serializable);
+            using var transaction = OperationAuditService.Begin(db, IsolationLevel.Serializable, "inventory", "hide", hideReason);
             if (WarehouseActorResolver.Resolve(db, session.EmId) is null)
                 return (false, "在庫を変更する権限がありません。");
 
@@ -238,7 +238,7 @@ public static partial class InventoryService
         try
         {
             using var db = new SalesManagementContext();
-            using var transaction = db.Database.BeginTransaction(IsolationLevel.Serializable);
+            using var transaction = OperationAuditService.Begin(db, IsolationLevel.Serializable, "inventory", "adjust_stock", reason);
             var actor = WarehouseActorResolver.Resolve(db, session.EmId);
             if (actor is null) return (false, "在庫を変更する権限がありません。");
             var approver = db.MEmployees.AsNoTracking()

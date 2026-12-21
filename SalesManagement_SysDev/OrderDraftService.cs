@@ -81,7 +81,7 @@ public sealed class OrderDraftService : IOrderDraftStore
     public OrderDraftToken Save(OrderDraftToken token, OrderDraftForm form)
     {
         using var db = OpenDraftContext();
-        using var transaction = db.Database.BeginTransaction(IsolationLevel.RepeatableRead);
+        using var transaction = OperationAuditService.Begin(db, IsolationLevel.RepeatableRead, "orders", "save_draft");
         var actor = Authorize(db);
         var draft = LockDraft(db, actor, token.Id);
         var json = JsonSerializer.Serialize(form);
@@ -111,7 +111,7 @@ public sealed class OrderDraftService : IOrderDraftStore
     {
         if (tokens.Count == 0) return;
         using var db = OpenDraftContext();
-        using var transaction = db.Database.BeginTransaction(IsolationLevel.RepeatableRead);
+        using var transaction = OperationAuditService.Begin(db, IsolationLevel.RepeatableRead, "orders", "delete_draft");
         var actor = Authorize(db);
         var now = DateTimeOffset.UtcNow;
         // Acquire draft locks in the same order for overlapping selections.
@@ -131,7 +131,7 @@ public sealed class OrderDraftService : IOrderDraftStore
     public OrderDraftRegistration Register(OrderDraftToken token, OrderDraftForm form)
     {
         using var db = OpenDraftContext();
-        using var transaction = db.Database.BeginTransaction(IsolationLevel.RepeatableRead);
+        using var transaction = OperationAuditService.Begin(db, IsolationLevel.RepeatableRead, "orders", "register");
         var actor = Authorize(db);
         var draft = LockDraft(db, actor, token.Id);
         if (draft?.RegisteredOrderId is int registeredId) return new OrderDraftRegistration(registeredId, AlreadyRegistered: true);

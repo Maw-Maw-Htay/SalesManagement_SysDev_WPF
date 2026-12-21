@@ -4,6 +4,7 @@
         Title="受注操作履歴" Width="760" SizeToContent="Height" MinHeight="280"
         WindowStartupLocation="CenterOwner" WindowStyle="None" ResizeMode="CanResizeWithGrip"
         AllowsTransparency="True" Background="Transparent" Style="{StaticResource {x:Type Window}}">
+    <Window.Resources><ResourceDictionary Source="/SalesManagement_SysDev;component/Resources/HistoryPresentation.xaml"/></Window.Resources>
     <Window.InputBindings><KeyBinding Key="Escape" Command="{Binding CloseCommand}" /></Window.InputBindings>
     <Border Background="{StaticResource ThemeSurface}" BorderBrush="{StaticResource ThemeBorder}" BorderThickness="1" CornerRadius="8" SnapsToDevicePixels="True">
         <Grid>
@@ -15,7 +16,9 @@
                         <TextBlock Text="履歴詳細 — 受注操作履歴" Foreground="White" FontSize="18" FontWeight="SemiBold" />
                         <TextBlock Text="{Binding HeaderSubtitle}" ToolTip="{Binding HeaderSubtitle}" Foreground="White" FontSize="12" Margin="0,2,0,0" TextTrimming="CharacterEllipsis" />
                     </StackPanel>
-                    <Button Grid.Column="1" Content="×" Width="36" Height="36" Command="{Binding CloseCommand}" Background="Transparent" Foreground="White" BorderThickness="0" FontSize="24" ToolTip="閉じる" AutomationProperties.Name="履歴詳細を閉じる" />
+                    <Button Grid.Column="1" Width="36" Height="36" Command="{Binding CloseCommand}" Style="{StaticResource ThemeIconButton}" ToolTip="閉じる" AutomationProperties.Name="履歴詳細を閉じる">
+                        <TextBlock Text="×" Foreground="White" FontSize="22" />
+                    </Button>
                 </Grid>
             </Border>
             <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="20">
@@ -40,7 +43,7 @@
                         </Grid>
                     </Border>
 
-                    <TabControl Margin="0,16,0,0">
+                    <TabControl Margin="0,16,0,0" ItemContainerStyle="{StaticResource HistoryDetailTab}" BorderThickness="0" Background="Transparent">
                     <TabItem Header="変更内容">
                     <Border Background="{StaticResource ThemeSurface}" BorderBrush="{StaticResource ThemeBorder}" BorderThickness="1" CornerRadius="6" Padding="12">
                         <StackPanel>
@@ -112,7 +115,7 @@
             <Border Grid.Row="2" BorderBrush="{StaticResource ThemeBorder}" BorderThickness="0,1,0,0" Padding="20,0">
                 <DockPanel LastChildFill="True" VerticalAlignment="Center">
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                        <Button Content="受注詳細を開く" Command="{Binding OpenOrderCommand}" Height="38" MinWidth="150" Margin="0,0,8,0" Style="{StaticResource ThemePrimaryButton}" />
+                        <Button Content="対象データの詳細を開く" Command="{Binding OpenOrderCommand}" Height="38" MinWidth="150" Margin="0,0,8,0" Style="{StaticResource ThemePrimaryButton}" />
                         <Button Content="閉じる" Command="{Binding CloseCommand}" Height="38" MinWidth="90" />
                     </StackPanel>
                     <TextBlock Text="{Binding FooterOrderNumber}" Foreground="{StaticResource ThemeSecondaryText}" FontSize="12" VerticalAlignment="Center" />

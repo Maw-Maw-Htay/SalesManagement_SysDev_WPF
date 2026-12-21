@@ -174,7 +174,7 @@ internal static partial class Program
             int id;
             using (var db = TestContext())
             {
-                db.Database.EnsureCreated(); created = true; Seed(db);
+                db.Database.EnsureCreated(); created = true; OperationHistoryFixture.Apply(db); Seed(db);
                 AppSession.Employee = db.MEmployees.Include(employee => employee.Po).Include(employee => employee.So).Single();
                 var existing = db.TOrders.Include(order => order.TOrderDetails).Single();
                 var product = db.MProducts.Single();

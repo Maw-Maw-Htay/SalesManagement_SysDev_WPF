@@ -21,7 +21,7 @@ public sealed partial class BusinessService
             || updates.Where(line => line.DetailId.HasValue).GroupBy(line => line.DetailId).Any(group => group.Count() > 1))
         { message = "備考は50文字以内、明細は1件以上とし、商品の数量・単価を確認してください。"; return false; }
 
-        using var transaction = db.Database.BeginTransaction(IsolationLevel.Serializable);
+        using var transaction = OperationAuditService.Begin(db, IsolationLevel.Serializable, "orders", "update");
         try
         {
             if (ResolveOrderActor(db, employeeId) is not { } actor)

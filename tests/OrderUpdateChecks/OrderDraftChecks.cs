@@ -423,7 +423,10 @@ internal static partial class Program
             using var db = new SalesManagementContext();
             created = db.Database.EnsureCreated();
             if (!created) throw new InvalidOperationException("Expected a new disposable database.");
+            OperationHistoryFixture.Apply(db);
             Seed(db);
+            db.TOrders.Single().OrStateFlag = 0;
+            db.SaveChanges();
             // Exercise first-use provisioning on a database that already has orders.
             db.Database.ExecuteSqlRaw("DROP TABLE dbo.T_OrderDraft");
             var owner = ReadEmployee(1);
@@ -442,6 +445,8 @@ internal static partial class Program
                     "registered orders load and report zero drafts on a database without the draft table, with no schema write");
             }
             finally { legacyShell.Close(); }
+            db.TOrders.Single().OrStateFlag = 1;
+            db.SaveChanges();
             var firstList = store.List();
             Check(firstList.Count == 0 && store.List().Count == 0 && db.TOrders.Count() == 1 && db.TOrderDetails.Count() == 1,
                 "first draft use upgrades the schema idempotently and preserves existing orders");

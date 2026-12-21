@@ -100,6 +100,7 @@ internal static partial class Program
             using var db = new SalesManagementContext();
             created = db.Database.EnsureCreated();
             Check(created, "draft sort uses a new disposable database");
+            OperationHistoryFixture.Apply(db);
             Seed(db);
             AppSession.Employee = db.MEmployees.Include(employee => employee.Po).Include(employee => employee.So).Single();
             var offices = db.MSalesOffices.AsNoTracking().OrderBy(office => office.SoId).ToArray();

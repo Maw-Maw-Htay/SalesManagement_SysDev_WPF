@@ -28,9 +28,12 @@ internal static partial class Program
             using var fixture = new SqlConnection(fixtureString);
             fixture.Open();
             RequireFixture(fixture, catalog);
+            OperationHistoryFixture.Apply(fixture);
             Execute(fixture, """
                 CREATE TABLE dbo.M_Position (PoID int PRIMARY KEY, PoName nvarchar(30) NOT NULL, PoFlag int NOT NULL);
-                CREATE TABLE dbo.M_Employee (EmID int PRIMARY KEY, SoID int NOT NULL, PoID int NOT NULL, EmFlag int NOT NULL);
+                CREATE TABLE dbo.M_Employee (EmID int PRIMARY KEY, SoID int NOT NULL, PoID int NOT NULL, EmFlag int NOT NULL,
+                    EmName nvarchar(50) NOT NULL DEFAULT N'試験社員');
+                CREATE TABLE dbo.M_SalesOffice (SoID int PRIMARY KEY, SoName nvarchar(50) NOT NULL);
                 CREATE TABLE dbo.M_Maker (MaID int PRIMARY KEY, MaFlag int NOT NULL);
                 CREATE TABLE dbo.M_MajorClassification (McID int PRIMARY KEY, McFlag int NOT NULL);
                 CREATE TABLE dbo.M_SmallClassification (ScID int PRIMARY KEY, ScFlag int NOT NULL, McID int NOT NULL REFERENCES dbo.M_MajorClassification(McID));
@@ -47,7 +50,8 @@ internal static partial class Program
                 CREATE TABLE dbo.T_ChumonDetail (DetailID int PRIMARY KEY, PrID int NOT NULL REFERENCES dbo.M_Product(PrID), Amount decimal(10,0));
                 CREATE TABLE dbo.T_SaleDetail (DetailID int PRIMARY KEY, PrID int NOT NULL REFERENCES dbo.M_Product(PrID), Amount decimal(10,0));
                 INSERT dbo.M_Position VALUES (1, N'管理者', 0);
-                INSERT dbo.M_Employee VALUES (1, 4, 1, 0);
+                INSERT dbo.M_Employee (EmID, SoID, PoID, EmFlag) VALUES (1, 4, 1, 0);
+                INSERT dbo.M_SalesOffice VALUES (4, N'試験営業所');
                 INSERT dbo.M_Maker VALUES (1, 0);
                 INSERT dbo.M_MajorClassification VALUES (1, 0);
                 INSERT dbo.M_SmallClassification VALUES (1, 0, 1);

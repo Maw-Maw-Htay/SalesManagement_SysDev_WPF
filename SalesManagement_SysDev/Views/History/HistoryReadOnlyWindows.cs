@@ -1,12 +1,85 @@
-using System.Windows;
+﻿using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
 using Microsoft.EntityFrameworkCore;
 
 namespace SalesManagement_SysDev;
+
+internal sealed class SharedHistoryDetailWindow : HistoryReadOnlyWindow
+{
+    internal SharedHistoryDetailWindow(Window owner, HistoryEventRow row, Window? original = null)
+        : base(owner, "操作履歴の詳細", $"{row.Module}　{row.TargetNumber}　{row.TargetName}", 760, customTitleBar: true)
+    {
+
+        if (original != null)
+        {
+            var open = new Button { Content = row.Module.Replace("管理", "") + "詳細を開く", Margin = new Thickness(0, 0, 8, 0) };
+            DockPanel.SetDock(open, Dock.Right); Footer.Children.Add(open);
+            open.Click += (_, _) => { original.Owner = this; original.ShowDialog(); };
+            Closed += (_, _) => original.Close();
+        }
+        var content = new StackPanel();
+        void Heading(string text) => content.Children.Add(new TextBlock
+        {
+            Text = text, FontSize = 16, FontWeight = FontWeights.SemiBold,
+            Foreground = AppTheme.Text, Margin = new Thickness(0, 12, 0, 8)
+        });
+        Heading("操作情報");
+        var fields = new Grid();
+        fields.ColumnDefinitions.Add(new() { Width = new GridLength(120) });
+        fields.ColumnDefinitions.Add(new());
+        var information = new[] { ("操作種別", row.Operation), ("操作日時", row.Timestamp),
+            ("操作担当者", row.ActorName), ("営業所", row.ActorOffice ?? "未記録"),
+            ("承認者ID", row.ApproverId?.ToString() ?? "未記録"), ("対象番号", row.TargetNumber), ("対象名", row.TargetName) };
+        foreach (var (label, value) in information)
+        {
+            var index = fields.RowDefinitions.Count;
+            fields.RowDefinitions.Add(new() { Height = GridLength.Auto });
+            AddCell(fields, label, index, 0);
+            AddCell(fields, value, index, 1);
+        }
+        content.Children.Add(new Border { Style = (Style)FindResource("ThemeCard"), Padding = new Thickness(12), Child = fields });
+        Heading("変更内容");
+        var comparisons = HistoryPresentation.Compare(row.Module, row.BeforeJson, row.AfterJson);
+        var table = new Grid();
+        table.ColumnDefinitions.Add(new() { Width = new GridLength(1.2, GridUnitType.Star) });
+        table.ColumnDefinitions.Add(new());
+        table.ColumnDefinitions.Add(new());
+        table.RowDefinitions.Add(new() { Height = GridLength.Auto });
+        AddCell(table, "項目", 0, 0); AddCell(table, "変更前", 0, 1); AddCell(table, "変更後", 0, 2);
+        foreach (var change in comparisons)
+        {
+            var index = table.RowDefinitions.Count;
+            table.RowDefinitions.Add(new() { Height = GridLength.Auto });
+            AddCell(table, change.Field, index, 0);
+            AddCell(table, change.Before, index, 1);
+            AddCell(table, change.After, index, 2, true);
+        }
+        content.Children.Add(table);
+        if (comparisons.Count == 0)
+            content.Children.Add(new TextBlock { Text = "表示できる変更項目は記録されていません。", Foreground = AppTheme.SecondaryText, Margin = new Thickness(8) });
+        Heading("関連情報");
+        content.Children.Add(new TextBlock { Text = $"{row.Module}　{row.TargetNumber}　{row.TargetName}",
+            TextWrapping = TextWrapping.Wrap, Foreground = AppTheme.Text, Margin = new Thickness(8) });
+        if (!string.IsNullOrWhiteSpace(row.Reason))
+            content.Children.Add(new TextBlock { Text = $"理由：{row.Reason}", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(8) });
+        Body.Children.Add(new ScrollViewer { Content = content, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled });
+    }
+
+    private static void AddCell(Grid table, string text, int row, int column, bool changed = false)
+    {
+        var cell = new Border { Padding = new Thickness(10, 8, 10, 8), Margin = new Thickness(0, 2, 4, 2),
+            Background = changed ? AppTheme.PaleBlue : AppTheme.Surface,
+            Child = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, Foreground = AppTheme.Text,
+                FontSize = 13, FontWeight = row == 0 ? FontWeights.SemiBold : FontWeights.Normal } };
+        Grid.SetRow(cell, row); Grid.SetColumn(cell, column); table.Children.Add(cell);
+    }
+}
 
 internal abstract class HistoryReadOnlyWindow : Window
 {
@@ -15,7 +88,7 @@ internal abstract class HistoryReadOnlyWindow : Window
     protected CancellationToken WindowToken => lifetime.Token;
     private readonly CancellationTokenSource lifetime = new();
 
-    protected HistoryReadOnlyWindow(Window owner, string title, string subtitle, double width)
+    protected HistoryReadOnlyWindow(Window owner, string title, string subtitle, double width, bool customTitleBar = false)
     {
         Owner = owner; Title = title; WindowStartupLocation = WindowStartupLocation.CenterOwner; ShowInTaskbar = false;
         Width = Math.Min(width, SystemParameters.WorkArea.Width * .92); Height = Math.Min(620, SystemParameters.WorkArea.Height * .88);
@@ -26,54 +99,27 @@ internal abstract class HistoryReadOnlyWindow : Window
         var headings = new StackPanel();
         headings.Children.Add(new TextBlock { Text = title, FontSize = 18, FontWeight = FontWeights.SemiBold, Foreground = Brushes.White });
         headings.Children.Add(new TextBlock { Text = subtitle, Foreground = Brushes.White, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0,3,0,0) });
-        root.Children.Add(new Border { Background = AppTheme.Primary, Padding = new Thickness(18,10,18,10), Child = headings });
+        var titlePanel = new DockPanel();
+        if (customTitleBar)
+        {
+            WindowStyle = WindowStyle.None;
+            ResizeMode = ResizeMode.CanResizeWithGrip;
+            var closeTitle = new Button { Content = "×", FontSize = 22, Height = 34, Width = 36,
+                Style = (Style)FindResource("ThemeIconButton"), Foreground = Brushes.White };
+            AutomationProperties.SetName(closeTitle, "閉じる");
+            closeTitle.Click += (_, _) => Close();
+            DockPanel.SetDock(closeTitle, Dock.Right);
+            titlePanel.Children.Add(closeTitle);
+            titlePanel.MouseLeftButtonDown += (_, e) => { if (e.LeftButton == MouseButtonState.Pressed) DragMove(); };
+        }
+        titlePanel.Children.Add(headings);
+        root.Children.Add(new Border { Background = AppTheme.Primary, Padding = new Thickness(18,10,12,10), Child = titlePanel });
         Grid.SetRow(Body, 1); root.Children.Add(Body);
         var close = new Button { Content = "閉じる", IsCancel = true, MinWidth = 84 };
         DockPanel.SetDock(close, Dock.Right); Footer.Children.Add(close);
         var bottom = new Border { Background = AppTheme.Surface, BorderBrush = AppTheme.Border, BorderThickness = new Thickness(0,1,0,0), Child = Footer };
         Grid.SetRow(bottom, 2); root.Children.Add(bottom); Content = root;
         Closed += (_, _) => { lifetime.Cancel(); lifetime.Dispose(); };
-    }
-}
-
-internal sealed class HistoryTimelineWindow : HistoryReadOnlyWindow
-{
-    internal HistoryTimelineWindow(Window owner, HistoryEventRow target, Action<HistoryEventRow, Window?> showDetail)
-        : base(owner, "履歴タイムライン", $"{target.TargetNumber}　{target.TargetName}", 720)
-    {
-        var entries = new StackPanel();
-        Body.Children.Add(new ScrollViewer { Content = entries, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
-        var feedback = new TextBlock { Text = "履歴を読み込んでいます…", TextWrapping = TextWrapping.Wrap };
-        entries.Children.Add(feedback);
-        Loaded += async (_, _) =>
-        {
-            var token = WindowToken;
-            try
-            {
-                using var db = new SalesManagementContext();
-                var records = await HistoryManagementService.ReadTimelineAsync(db, target, token);
-                if (token.IsCancellationRequested) return;
-                feedback.Text = records.Count == 0 ? "対象の操作履歴は記録されていません。" : "記録された順に表示します。";
-                foreach (var entry in records)
-                {
-                    var row = new DockPanel { LastChildFill = true };
-                    var detail = new Button { Content = "詳細", VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(8,0,0,0) };
-                    detail.Click += (_, _) => showDetail(entry, this);
-                    DockPanel.SetDock(detail, Dock.Right); row.Children.Add(detail);
-                    var text = new StackPanel();
-                    text.Children.Add(new TextBlock { Text = $"{entry.Timestamp}　{entry.Operation}", Foreground = entry.OperationForeground,
-                        FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
-                    text.Children.Add(new TextBlock { Text = $"{entry.ActorName}　{entry.Summary}", TextWrapping = TextWrapping.Wrap });
-                    row.Children.Add(text);
-                    entries.Children.Add(new Border { BorderBrush = AppTheme.Primary, BorderThickness = new Thickness(2,0,0,0),
-                        Background = AppTheme.Surface, Margin = new Thickness(4,6,0,0), Padding = new Thickness(12,8,8,8), Child = row });
-                }
-            }
-            catch (OperationCanceledException) { }
-            catch (Exception ex) when (!token.IsCancellationRequested)
-            { feedback.Text = ex is UnauthorizedAccessException ? "この履歴を参照する権限がありません。" : "履歴を取得できませんでした。"; }
-            catch (Exception) when (token.IsCancellationRequested) { }
-        };
     }
 }
 

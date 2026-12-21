@@ -90,7 +90,7 @@ public sealed partial class PurchaseOrderRegisterViewModel
         PurchaseOperationResult result;
         try
         {
-            result = await Task.Run(() => PurchaseOrderService.Register(actorId, makerId, date, input, requestedDate));
+            result = await Task.Run(() => PurchaseOrderService.Register(actorId, makerId, date, input, requestedDate, pending.Version));
         }
         catch (Exception ex)
         {

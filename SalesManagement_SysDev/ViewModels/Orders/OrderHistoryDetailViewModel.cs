@@ -16,11 +16,11 @@ public sealed record OrderHistoryProductChange(string Product, string BeforeQuan
 
 public sealed class OrderHistoryDetailViewModel
 {
-    public OrderHistoryDetailViewModel(OrderOperationHistory entry, Action close, Action openOrder)
+    public OrderHistoryDetailViewModel(OrderOperationHistory entry, Action close, Action openOrder, bool canOpen = true)
     {
         Display = new OrderHistoryDisplayRow(entry);
         CloseCommand = new RelayCommand(close);
-        OpenOrderCommand = new RelayCommand(openOrder);
+        OpenOrderCommand = new RelayCommand(openOrder, () => canOpen);
     }
 
     public OrderHistoryDisplayRow Display { get; }

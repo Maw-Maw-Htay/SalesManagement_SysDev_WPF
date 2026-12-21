@@ -41,12 +41,15 @@ public sealed partial class BusinessService
         if (string.Equals(oldPassword, newPassword, StringComparison.Ordinal))
         { message = "新しいパスワードは現在のパスワードと異なるものにしてください。"; return false; }
         using var db = new SalesManagementContext();
+        using var transaction = OperationAuditService.Begin(db, IsolationLevel.Serializable,
+            "employee", "change_password", credentialActor: id);
         var employee = db.MEmployees.FirstOrDefault(x => x.EmId == id && x.EmFlag == 0);
         if (employee == null || !VerifyEmployeePassword(employee, oldPassword))
         { message = "現在のパスワードが正しくありません。"; return false; }
         employee.EmPassword = newPassword;
         employee.EmPasswordHash = null;
         db.SaveChanges();
+        transaction.Commit();
         if (AppSession.Employee?.EmId == id)
         {
             AppSession.Employee.EmPassword = EmployeePasswordHasher.CreateLegacyPlaceholder();
@@ -93,7 +96,7 @@ public sealed partial class BusinessService
         if (!AppSession.CanManageOrders || AppSession.Employee?.EmId != employeeId)
         { message = "注文を確定する権限がありません。"; return false; }
 
-        using var tx = db.Database.BeginTransaction(IsolationLevel.Serializable);
+        using var tx = OperationAuditService.Begin(db, IsolationLevel.Serializable, "chumon", "confirm");
         try
         {
             if (ResolveOrderActor(db, employeeId) is not { } actor)
@@ -192,7 +195,7 @@ public sealed partial class BusinessService
         message = "";
         if (!AppSession.CanManageOrders || AppSession.Employee?.EmId != employeeId)
         { message = "注文を非表示にする権限がありません。"; return false; }
-        using var tx = db.Database.BeginTransaction(IsolationLevel.Serializable);
+        using var tx = OperationAuditService.Begin(db, IsolationLevel.Serializable, "chumon", "hide", reason);
         try
         {
             if (ResolveOrderActor(db, employeeId) is not { } actor)
