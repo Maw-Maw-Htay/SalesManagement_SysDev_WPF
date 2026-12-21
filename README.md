@@ -12,6 +12,36 @@
 
 データベースは既存の SQL Server LocalDB `SalesManagement` を利用します。接続先や既存データを変更する場合は、担当者の合意を得てから行ってください。
 
+### 在庫移動履歴テーブルの準備
+
+受注確定などで在庫移動履歴を保存するには、各メンバーのアプリ接続先DBに `dbo.T_InventoryActivity` が必要です。この準備SQLはアプリ起動時には実行されません。次の手順を各自のPCで行ってください。
+
+1. 最新の `main` を取得し、SQLファイルを用意します。
+
+   ```powershell
+   git switch main
+   git pull origin main
+   ```
+
+   既存の作業ブランチを使っている場合は、先に変更をコミットまたは退避してから切り替えてください。SQLファイルは `SalesManagement_SysDev/Data/Database/PrepareStockMovementHistory.sql` です。
+2. アプリが接続するサーバーとデータベースを確認します。通常は `(LocalDB)\MSSQLLocalDB` の `SalesManagement` です。`SalesManagementContext` は環境変数 `SALESMANAGEMENT_CONNECTION_STRING` が設定されている場合、その接続文字列を優先します。アプリ側の接続設定を変えず、SSMSでも同じサーバー・データベースを選んでください。デモ／練習モードは別のカタログを使います。
+3. SSMSで対象サーバーへ接続し、対象データベースを選択してからSQLファイルを開き、実行します。スクリプトは商品・在庫テーブルを前提とし、テーブル作成や既存スキーマの補完を行うため、対象DBのDB管理者（DDL変更権限を持つユーザー）で実行してください。
+4. 実行後、同じクエリウィンドウで対象DB名とテーブルの存在を確認します。
+
+   ```sql
+   SELECT DB_NAME() AS CurrentDatabase,
+          OBJECT_ID(N'dbo.T_InventoryActivity', N'U') AS InventoryActivityObjectId;
+   ```
+
+   `CurrentDatabase` がアプリの対象DBであり、`InventoryActivityObjectId` が `NULL` でなければ作成済みです。
+5. アプリ用DBユーザーまたはロールに、このテーブルの `SELECT` と `INSERT` 権限があることをDB管理者に確認してもらいます。権限が不足している場合は、実際のユーザー／ロール名を指定して管理者が付与します。
+
+   ```sql
+   GRANT SELECT, INSERT ON dbo.T_InventoryActivity TO [アプリ用ユーザーまたはロール];
+   ```
+
+実行時に「商品または在庫テーブルがありません」と表示された場合は、選択中のDBがアプリのDBと一致するか確認してください。オブジェクト名や列・制約エラーが出た場合は、実行を繰り返す前にエラー全文と `CurrentDatabase` をDB管理者へ共有してください。アプリユーザーの権限エラーは、上記の `SELECT` / `INSERT` 権限と、アプリが実際に使うDBユーザーを確認します。SQLはトランザクション内で実行され、再実行時にテーブルがなければ作成し、既存テーブルなら不足列・制約・インデックスを整えます。既存行の削除やDBの削除は行いませんが、既存履歴の注文・入庫関連付けや営業所情報を補完・更新する処理を含みます。実行前に対象DBを必ず確認してください。
+
 架空の関西OA機器販売株式会社を使うデモは、別プロセスから `SalesManagement_Demo` に接続できます。デモの起動方法、データ構成、検証結果は [デモデータベースの手順](docs/demo-database/README.md) を参照してください。
 
 ### ログイン画面で接続を再試行と表示される場合
