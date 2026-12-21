@@ -8,6 +8,8 @@
     <UseAppHost>false</UseAppHost>
   </PropertyGroup>
   <ItemGroup>
+    <EmbeddedResource Include="../../SalesManagement_SysDev/Data/Database/PrepareStockMovementHistory.sql"
+                      LogicalName="SalesManagement.PrepareStockMovementHistory.sql" />
     <ProjectReference Include="../../SalesManagement_SysDev/SalesManagement_SysDev.csproj"
                       AdditionalProperties="OutDir=build_verify/order-update-app/;UseAppHost=false" />
   </ItemGroup>
