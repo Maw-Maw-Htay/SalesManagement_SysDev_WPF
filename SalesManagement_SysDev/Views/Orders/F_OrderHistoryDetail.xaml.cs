@@ -7,7 +7,7 @@ namespace SalesManagement_SysDev;
 
 public partial class F_OrderHistoryDetail : Window
 {
-    public F_OrderHistoryDetail(OrderOperationHistory entry, Window owner, Action openOrder)
+    public F_OrderHistoryDetail(OrderOperationHistory entry, Window owner, Action openOrder, bool canOpen = true)
     {
         InitializeComponent();
         Owner = owner;
@@ -21,7 +21,7 @@ public partial class F_OrderHistoryDetail : Window
         {
             Close();
             openOrder();
-        });
+        }, canOpen);
     }
 
     private void HeaderMouseDown(object sender, MouseButtonEventArgs e)

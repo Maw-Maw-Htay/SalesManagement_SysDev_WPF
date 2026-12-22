@@ -699,7 +699,7 @@ internal static class Program
         testConnection=connection.ConnectionString; var created=false;
         try
         {
-            using (var db=Context()) { db.Database.EnsureCreated(); created=true; Seed(db); }
+            using (var db=Context()) { db.Database.EnsureCreated(); created=true; OperationHistoryFixture.Apply(db); Seed(db); }
             if (!skipLoginFixture) CheckLoginAgainstFixture();
             Check(!Hide(1,"　\r\n").Succeeded && !Hide(0).Succeeded && !Hide(99999).Succeeded, "service rejects whitespace, invalid and missing targets");
             SetRole("物流"); Check(!Hide(1).Succeeded,"service role denial");
@@ -749,8 +749,14 @@ internal static class Program
             var restored = Restore(1, "非表示データから復元");
             Check(restored.Succeeded, "existing order restoration succeeds after logical hide: " + restored.Message);
             using (var db=Context())
+            {
                 Check(db.TOrders.Single(x=>x.OrId==1).OrFlag==0 && db.TOrders.Count(x=>x.OrFlag==2)==4,
                     "restored order returns to the active count while remaining orders stay hidden");
+                var audit = db.OrderOperationHistories.Single(x => x.OrderId == 1 && x.Operation == OrderHistoryOperations.Restored);
+                Check(audit.BeforeManagement == 2 && audit.AfterManagement == 0 && audit.ActorEmployeeId == 1
+                    && audit.ActorOfficeName == "北大阪営業所" && audit.Details.Contains("非表示データから復元"),
+                    "restoration records the transition, employee, office and reason");
+            }
         }
         finally
         {
@@ -772,6 +778,7 @@ internal static class Program
                     ALTER TABLE dbo.T_Hattyu DROP COLUMN RegisteredOfficeId;
                     ALTER TABLE dbo.T_Warehousing ALTER COLUMN WaDate date NOT NULL;
                     ALTER TABLE dbo.T_Warehousing DROP CONSTRAINT FK_T_Warehousing_ToM_Employee;
+                    DROP INDEX IF EXISTS IX_T_Warehousing_EmID ON dbo.T_Warehousing;
                     ALTER TABLE dbo.T_Warehousing ALTER COLUMN EmID int NOT NULL;
                     ALTER TABLE dbo.T_Warehousing WITH CHECK ADD CONSTRAINT FK_T_Warehousing_ToM_Employee
                         FOREIGN KEY (EmID) REFERENCES dbo.M_Employee (EmID) ON DELETE CASCADE;

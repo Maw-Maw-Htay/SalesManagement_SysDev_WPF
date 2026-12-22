@@ -90,6 +90,7 @@ public partial class SalesManagementContext : DbContext
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         MapInventorySettings(modelBuilder);
+        MapOperationHistory(modelBuilder);
         modelBuilder.Entity<InventoryActivity>(entity =>
         {
             entity.ToTable("T_InventoryActivity");

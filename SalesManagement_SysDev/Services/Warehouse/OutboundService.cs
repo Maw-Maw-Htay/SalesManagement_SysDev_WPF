@@ -16,7 +16,7 @@ public static partial class OutboundService
     public static bool CanViewHidden => WarehouseActorResolver.CanAdmin;
     public static bool CanHide => CanView;
 
-    private static int[] GetAllowedDestinations(SalesManagementContext db, WarehouseActor actor)
+    internal static int[] GetAllowedDestinations(SalesManagementContext db, WarehouseActor actor)
     {
         if (actor.IsAdministrator) return [];
 
@@ -130,7 +130,7 @@ public static partial class OutboundService
         if (syukkoId <= 0) return Denied("対象の出庫を確認してください。");
         try
         {
-            using var transaction = db.Database.BeginTransaction(IsolationLevel.Serializable);
+            using var transaction = OperationAuditService.Begin(db, IsolationLevel.Serializable, "outbound", "confirm");
             var actor = WarehouseActorResolver.Resolve(db, actorId);
             WarehouseActorResolver.EnsureCanUse(actor);
             var outbound = db.TSyukkos.FromSqlInterpolated(
@@ -215,7 +215,7 @@ public static partial class OutboundService
         using var db = new SalesManagementContext();
         try
         {
-            using var transaction = db.Database.BeginTransaction(IsolationLevel.Serializable);
+            using var transaction = OperationAuditService.Begin(db, IsolationLevel.Serializable, "outbound", "hide", reason);
             var actor = WarehouseActorResolver.Resolve(db, actorId);
             if (actor == null) return Denied("出庫を非表示にする権限がありません。");
             var outbound = db.TSyukkos.FromSqlInterpolated(

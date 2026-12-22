@@ -84,7 +84,7 @@ public static class ProductService
         if (invalid != null) return new(false, invalid);
         try
         {
-            using var tx = db.Database.BeginTransaction(IsolationLevel.Serializable);
+            using var tx = OperationAuditService.Begin(db, IsolationLevel.Serializable, "product", "register");
             GetActor(db, employeeId);
             if (!ValidMasters(db, input.MakerId, input.ClassificationId))
                 return new(false, "有効なメーカーと商品分類を選択してください。");
@@ -127,7 +127,7 @@ public static class ProductService
         if (invalid != null) return new(false, invalid);
         try
         {
-            using var tx = db.Database.BeginTransaction(IsolationLevel.Serializable);
+            using var tx = OperationAuditService.Begin(db, IsolationLevel.Serializable, "product", "update");
             GetActor(db, employeeId);
             var product = FindForUpdate(db, expected.Id);
             if (product == null || product.PrFlag != ActiveFlag)
@@ -167,7 +167,7 @@ public static class ProductService
         if (productId <= 0) return new(false, "対象の商品を確認してください。");
         try
         {
-            using var tx = db.Database.BeginTransaction(IsolationLevel.Serializable);
+            using var tx = OperationAuditService.Begin(db, IsolationLevel.Serializable, "product", "hide", reason);
             GetActor(db, employeeId);
             var product = FindForUpdate(db, productId);
             if (product == null) return new(false, "商品が存在しません。");
@@ -201,7 +201,7 @@ public static class ProductService
             return new(false, "この商品の管理状態は復元対象ではありません。");
         try
         {
-            using var tx = db.Database.BeginTransaction(IsolationLevel.Serializable);
+            using var tx = OperationAuditService.Begin(db, IsolationLevel.Serializable, "product", "restore");
             GetActor(db, employeeId);
             var product = FindForUpdate(db, expected.Id);
             if (product == null || product.PrFlag != expected.ManagementFlag || product.PrHidden != expected.HiddenReason

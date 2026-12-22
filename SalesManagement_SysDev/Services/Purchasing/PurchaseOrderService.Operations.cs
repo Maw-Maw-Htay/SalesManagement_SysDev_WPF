@@ -15,7 +15,7 @@ public static partial class PurchaseOrderService
         try
         {
             using var db = new SalesManagementContext();
-            using var transaction = db.Database.BeginTransaction(IsolationLevel.Serializable);
+            using var transaction = OperationAuditService.Begin(db, IsolationLevel.Serializable, "purchasing", "update");
             var actor = ResolveActor(db, actorId);
             EnsureCanView(actor);
             var order = db.THattyus.FromSqlInterpolated(
@@ -42,8 +42,11 @@ public static partial class PurchaseOrderService
             db.THattyuDetails.RemoveRange(order.THattyuDetails);
             order.THattyuDetails = lines.Select(x => new THattyuDetail
                 { PrId = x.ProductId, HaQuantity = x.Quantity }).ToList();
+            var hasReceiptDate = HasRequestedReceiptDateColumn(db);
+            if (hasReceiptDate)
+                transaction.RecordRequestedReceiptDate(order, ReadRequestedReceiptDate(db, orderId), requestedReceiptDate);
             db.SaveChanges();
-            if (HasRequestedReceiptDateColumn(db))
+            if (hasReceiptDate)
             {
                 db.Database.ExecuteSqlInterpolated($"UPDATE dbo.T_Hattyu SET HaRequestedReceiptDate = {requestedReceiptDate} WHERE HaID = {orderId};");
             }
@@ -80,7 +83,7 @@ public static partial class PurchaseOrderService
         try
         {
             using var db = new SalesManagementContext();
-            using var transaction = db.Database.BeginTransaction(IsolationLevel.Serializable);
+            using var transaction = OperationAuditService.Begin(db, IsolationLevel.Serializable, "purchasing", "assign_office");
             if (ResolveActor(db, actorId) is not { IsAdministrator: true })
                 return Denied("営業所の割り当ては管理者のみ実行できます。");
             var order = db.THattyus.FromSqlInterpolated(
@@ -113,7 +116,7 @@ public static partial class PurchaseOrderService
             return Denied("発注を確定する権限がありません。");
         try
         {
-            using var transaction = db.Database.BeginTransaction(IsolationLevel.Serializable);
+            using var transaction = OperationAuditService.Begin(db, IsolationLevel.Serializable, "purchasing", "confirm");
             var actor = ResolveActor(db, actorId);
             EnsureCanView(actor);
             var order = db.THattyus.FromSqlInterpolated(
@@ -159,7 +162,7 @@ public static partial class PurchaseOrderService
         if (ValidateHideReason(reason) is { } validation) return Denied(validation);
 
         using var db = new SalesManagementContext();
-        using var transaction = db.Database.BeginTransaction(IsolationLevel.Serializable);
+        using var transaction = OperationAuditService.Begin(db, IsolationLevel.Serializable, "purchasing", "hide", reason);
         var actor = ResolveActor(db, actorId);
         if (actor is not { IsAllowedPurchaser: true }) return Denied("発注を非表示にする権限がありません。");
         var order = db.THattyus.FirstOrDefault(x => x.HaId == orderId && x.HaFlag == ActiveFlag
@@ -186,7 +189,7 @@ public static partial class PurchaseOrderService
         try
         {
             using var db = new SalesManagementContext();
-            using var transaction = db.Database.BeginTransaction(IsolationLevel.Serializable);
+            using var transaction = OperationAuditService.Begin(db, IsolationLevel.Serializable, "purchasing", "restore");
             if (ResolveActor(db, actorId) is not { IsAdministrator: true }) return Denied(permissionError);
             var order = db.THattyus.FromSqlInterpolated(
                 $"SELECT * FROM dbo.T_Hattyu WITH (UPDLOCK, HOLDLOCK) WHERE HaID = {expected.Id}").SingleOrDefault();
@@ -219,7 +222,7 @@ public static partial class PurchaseOrderService
     }
 
     public static PurchaseOperationResult Register(int actorId, int makerId, DateTime? orderDate,
-        IReadOnlyList<PurchaseLineInput> lines, DateTime? requestedReceiptDate = null)
+        IReadOnlyList<PurchaseLineInput> lines, DateTime? requestedReceiptDate = null, Guid? commandId = null)
     {
         if (!CanRegister) return Denied("発注を登録する権限がありません。");
         if (ValidateRegistration(makerId, orderDate, lines) is { } validation) return Denied(validation);
@@ -229,7 +232,7 @@ public static partial class PurchaseOrderService
         try
         {
             using var db = new SalesManagementContext();
-            using var transaction = db.Database.BeginTransaction(IsolationLevel.Serializable);
+            using var transaction = OperationAuditService.Begin(db, IsolationLevel.Serializable, "purchasing", "register", commandId: commandId);
             var actor = ResolveActor(db, actorId);
             if (actor is not { IsAllowedPurchaser: true })
                 return Denied("発注を登録する権限がありません。管理者または物流担当としてログインしてください。");
@@ -264,6 +267,7 @@ public static partial class PurchaseOrderService
             db.SaveChanges();
             if (requestedReceiptDate is { } desiredDate)
             {
+                transaction.RecordRequestedReceiptDate(order, null, desiredDate.Date);
                 db.Database.ExecuteSqlInterpolated($"""
                     UPDATE dbo.T_Hattyu SET HaRequestedReceiptDate = {desiredDate.Date} WHERE HaID = {order.HaId};
                     IF @@ROWCOUNT <> 1 THROW 51000, N'入庫希望日を保存できませんでした。', 1;

@@ -443,7 +443,7 @@ internal static partial class Program
         var created = false;
         try
         {
-            using (var db = TestContext()) { db.Database.EnsureCreated(); created = true; Seed(db); }
+            using (var db = TestContext()) { db.Database.EnsureCreated(); created = true; OperationHistoryFixture.Apply(db); Seed(db); }
             int orderId;
             int customerOffice;
             using (var db = TestContext())

@@ -99,7 +99,7 @@ public static class EmployeeService
         using var db = new SalesManagementContext();
         try
         {
-            using var tx = db.Database.BeginTransaction(IsolationLevel.Serializable);
+            using var tx = OperationAuditService.Begin(db, IsolationLevel.Serializable, "employee", "register");
             EnsureCurrentAdmin(db, actorId);
             if (!TryResolveAssignment(db, officeId, positionId, out var office, out var position))
                 return new(false, "有効な営業所と役割を選択してください。");
@@ -136,7 +136,7 @@ public static class EmployeeService
         using var db = new SalesManagementContext();
         try
         {
-            using var tx = db.Database.BeginTransaction(IsolationLevel.Serializable);
+            using var tx = OperationAuditService.Begin(db, IsolationLevel.Serializable, "employee", "update");
             EnsureCurrentAdmin(db, actorId);
             var employee = db.MEmployees.FromSqlInterpolated($"SELECT * FROM dbo.M_Employee WITH (UPDLOCK, HOLDLOCK) WHERE EmID = {expected.Id}")
                 .Include(x => x.So).Include(x => x.Po).SingleOrDefault();
@@ -185,7 +185,7 @@ public static class EmployeeService
         using var db = new SalesManagementContext();
         try
         {
-            using var tx = db.Database.BeginTransaction(IsolationLevel.Serializable);
+            using var tx = OperationAuditService.Begin(db, IsolationLevel.Serializable, "employee", "hide", reason);
             EnsureCurrentAdmin(db, actorId);
             var employee = db.MEmployees.FromSqlInterpolated($"SELECT * FROM dbo.M_Employee WITH (UPDLOCK, HOLDLOCK) WHERE EmID = {employeeId}")
                 .Include(x => x.Po).SingleOrDefault();

@@ -1,3 +1,4 @@
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 
 namespace SalesManagement_SysDev;
@@ -6,15 +7,15 @@ public sealed partial class BusinessService
 {
     public static bool CreateOrder(int employeeId, int customerId, int officeId, DateTime orderDate,
         string? note, IReadOnlyCollection<OrderDetailUpdate> lines, out int orderId, out string message,
-        DateTime? deliveryDate = null)
+        DateTime? deliveryDate = null, Guid? commandId = null)
     {
         using var db = new SalesManagementContext();
-        return CreateOrderCore(db, employeeId, customerId, officeId, orderDate, note, lines, out orderId, out message, deliveryDate);
+        return CreateOrderCore(db, employeeId, customerId, officeId, orderDate, note, lines, out orderId, out message, deliveryDate, commandId);
     }
 
     internal static bool CreateOrderCore(SalesManagementContext db, int employeeId, int customerId, int officeId,
         DateTime orderDate, string? customerContact, IReadOnlyCollection<OrderDetailUpdate> lines,
-        out int orderId, out string message, DateTime? deliveryDate = null)
+        out int orderId, out string message, DateTime? deliveryDate = null, Guid? commandId = null)
     {
         orderId = 0;
         message = "";
@@ -24,9 +25,9 @@ public sealed partial class BusinessService
         { message = "顧客担当者名は50文字以内で入力してください。"; return false; }
         if (lines.Count == 0 || lines.Any(x => !OrderUpdateRules.TrySubtotal(x.Quantity, x.UnitPrice, out _)))
         { message = "明細を1行以上指定し、数量と単価を確認してください。"; return false; }
-        using var transaction = db.Database.BeginTransaction(System.Data.IsolationLevel.Serializable);
         try
         {
+            using var transaction = OperationAuditService.Begin(db, System.Data.IsolationLevel.Serializable, "orders", "register", commandId: commandId);
             if (ResolveOrderActor(db, employeeId) is not { } actor)
             { message = "受注を登録する権限を確認できません。再ログインしてください。"; return false; }
             if (actor.Role != "管理者" && actor.SoId != officeId)
@@ -38,9 +39,19 @@ public sealed partial class BusinessService
             message = $"受注を登録しました。\n受注ID: {orderId}";
             return true;
         }
+        catch (OperationHistorySchemaException)
+        {
+            message = OperationHistorySchemaException.UpdateMessage;
+            return false;
+        }
+        catch (Exception ex) when (ex is SqlException or DbUpdateException)
+        {
+            System.Diagnostics.Trace.TraceError("受注登録に失敗しました: {0}", ex);
+            message = "受注を登録できませんでした。データベースの接続と状態を確認してください。";
+            return false;
+        }
         catch (Exception ex)
         {
-            transaction.Rollback();
             message = "受注登録に失敗しました: " + ex.Message;
             return false;
         }
@@ -110,7 +121,7 @@ public sealed partial class BusinessService
         if (string.IsNullOrWhiteSpace(reason))
         { message = "復元理由を入力してください。"; return false; }
 
-        using var transaction = db.Database.BeginTransaction(System.Data.IsolationLevel.Serializable);
+        using var transaction = OperationAuditService.Begin(db, System.Data.IsolationLevel.Serializable, "orders", "restore", reason);
         if (!db.MEmployees.Any(employee => employee.EmId == employeeId && employee.EmFlag == 0
             && employee.Po.PoFlag == 0 && employee.Po.PoName == "管理者"))
         { message = "有効な管理者権限を確認できません。ログインし直してください。"; return false; }
@@ -145,7 +156,7 @@ public sealed partial class BusinessService
         var isAdmin = AppSession.IsAdmin;
         try
         {
-            using var transaction = db.Database.BeginTransaction(System.Data.IsolationLevel.Serializable);
+            using var transaction = OperationAuditService.Begin(db, System.Data.IsolationLevel.Serializable, "orders", "hide", reason);
             // Serialize competing hide requests before checking eligibility; no schema/rowversion change required.
             var query = LockOrderForVisibilityChange(db, orderId);
             if (!isAdmin) query = query.Where(order => order.SoId == actor.SoId);

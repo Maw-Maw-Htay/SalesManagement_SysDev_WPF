@@ -139,7 +139,7 @@ public static class WarehousingService
 
         try
         {
-            using var transaction = db.Database.BeginTransaction(IsolationLevel.Serializable);
+            using var transaction = OperationAuditService.Begin(db, IsolationLevel.Serializable, "warehousing", "confirm");
             var actor = WarehouseActorResolver.Resolve(db, actorId);
             WarehouseActorResolver.EnsureCanUse(actor);
             var receipt = db.TWarehousings.FromSqlInterpolated(
@@ -233,7 +233,7 @@ public static class WarehousingService
         if (ValidateHideReason(reason) is { } validation) return Denied(validation);
         try
         {
-            using var transaction = db.Database.BeginTransaction(IsolationLevel.Serializable);
+            using var transaction = OperationAuditService.Begin(db, IsolationLevel.Serializable, "warehousing", "hide", reason);
             var actor = WarehouseActorResolver.Resolve(db, actorId);
             if (actor == null) return Denied("入庫を非表示にする権限がありません。");
             var receipt = db.TWarehousings.FromSqlInterpolated(
@@ -271,7 +271,7 @@ public static class WarehousingService
         if (!IsRestorable(expected)) return Denied("非表示理由と有効な業務状態が記録された入庫だけ復元できます。");
         try
         {
-            using var transaction = db.Database.BeginTransaction(IsolationLevel.Serializable);
+            using var transaction = OperationAuditService.Begin(db, IsolationLevel.Serializable, "warehousing", "restore");
             if (WarehouseActorResolver.Resolve(db, actorId) is not { IsAdministrator: true })
                 return Denied("入庫を復元する権限がありません。");
             var receipt = db.TWarehousings.FromSqlInterpolated(

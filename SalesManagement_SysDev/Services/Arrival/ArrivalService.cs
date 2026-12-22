@@ -238,7 +238,7 @@ public static class ArrivalService
         using var db = new SalesManagementContext();
         try
         {
-            using var transaction = db.Database.BeginTransaction(IsolationLevel.Serializable);
+            using var transaction = OperationAuditService.Begin(db, IsolationLevel.Serializable, "arrival", "confirm");
             var actor = ResolveActor(db, actorId);
             EnsureCanView(actor);
 
@@ -332,7 +332,7 @@ public static class ArrivalService
         using var db = new SalesManagementContext();
         try
         {
-            using var transaction = db.Database.BeginTransaction(IsolationLevel.Serializable);
+            using var transaction = OperationAuditService.Begin(db, IsolationLevel.Serializable, "arrival", "hide", reason);
             var actor = ResolveActor(db, actorId);
             EnsureCanView(actor);
             var arrival = db.TArrivals.FromSqlInterpolated(

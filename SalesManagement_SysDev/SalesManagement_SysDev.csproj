@@ -10,6 +10,8 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="OrderUpdateChecks" />
+    <InternalsVisibleTo Include="HistoryManagementChecks" />
+    <InternalsVisibleTo Include="OperationHistoryChecks" />
     <InternalsVisibleTo Include="PurchaseOrderChecks" />
     <PackageReference Include="Microsoft.EntityFrameworkCore" Version="7.0.20" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="7.0.20" />
@@ -24,6 +26,7 @@
     <EmbeddedResource Include="Data\Database\PreparePurchaseSchema.sql" LogicalName="SalesManagement.PreparePurchaseSchema.sql" />
     <EmbeddedResource Include="Data\Database\PrepareInventorySettings.sql" LogicalName="SalesManagement.PrepareInventorySettings.sql" />
     <EmbeddedResource Include="Data\Database\PrepareStockHideHistory.sql" LogicalName="SalesManagement.PrepareStockHideHistory.sql" />
+    <EmbeddedResource Include="Data\Database\VerifyOperationHistory.sql" LogicalName="SalesManagement.VerifyOperationHistory.sql" />
     <None Update="ProductImages\*.png;ProductImages\*.jpg;ProductImages\*.jpeg"
           CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>

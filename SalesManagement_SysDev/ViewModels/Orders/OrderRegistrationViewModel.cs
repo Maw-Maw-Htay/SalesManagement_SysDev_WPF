@@ -805,6 +805,7 @@ public sealed class OrderRegistrationViewModel : ViewModelBase, IDisposable
             ShowFeedback("下書きを保存しました。", draftSaved: true);
             return true;
         }
+        catch (OperationHistorySchemaException exception) { ShowFeedback(exception.Message); }
         catch (OrderDraftException exception) { ShowFeedback(exception.Message); }
         catch (Exception exception)
         {
@@ -814,6 +815,9 @@ public sealed class OrderRegistrationViewModel : ViewModelBase, IDisposable
         finally { SetBusy(false); }
         return false;
     }
+
+    private ((int Employee, int Customer, int Office, DateTime Date, DateTime Delivery, string Note) Header,
+        IReadOnlyList<OrderDetailUpdate> Lines, Guid Id)? registrationAttempt;
 
     private async Task RegisterAsync()
     {
@@ -832,6 +836,10 @@ public sealed class OrderRegistrationViewModel : ViewModelBase, IDisposable
             var date = EffectiveOrderDate!.Value;
             var delivery = EffectiveDeliveryDate!.Value;
             var note = Remarks;
+            var header = (employeeId, customerId, officeId, date, delivery, note);
+            if (registrationAttempt is not { } attempt || attempt.Header != header || !attempt.Lines.SequenceEqual(details))
+                registrationAttempt = (header, details, Guid.NewGuid());
+            var commandId = registrationAttempt.Value.Id;
             // The existing service owns its context and transaction; keep the UI responsive while it commits.
             var result = await Task.Run(() =>
             {
@@ -840,7 +848,7 @@ public sealed class OrderRegistrationViewModel : ViewModelBase, IDisposable
                     var registration = draftStore.Register(token, draftForm);
                     return (succeeded: true, orderId: registration.OrderId, message: "", alreadyRegistered: registration.AlreadyRegistered);
                 }
-                var succeeded = source.Register(employeeId, customerId, officeId, date, delivery, note, details, out var orderId, out var message);
+                var succeeded = source.Register(employeeId, customerId, officeId, date, delivery, note, details, commandId, out var orderId, out var message);
                 return (succeeded, orderId, message, alreadyRegistered: false);
             });
             if (!result.succeeded) { ShowFeedback(result.message); return; }
@@ -851,6 +859,7 @@ public sealed class OrderRegistrationViewModel : ViewModelBase, IDisposable
             ShowFeedback(CompletionMessage, true);
             RegistrationCompleted?.Invoke($"{CompletionMessage}\n受注番号：{RegisteredOrderNumber}");
         }
+        catch (OperationHistorySchemaException exception) { ShowFeedback(exception.Message); }
         catch (OrderDraftException exception) { ShowFeedback(exception.Message); }
         catch
         {

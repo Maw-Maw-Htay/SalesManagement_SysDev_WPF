@@ -61,10 +61,11 @@ public sealed class LoginViewModel : ViewModelBase
     public string ConnectionState => connectionState;
     public bool DatabaseReady => connectionState == "Ready";
     public bool CanEditCredentials => !isBusy && !lifetime.IsCancellationRequested;
-    public string LoginLabel => connectionState == "Failed" ? "接続を再試行" : "ログイン";
+    public string LoginLabel => connectionState is "Failed" or "UpdateRequired" ? "接続を再試行" : "ログイン";
     public string ConnectionMessage => connectionState switch
     {
         "Ready" => "システムに接続しました。ログインできます。",
+        "UpdateRequired" => "システムに接続しました。データベースの準備を確認してください。",
         "Failed" => "システムに接続できません。管理者へお問い合わせください。",
         _ => "システムに接続しています…"
     };
@@ -89,12 +90,20 @@ public sealed class LoginViewModel : ViewModelBase
                         throw new InvalidOperationException($"{SalesManagementContext.CatalogName} に接続できません。");
 
                     schemaCheckFailed = true;
+                    await OperationHistorySchema.EnsureCompatibleAsync(db, lifetime);
                     await EnsureLoginSchemaAsync(db, lifetime);
                     lifetime.ThrowIfCancellationRequested();
                     SetConnection("Ready");
                     ClearFieldErrors();
                     ShowFeedback("", LoginFeedback.None);
                     return true;
+                }
+                catch (OperationHistorySchemaException)
+                {
+                    SetConnection("UpdateRequired");
+                    ClearFieldErrors();
+                    ShowFeedback(OperationHistorySchemaException.UpdateMessage, LoginFeedback.ConnectionError);
+                    return false;
                 }
                 catch (Exception exception)
                 {

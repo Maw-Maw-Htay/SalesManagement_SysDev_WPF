@@ -289,7 +289,7 @@ public static class SalesService
         using var db = new SalesManagementContext();
         try
         {
-            using var transaction = db.Database.BeginTransaction(IsolationLevel.Serializable);
+            using var transaction = OperationAuditService.Begin(db, IsolationLevel.Serializable, "sales", "hide", reason);
             var actor = GetCurrentActor(db);
             var sale = db.TSales.FromSqlInterpolated(
                 $"SELECT * FROM dbo.T_Sale WITH (UPDLOCK, HOLDLOCK) WHERE SaID = {salesId}").SingleOrDefault();

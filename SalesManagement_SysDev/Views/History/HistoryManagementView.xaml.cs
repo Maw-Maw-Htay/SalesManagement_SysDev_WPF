@@ -1,4 +1,5 @@
-using System.Globalization;
+﻿using System.Globalization;
+using System.ComponentModel;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -12,6 +13,11 @@ namespace SalesManagement_SysDev;
 
 public partial class HistoryManagementView : UserControl
 {
+    private ManagementSearchState? searchConditions;
+    public RelayCommand SortAscendingCommand { get; }
+    public RelayCommand SortDescendingCommand { get; }
+
+    private static bool CanReadOperationHistory => HistoryManagementService.GetModules(AppSession.Role).Count > 0;
     private readonly int? employeeScope;
     private readonly Action<int> openOrder;
     private readonly Action? onHistoryViewed;
@@ -19,9 +25,11 @@ public partial class HistoryManagementView : UserControl
     private readonly DispatcherTimer searchTimer;
     private CancellationTokenSource? loadCancellation;
     private int pageIndex;
+    private string sortColumn = nameof(HistoryEventRow.Timestamp);
+    private ListSortDirection sortDirection = ListSortDirection.Descending;
     private bool initializing = true;
     private bool updatingFilters;
-    private DatePicker? invalidDate;
+    private readonly HashSet<DatePicker> invalidDates = [];
     private const string EmployeeHistoryPrompt = "対象番号・対象名・担当者・変更内容で検索...";
 
     public HistoryManagementView(Action<int> openOrder, Action? onHistoryViewed = null,
@@ -29,23 +37,30 @@ public partial class HistoryManagementView : UserControl
     {
         this.openOrder = openOrder;
         this.onHistoryViewed = onHistoryViewed;
+        SortAscendingCommand = new RelayCommand(value => SetHistorySort(value as string, ListSortDirection.Ascending));
+        SortDescendingCommand = new RelayCommand(value => SetHistorySort(value as string, ListSortDirection.Descending));
         InitializeComponent();
+        HiddenPanel.OpenOrder = openOrder;
 
         var useEmployeeHistory = startInEmployeeHistory && AppSession.IsAdmin;
         employeeScope = useEmployeeHistory ? employeeId : null;
         defaultModule = useEmployeeHistory ? HistoryManagementService.EmployeesModule : "すべて";
-        var modules = HistoryManagementService.GetModules(AppSession.Role);
-        if (employeeScope.HasValue)
-            modules = [new(HistoryManagementService.EmployeesModule, "社員", true)];
-        ModuleFilter.ItemsSource = modules.Select(x => x.Key.Length == 0 ? "すべて" : x.Key)
-            .Concat(AppSession.IsAdmin && !employeeScope.HasValue ? [HistoryManagementService.EmployeesModule] : Array.Empty<string>()).ToArray();
-        ModuleFilter.SelectedItem = defaultModule;
-        PageSizePicker.ItemsSource = new[] { 20, 50 };
-        PageSizePicker.SelectedIndex = 0;
-        if (useEmployeeHistory && employeeId is { } id)
-            SearchBox.Text = $"E-{id:0000}";
-        SetOperationOptions();
-        OperationFilter.SelectedIndex = 0;
+        if (CanReadOperationHistory)
+        {
+            var modules = HistoryManagementService.GetModules(AppSession.Role);
+            if (employeeScope.HasValue)
+                modules = [new(HistoryManagementService.EmployeesModule, "社員", true)];
+            ModuleFilter.ItemsSource = modules.Where(x => x.HasAuditSource)
+                .Select(x => x.Key.Length == 0 ? "すべて" : x.Key).ToArray();
+            ModuleFilter.SelectedItem = defaultModule;
+            PageSizePicker.ItemsSource = new[] { 20, 50, 100 };
+            PageSizePicker.SelectedIndex = 0;
+            if (useEmployeeHistory && employeeId is { } id)
+                SearchBox.Text = $"E-{id:0000}";
+            SetOperationOptions();
+            OperationFilter.SelectedIndex = 0;
+            UpdateSortIndicators();
+        }
         initializing = false;
 
         searchTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(320) };
@@ -56,12 +71,36 @@ public partial class HistoryManagementView : UserControl
         };
         Loaded += View_Loaded;
         Unloaded += View_Unloaded;
-        UpdateSearchPlaceholder();
-        SetSelectedTab(AppSession.IsLogistics);
+
+        searchConditions = HistorySearchConditions.Create(SearchBox, ModuleFilter, OperationFilter, ActorFilter,
+            FromDate, ToDate, "操作種別", "操作期間",
+            () =>
+            {
+                FromDate.SelectedDate = ToDate.SelectedDate = null;
+                FromDate.Text = ToDate.Text = "";
+                invalidDates.Clear();
+                HistoryListUi.MarkShortcut(DateShortcuts, null);
+            },
+            change =>
+            {
+                updatingFilters = true;
+                try { change(); }
+                finally { updatingFilters = false; }
+                ScheduleReload(resetPage: true, immediate: true);
+            });
+        ActiveFilterChips.ItemsSource = searchConditions.Chips;
+        SetSelectedTab(!CanReadOperationHistory);
+        if (CanReadOperationHistory) UpdateSearchPlaceholder();
+
     }
 
-    private void OperationTab_Click(object sender, RoutedEventArgs e) => SetSelectedTab(false);
+    private void OperationTab_Click(object sender, RoutedEventArgs e)
+    { if (CanReadOperationHistory) SetSelectedTab(false); }
     private void HiddenTab_Click(object sender, RoutedEventArgs e) => SetSelectedTab(true);
+    internal void ShowOperationTab()
+    {
+        if (CanReadOperationHistory) SetSelectedTab(false);
+    }
 
     internal void ShowHiddenOrders(int? orderId)
     {
@@ -71,9 +110,12 @@ public partial class HistoryManagementView : UserControl
 
     private void SetSelectedTab(bool hidden)
     {
-        OperationTab.Visibility = AppSession.IsLogistics ? Visibility.Collapsed : Visibility.Visible;
-        OperationToolbar.Visibility = hidden ? Visibility.Collapsed : Visibility.Visible;
-        OperationList.Visibility = hidden ? Visibility.Collapsed : Visibility.Visible;
+        hidden |= !CanReadOperationHistory;
+        OperationTab.Visibility = CanReadOperationHistory ? Visibility.Visible : Visibility.Collapsed;
+        TimelineButton.Visibility = CanReadOperationHistory ? Visibility.Visible : Visibility.Collapsed;
+        OperationToolbar.Visibility = !hidden && CanReadOperationHistory ? Visibility.Visible : Visibility.Collapsed;
+        OperationList.Visibility = !hidden && CanReadOperationHistory ? Visibility.Visible : Visibility.Collapsed;
+        HiddenPanel.ClearHistorySelection();
         HiddenPanel.Visibility = hidden ? Visibility.Visible : Visibility.Collapsed;
         if (hidden)
         {
@@ -91,7 +133,7 @@ public partial class HistoryManagementView : UserControl
 
     private void View_Loaded(object sender, RoutedEventArgs e)
     {
-        if (!AppSession.IsLogistics) _ = ReloadAsync();
+        if (CanReadOperationHistory) _ = ReloadAsync();
     }
 
     private void View_Unloaded(object sender, RoutedEventArgs e)
@@ -102,6 +144,7 @@ public partial class HistoryManagementView : UserControl
 
     private void SearchBox_TextChanged(object sender, TextChangedEventArgs e)
     {
+        if (!CanReadOperationHistory) return;
         UpdateSearchPlaceholder();
         if (!initializing && !updatingFilters) ScheduleReload(resetPage: true);
     }
@@ -110,12 +153,12 @@ public partial class HistoryManagementView : UserControl
 
     private void ActorFilter_TextChanged(object sender, TextChangedEventArgs e)
     {
-        if (!initializing && !updatingFilters) ScheduleReload(resetPage: true);
+        if (CanReadOperationHistory && !initializing && !updatingFilters) ScheduleReload(resetPage: true);
     }
 
     private void Filter_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (initializing || updatingFilters) return;
+        if (!CanReadOperationHistory || initializing || updatingFilters) return;
         if (ReferenceEquals(sender, ModuleFilter))
         {
             var previous = OperationFilter.SelectedItem as string;
@@ -123,36 +166,31 @@ public partial class HistoryManagementView : UserControl
             if (previous != null && OperationFilter.Items.Contains(previous)) OperationFilter.SelectedItem = previous;
             else OperationFilter.SelectedIndex = 0;
             UpdateSearchPlaceholder();
+
         }
         ScheduleReload(resetPage: true, immediate: true);
     }
 
     private void DateFilter_Changed(object sender, SelectionChangedEventArgs e)
     {
-        if (ReferenceEquals(sender, invalidDate)) invalidDate = null;
+        if (sender is DatePicker picker) invalidDates.Remove(picker);
+        if (!initializing && !updatingFilters) HistoryListUi.MarkShortcut(DateShortcuts, null);
         if (!initializing && !updatingFilters) ScheduleReload(resetPage: true, immediate: true);
     }
 
     private void DateFilter_Invalid(object? sender, DatePickerDateValidationErrorEventArgs e)
     {
         e.ThrowException = false;
-        invalidDate = sender as DatePicker;
+        if (sender is DatePicker picker) invalidDates.Add(picker);
+        ClearConditionsButton.Visibility = Visibility.Visible;
         searchTimer.Stop(); loadCancellation?.Cancel();
         ShowError("日付を確認してください（例：2026/11/16）。");
     }
 
     private void SetOperationOptions()
     {
-        var orderOperations = OrderHistoryOperations.All;
         var selectedModule = ModuleFilter.SelectedItem as string ?? "すべて";
-        var operations = selectedModule switch
-        {
-            HistoryManagementService.OrdersModule => orderOperations,
-            HistoryManagementService.EmployeesModule or HistoryManagementService.MasterModule when AppSession.IsAdmin => HistoryManagementService.EmployeeOperations.ToArray(),
-            "すべて" when AppSession.IsAdmin => orderOperations.Concat(HistoryManagementService.EmployeeOperations).Distinct().ToArray(),
-            "すべて" => orderOperations,
-            _ => []
-        };
+        var operations = HistoryManagementService.GetOperationOptions(AppSession.Role, selectedModule);
         OperationFilter.ItemsSource = new[] { "すべて" }.Concat(operations).ToArray();
     }
 
@@ -179,8 +217,11 @@ public partial class HistoryManagementView : UserControl
         FromDate.SelectedDate = null;
         ToDate.SelectedDate = null;
         FromDate.Text = ToDate.Text = "";
-        invalidDate = null;
+        invalidDates.Clear();
         ActorFilter.Clear();
+
+
+        HistoryListUi.MarkShortcut(DateShortcuts, null);
         SearchBox.Clear();
         updatingFilters = false;
         UpdateSearchPlaceholder();
@@ -211,44 +252,71 @@ public partial class HistoryManagementView : UserControl
 
     private string SelectedModule => ModuleFilter.SelectedItem is string value && value != "すべて" ? value : "";
 
-    private void SetPageButtons(int index, int pages)
+    private void SetHistorySort(string? column, ListSortDirection direction)
     {
-        PageButtons.Children.Clear();
-        var start = Math.Max(0, Math.Min(index - 1, pages - 3));
-        for (var i = start; i < Math.Min(start + 3, pages); i++)
-        {
-            var target = i;
-            var button = new Button { Content = i + 1, MinWidth = 30, Height = 30, FontSize = 12, Padding = new Thickness(6,2,6,2), Margin = new Thickness(2,0,2,0),
-                Style = (Style)FindResource("OrderPageButton"), IsTabStop = i != index };
-            if (i == index)
-            {
-                button.Background = (Brush)FindResource("OrderListTabActive");
-                button.BorderBrush = button.Background;
-                button.Foreground = Brushes.White;
-            }
-            AutomationProperties.SetName(button, $"{i + 1}ページ{(i == index ? "（表示中）" : "")}");
-            button.Click += (_, _) => { if (target != pageIndex) { pageIndex = target; _ = ReloadAsync(); } };
-            PageButtons.Children.Add(button);
-        }
+        if (string.IsNullOrEmpty(column) || !HistoryGrid.Columns.Any(item => item.CanUserSort && item.SortMemberPath == column)) return;
+        sortColumn = column;
+        sortDirection = direction;
+        UpdateSortIndicators();
+        ScheduleReload(resetPage: true, immediate: true);
+    }
+
+    private void HistoryGridSorting(object sender, DataGridSortingEventArgs e)
+    {
+        e.Handled = true;
+        sortDirection = sortColumn == e.Column.SortMemberPath && sortDirection == ListSortDirection.Ascending
+            ? ListSortDirection.Descending : ListSortDirection.Ascending;
+        sortColumn = e.Column.SortMemberPath;
+        UpdateSortIndicators();
+        ScheduleReload(resetPage: true, immediate: true);
+    }
+
+    private void UpdateSortIndicators()
+    {
+        foreach (var column in HistoryGrid.Columns)
+            column.SortDirection = column.SortMemberPath == sortColumn ? sortDirection : null;
+    }
+
+    private void DateShortcutClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is not ToggleButton button) return;
+        updatingFilters = true;
+        (FromDate.SelectedDate, ToDate.SelectedDate) = HistoryListUi.DateRange(button.Tag as string, DateTime.Today);
+        FromDate.Text = FromDate.SelectedDate?.ToShortDateString() ?? "";
+        ToDate.Text = ToDate.SelectedDate?.ToShortDateString() ?? "";
+        invalidDates.Clear();
+        updatingFilters = false;
+        HistoryListUi.MarkShortcut(DateShortcuts, button);
+        ScheduleReload(resetPage: true, immediate: true);
     }
 
     private void ScheduleReload(bool resetPage, bool immediate = false)
     {
+        searchConditions?.Refresh();
         if (resetPage) pageIndex = 0;
         loadCancellation?.Cancel();
         searchTimer.Stop();
-        if (invalidDate != null && DateTime.TryParse(invalidDate.Text, CultureInfo.CurrentCulture, DateTimeStyles.None, out _)) invalidDate = null;
-        if (invalidDate != null) { ShowError("操作日時を正しい日付で入力するか、条件をクリアしてください。"); return; }
+        invalidDates.RemoveWhere(picker => string.IsNullOrWhiteSpace(picker.Text)
+            || DateTime.TryParse(picker.Text, CultureInfo.CurrentCulture, DateTimeStyles.None, out _));
+        if (invalidDates.Count > 0) { ShowError("操作日時を正しい日付で入力するか、条件をクリアしてください。"); return; }
         if (immediate) _ = ReloadAsync();
         else searchTimer.Start();
     }
 
     private async Task ReloadAsync()
     {
+        if (!CanReadOperationHistory) return;
+        searchConditions?.Refresh();
         searchTimer.Stop();
+        if (invalidDates.Count > 0)
+        {
+            ShowError("操作日時を正しい日付で入力するか、条件をクリアしてください。");
+            return;
+        }
         if (FromDate.SelectedDate.HasValue && ToDate.SelectedDate.HasValue
             && FromDate.SelectedDate.Value.Date > ToDate.SelectedDate.Value.Date)
         {
+            ClearConditionsButton.Visibility = Visibility.Visible;
             ShowError("開始日は終了日以前の日付を指定してください。");
             return;
         }
@@ -265,6 +333,8 @@ public partial class HistoryManagementView : UserControl
             From = FromDate.SelectedDate,
             To = ToDate.SelectedDate,
             Actor = ActorFilter.Text,
+            SortColumn = sortColumn,
+            SortDescending = sortDirection == ListSortDirection.Descending,
             Keyword = SearchBox.Text,
             EmployeeId = employeeScope,
             PageIndex = pageIndex,
@@ -273,6 +343,8 @@ public partial class HistoryManagementView : UserControl
         AdvancedCaption.Text = filter.Operation.Length > 0 || filter.Actor.Trim().Length > 0 || filter.From.HasValue || filter.To.HasValue
             || filter.TargetNumber.Trim().Length > 0 || filter.TargetName.Trim().Length > 0 ? "詳細条件（適用中）" : "詳細条件";
 
+        ClearConditionsButton.Visibility = AdvancedCaption.Text != "詳細条件" || !string.IsNullOrWhiteSpace(SearchBox.Text) || SelectedModule.Length > 0
+            ? Visibility.Visible : Visibility.Collapsed;
         LoadingOverlay.Visibility = Visibility.Visible;
         EmptyState.Visibility = Visibility.Collapsed;
         ErrorOverlay.Visibility = Visibility.Collapsed;
@@ -291,14 +363,14 @@ public partial class HistoryManagementView : UserControl
             var hasSource = result.Counts.ContainsKey(filter.Module);
             EmptyTitle.Text = hasSource ? "該当する操作履歴がありません" : "この業務の操作履歴は記録されていません";
             EmptyHint.Text = filter.Module == HistoryManagementService.MasterModule && !hasSource ? "顧客・商品の過去の変更は記録されていません。"
-                : hasSource ? "検索条件を変更してお試しください。" : "確認できる取引は「業務履歴」または各管理画面をご覧ください。";
+                : hasSource ? "検索条件を変更してお試しください。" : "対象データは各管理画面で確認できます。";
             EmptyState.Visibility = result.Total == 0 ? Visibility.Visible : Visibility.Collapsed;
             ErrorOverlay.Visibility = Visibility.Collapsed;
 
-            var first = result.Total == 0 ? 0 : result.PageIndex * result.PageSize + 1;
-            var last = result.Total == 0 ? 0 : Math.Min(result.Total, result.PageIndex * result.PageSize + result.Rows.Count);
-            ResultCount.Text = !hasSource ? "—" : result.Total == 0 ? "0件" : $"{first:N0}～{last:N0}件 / 全{result.Total:N0}件";
-            SetPageButtons(result.PageIndex, result.Total == 0 ? 0 : (result.Total - 1) / result.PageSize + 1);
+            ResultCount.Text = $"（{result.Total:N0}件）";
+            RangeText.Text = HistoryListUi.Range(result.Total, result.PageIndex, result.PageSize);
+            HistoryListUi.SetPages(PageButtons, result.PageIndex, result.Total == 0 ? 0 : (result.Total - 1) / result.PageSize + 1,
+                target => { pageIndex = target; _ = ReloadAsync(); });
             PreviousPageButton.IsEnabled = result.PageIndex > 0;
             NextPageButton.IsEnabled = (result.PageIndex + 1) * result.PageSize < result.Total;
             if (hasSource) onHistoryViewed?.Invoke();
@@ -319,7 +391,7 @@ public partial class HistoryManagementView : UserControl
         ErrorOverlay.Visibility = Visibility.Visible;
         PreviousPageButton.IsEnabled = false;
         NextPageButton.IsEnabled = false;
-        PageButtons.Children.Clear(); HistoryGrid.ItemsSource = null; ResultCount.Text = "—";
+        PageButtons.Children.Clear(); HistoryGrid.ItemsSource = null; ResultCount.Text = "—"; RangeText.Text = "";
     }
 
     private void UpdateSearchPlaceholder()
@@ -331,6 +403,7 @@ public partial class HistoryManagementView : UserControl
         SearchPlaceholder.Text = prompt;
         AutomationProperties.SetName(SearchBox, prompt);
         SearchPlaceholder.Visibility = string.IsNullOrEmpty(SearchBox.Text) ? Visibility.Visible : Visibility.Collapsed;
+        if (ClearSearchButton != null) ClearSearchButton.Visibility = string.IsNullOrEmpty(SearchBox.Text) ? Visibility.Collapsed : Visibility.Visible;
     }
 
     private void OpenDetails_Click(object sender, RoutedEventArgs e)
@@ -353,25 +426,53 @@ public partial class HistoryManagementView : UserControl
 
     private void Timeline_Click(object sender, RoutedEventArgs e)
     {
-        if (HistoryGrid.SelectedItem is HistoryEventRow row && Window.GetWindow(this) is { } owner)
+        if (CanReadOperationHistory && HistoryGrid.SelectedItem is HistoryEventRow row && Window.GetWindow(this) is { } owner)
             new HistoryTimelineWindow(owner, row, ShowDetails).ShowDialog();
-    }
-
-    private void BusinessHistory_Click(object sender, RoutedEventArgs e)
-    {
-        if (Window.GetWindow(this) is { } owner) new BusinessHistoryWindow(owner, SelectedModule, openOrder: openOrder).ShowDialog();
     }
 
     private void ShowDetails(HistoryEventRow row) => ShowDetails(row, Window.GetWindow(this) ?? Application.Current.MainWindow);
 
-    private void ShowDetails(HistoryEventRow row, Window? owner)
+    private async void ShowDetails(HistoryEventRow row, Window? owner)
     {
+        if (owner == null || !owner.IsVisible
+            || !HistoryManagementService.GetModules(AppSession.Role).Any(module => module.Key == row.Module)) return;
+        var canOpen = false;
+        try
+        {
+            using var db = new SalesManagementContext();
+            if (row.SharedEventId is long sharedId)
+            {
+                var current = await HistoryManagementService.ReadSharedDetailsAsync(db, sharedId, default);
+                if (current == null) return;
+                row = current;
+            }
+            var actor = await HistoryManagementService.GetAuthorizedViewerAsync(db, default, allowLogistics: row.SharedEventId.HasValue);
+            var admin = actor.Po.PoName == "管理者";
+            if (row.OrderId is int orderId)
+            {
+                if (!admin && row.OrderEntry?.OfficeId != actor.SoId) return;
+                canOpen = await db.TOrders.AsNoTracking().AnyAsync(x => x.OrId == orderId && (admin || x.SoId == actor.SoId));
+            }
+            else if (row.EmployeeId is int employeeId)
+            {
+                if (!admin) return;
+                canOpen = await db.MEmployees.AsNoTracking().AnyAsync(x => x.EmId == employeeId);
+            }
+        }
+        catch (UnauthorizedAccessException) { return; }
+        catch (Exception error)
+        {
+            System.Diagnostics.Trace.TraceError("履歴の関連データを確認できませんでした: {0}", error);
+            if (row.SharedEventId.HasValue) return;
+        }
+        if (!owner.IsVisible) return;
         if (row.OrderEntry is { } orderEntry)
         {
-            new F_OrderHistoryDetail(orderEntry, owner!, () => openOrder(row.OrderId!.Value)).ShowDialog();
+            new F_OrderHistoryDetail(orderEntry, owner, () => openOrder(row.OrderId!.Value), canOpen).ShowDialog();
             return;
         }
-        if (row.EmployeeEntry is { } employeeEntry) new EmployeeHistoryDetailWindow(row, employeeEntry, owner).ShowDialog();
+        if (row.EmployeeEntry is { } employeeEntry) new EmployeeHistoryDetailWindow(row, employeeEntry, owner, canOpen).ShowDialog();
+        else if (row.SharedEventId.HasValue) new SharedHistoryDetailWindow(owner, row, await HistoryOriginalDetails.LoadAsync(row, owner)).ShowDialog();
     }
 
     private static bool IsInside<TElement>(DependencyObject source) where TElement : DependencyObject
@@ -385,7 +486,7 @@ public partial class HistoryManagementView : UserControl
 
 internal sealed class EmployeeHistoryDetailWindow : Window
 {
-    public EmployeeHistoryDetailWindow(HistoryEventRow row, EmployeeAssignmentHistory entry, Window? owner)
+    public EmployeeHistoryDetailWindow(HistoryEventRow row, EmployeeAssignmentHistory entry, Window? owner, bool canOpen = true)
     {
         Owner = owner;
         Title = "履歴詳細 — 社員操作履歴";
@@ -423,12 +524,17 @@ internal sealed class EmployeeHistoryDetailWindow : Window
         body.Children.Add(new TextBlock { Text = "操作情報", FontSize = 15, FontWeight = FontWeights.SemiBold, Foreground = AppTheme.Text, Margin = new Thickness(0, 0, 0, 8) });
         body.Children.Add(CreateInfoCard(new[]
         {
-            ("操作日時", row.Timestamp), ("操作種別", row.Operation), ("操作担当者", row.ActorName),
-            ("業務区分", row.Module), ("対象番号", row.TargetNumber), ("履歴イベントID", entry.Id.ToString(CultureInfo.InvariantCulture))
+            ("操作種別", row.Operation), ("操作日時", row.Timestamp), ("実行担当者", row.ActorName),
+            ("営業所", "未記録"), ("対象番号", row.TargetNumber), ("履歴イベントID", entry.Id.ToString(CultureInfo.InvariantCulture))
         }));
-        var tabs = new TabControl { Margin = new Thickness(0,12,0,0) };
+        Resources.MergedDictionaries.Add(new ResourceDictionary
+        {
+            Source = new Uri("/SalesManagement_SysDev;component/Resources/HistoryPresentation.xaml", UriKind.Relative)
+        });
+        var tabs = new TabControl { Margin = new Thickness(0,12,0,0), BorderThickness = new(0),
+            Background = Brushes.Transparent, ItemContainerStyle = (Style)FindResource("HistoryDetailTab") };
         tabs.Items.Add(new TabItem { Header = "変更内容", Content = CreateChangesCard(entry) });
-        tabs.Items.Add(new TabItem { Header = "関連情報", Content = CreateInfoCard(new[] { ("対象社員", $"{row.TargetNumber}　{row.TargetName}"), ("処理結果", "未記録") }) });
+        tabs.Items.Add(new TabItem { Header = "関連情報", Content = CreateInfoCard(new[] { ("対象社員", $"{row.TargetNumber}　{row.TargetName}") }) });
         body.Children.Add(tabs);
         var scroll = new ScrollViewer { Content = body, Padding = new Thickness(20), VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
         Grid.SetRow(scroll, 1); root.Children.Add(scroll);
@@ -437,9 +543,10 @@ internal sealed class EmployeeHistoryDetailWindow : Window
         footer.Children.Add(new TextBlock { Text = $"対象番号：{row.TargetNumber}", Foreground = AppTheme.Secondary, VerticalAlignment = VerticalAlignment.Center });
         var close = new Button { Content = "閉じる", MinWidth = 88, Padding = new Thickness(14, 7, 14, 7), IsCancel = true, Background = AppTheme.Surface, BorderBrush = AppTheme.Border };
         DockPanel.SetDock(close, Dock.Right); footer.Children.Add(close);
-        if (row.EmployeeId is int employeeId && EmployeeService.CanManage)
+        if (row.EmployeeId is int employeeId)
         {
-            var open = new Button { Content = "社員詳細を開く", Margin = new Thickness(0,0,8,0), MinWidth = 125 };
+            var open = new Button { Content = "対象データの詳細を開く", IsEnabled = canOpen && EmployeeService.CanManage,
+                Margin = new Thickness(0,0,8,0), MinWidth = 125 };
             DockPanel.SetDock(open, Dock.Right); footer.Children.Add(open);
             open.Click += async (_, _) =>
             {
@@ -465,12 +572,15 @@ internal sealed class EmployeeHistoryDetailWindow : Window
         var grid = new Grid();
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(126) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(100) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         for (var index = 0; index < fields.Count; index++)
         {
-            grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            if (index % 2 == 0) grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             var label = new TextBlock { Text = fields[index].Label, Foreground = AppTheme.SecondaryText, Margin = new Thickness(0, 4, 12, 4) };
             var value = new TextBlock { Text = fields[index].Value, Foreground = AppTheme.Text, Margin = new Thickness(0, 4, 0, 4), TextWrapping = TextWrapping.Wrap };
-            Grid.SetRow(label, index); Grid.SetRow(value, index); Grid.SetColumn(value, 1);
+            Grid.SetRow(label, index / 2); Grid.SetRow(value, index / 2);
+            Grid.SetColumn(label, index % 2 * 2); Grid.SetColumn(value, index % 2 * 2 + 1);
             grid.Children.Add(label); grid.Children.Add(value);
         }
         return new Border { Background = AppTheme.Canvas, BorderBrush = AppTheme.Border, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6), Padding = new Thickness(14), Child = grid };

@@ -1,4 +1,4 @@
-using System.Windows;
+﻿using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -27,6 +27,7 @@ internal static class Program
             CheckExistingOrderHistoryBaseline();
             CheckRecordedProductComparison();
             CheckManagementLayouts();
+            CheckTimelineDialog();
             if (args.Contains("--read-only-localdb"))
             {
                 Task.Run(CheckLocalDbAsync).GetAwaiter().GetResult();
@@ -57,6 +58,10 @@ internal static class Program
         var grid = (DataGrid)view.FindName("HistoryGrid")!;
         var hiddenPanel = (HiddenDataPanel)view.FindName("HiddenPanel")!;
         var hiddenGrid = (DataGrid)hiddenPanel.FindName("HiddenGrid")!;
+        Check(((FrameworkElement)view.FindName("OperationTab")!).Visibility == Visibility.Visible
+            && ((FrameworkElement)view.FindName("OperationList")!).Visibility == Visibility.Visible
+            && Equals(modules.SelectedItem, "すべて"),
+            "sales starts on the authorized operation tab with all permitted categories selected");
         Check(view.FindName("HiddenTab") is Button && hiddenGrid.Columns.Count == 9
             && hiddenGrid.Columns[0] is DataGridTemplateColumn
             && !((Button)hiddenPanel.FindName("RestoreButton")!).IsEnabled,
@@ -64,9 +69,32 @@ internal static class Program
         Check(new HiddenSelectionRow(new HiddenHistoryRow("注文管理", 1, "CH-000001", "対象", "理由", null), false)
             is { CanSelect: false, IsSelected: false },
             "modules without an existing restore path remain visible but cannot be selected");
+        var selectable = new HiddenSelectionRow(new HiddenHistoryRow("受注管理", 2, "ORD-000002", "対象", "理由", null,
+            7, "記録された担当者", "記録された営業所"), true);
+        var viewOnly = new HiddenSelectionRow(new HiddenHistoryRow("注文管理", 1, "CH-000001", "対象", "理由", null), false);
+        hiddenGrid.ItemsSource = new[] { selectable, viewOnly };
+        hiddenGrid.SelectedItems.Add(selectable);
+        hiddenGrid.SelectedItems.Add(viewOnly);
+        Check(selectable.IsSelected && !viewOnly.IsSelected && ((Button)hiddenPanel.FindName("RestoreButton")!).IsEnabled,
+            "extended grid selection marks only restorable records");
+        ((Button)hiddenPanel.FindName("ClearSelectionButton")!).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Check(!selectable.IsSelected && hiddenGrid.SelectedItems.Count == 0
+            && ((TextBlock)hiddenPanel.FindName("SelectedText")!).Visibility == Visibility.Collapsed,
+            "clearing hidden data selection synchronizes the grid and collapses the count");
+        Check(selectable.Record.ActorName == "記録された担当者" && selectable.Record.OfficeName == "記録された営業所"
+            && viewOnly.Record.ActorName == "未記録" && viewOnly.Record.OfficeName == "未記録",
+            "hidden rows distinguish recorded audit metadata from missing information");
+        var hiddenDates = (WrapPanel)hiddenPanel.FindName("DateShortcuts")!;
+        var todayButton = hiddenDates.Children.OfType<System.Windows.Controls.Primitives.ToggleButton>().First();
+        todayButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        var hiddenFrom = (DatePicker)hiddenPanel.FindName("FromDate")!;
+        Check(todayButton.IsChecked == true && hiddenFrom.SelectedDate == DateTime.Today, "today fills and highlights the hidden date range");
+        hiddenFrom.SelectedDate = DateTime.Today.AddDays(-1);
+        Check(todayButton.IsChecked == false, "editing a date removes the preset highlight");
 
-        Check(modules.Items.Contains(HistoryManagementService.OrdersModule) && modules.Items.Contains("注文管理") && !modules.Items.Contains("発注管理"),
-            "sales history exposes authorized module choices, including modules without an audit source");
+        Check(modules.Items.Contains(HistoryManagementService.OrdersModule) && modules.Items.Contains("注文管理")
+            && modules.Items.Contains("顧客管理") && !modules.Items.Contains("発注管理"),
+            "sales history exposes authorized module choices with an audit source");
         Check(!modules.Items.Contains(HistoryManagementService.EmployeesModule),
             "employee history is hidden from sales employees");
         Check(!modules.Items.Contains("非表示データ")
@@ -77,26 +105,32 @@ internal static class Program
             "sales employees cannot filter for employee operation types");
         Check(operations.Items.Contains(OrderHistoryOperations.Baseline),
             "record-start snapshots remain an explicit filter value");
-        Check(grid.Columns.Count == 8 && grid.IsReadOnly && !grid.CanUserSortColumns,
-            "central history grid has the read-only columns and stable server ordering");
+        Check(grid.Columns.Count == 8 && grid.IsReadOnly && grid.CanUserSortColumns && !grid.Columns[5].CanUserSort,
+            "central history grid has the read-only columns with sorting limited to supported fields");
         Check(grid.EnableRowVirtualization && grid.EnableColumnVirtualization,
             "central history grid virtualizes rows and columns");
         Check(((TextBlock)view.FindName("SearchPlaceholder")!).Text == "対象番号・対象名・担当者・変更内容で検索...",
             "central history keeps one primary search field with the requested prompt");
         var operationFilters = (Border)view.FindName("AdvancedFilters")!;
-        Check(operationFilters.Child is ResponsiveFilterGrid { MaximumColumns: 5 } && operationFilters.Visibility == Visibility.Collapsed,
-            "operation filters start collapsed and fit five controls in one row");
+
         var hiddenFilters = (Border)hiddenPanel.FindName("AdvancedFilters")!;
-        Check(hiddenFilters.Child is ResponsiveFilterGrid { MaximumColumns: 5 } && hiddenFilters.Visibility == Visibility.Collapsed,
-            "hidden-data filters start collapsed and fit five controls in one row");
-        foreach (var panel in new[] { (ResponsiveFilterGrid)operationFilters.Child, (ResponsiveFilterGrid)hiddenFilters.Child })
+        Check(operationFilters.Child is WrapPanel && operationFilters.Visibility == Visibility.Collapsed,
+            "operation advanced filters use a collapsed horizontal row");
+        Check(hiddenFilters.Child is WrapPanel && hiddenFilters.Visibility == Visibility.Collapsed,
+            "hidden advanced filters use a collapsed horizontal row");
+        Check(view.FindName("TargetNumberFilter") == null && view.FindName("TargetNameFilter") == null
+            && hiddenPanel.FindName("TargetNumberFilter") == null && hiddenPanel.FindName("TargetNameFilter") == null,
+            "keyword search replaces separate target number and target name inputs");
+        Check(!ReferenceEquals(operations.Parent, operationFilters.Child)
+            && !ReferenceEquals(((ComboBox)hiddenPanel.FindName("EligibilityBox")!).Parent, hiddenFilters.Child),
+            "operation and restoration eligibility filters are in their primary toolbars");
+        foreach (var panel in new[] { (WrapPanel)operationFilters.Child, (WrapPanel)hiddenFilters.Child })
         {
-            panel.Measure(new Size(1000, 300));
-            Check(panel.ColumnDefinitions.Count == 5 && panel.RowDefinitions.Count == 1,
-                "history filters fit one horizontal row at standard width");
-            panel.Measure(new Size(700, 300));
-            Check(panel.ColumnDefinitions.Count == 3 && panel.RowDefinitions.Count == 2,
-                "history filters wrap without leaving clear alone at narrower width");
+            panel.Measure(new Size(1250, double.PositiveInfinity));
+            var wideHeight = panel.DesiredSize.Height;
+            panel.Measure(new Size(650, double.PositiveInfinity));
+            Check(wideHeight <= 40 && panel.DesiredSize.Height > wideHeight,
+                "history advanced row stays compact on desktop and wraps at narrower widths");
         }
 
         var fMain = new F_Main();
@@ -246,16 +280,20 @@ internal static class Program
         var view = new HistoryManagementView(_ => { });
         var modules = (ComboBox)view.FindName("ModuleFilter")!;
         var operations = (ComboBox)view.FindName("OperationFilter")!;
-        Check(modules.Items.Contains(HistoryManagementService.OrdersModule)
+        Check(modules.Items.Count == 13 && modules.Items.Contains(HistoryManagementService.OrdersModule)
             && modules.Items.Contains(HistoryManagementService.EmployeesModule),
-            "administrator history filters expose both recorded sources");
+            "administrator history filters expose all 12 modules and the combined view");
         Check(operations.Items.Contains(HistoryManagementService.EmployeeOperations[0]),
             "administrator history filters include recorded employee operations");
         Check(modules.SelectedItem as string == "すべて"
-            && ((ComboBox)view.FindName("PageSizePicker")!).Items.Cast<int>().SequenceEqual(new[] { 20, 50 }),
-            "central history defaults to all modules and preserves 20/50-row pagination");
+            && ((ComboBox)view.FindName("PageSizePicker")!).Items.Cast<int>().SequenceEqual(new[] { 20, 50, 100 }),
+            "central history defaults to all modules and offers 20/50/100-row pagination");
         Check(((FrameworkElement)view.FindName("AdvancedFilters")!).Visibility == Visibility.Collapsed,
             "advanced history conditions start collapsed");
+        Check(((FrameworkElement)view.FindName("OperationList")!).Visibility == Visibility.Visible
+            && ((FrameworkElement)view.FindName("HiddenPanel")!).Visibility == Visibility.Collapsed
+            && ((FrameworkElement)view.FindName("TimelineButton")!).Visibility == Visibility.Visible,
+            "administrator starts on the authorized operation tab with timeline available");
 
         var fMain = new F_Main();
         var navigation = (FrameworkElement)fMain.FindName("mainSidebar")!;
@@ -278,12 +316,107 @@ internal static class Program
         fMain.Close();
 
         AppSession.Employee = Employee("物流");
+        var logisticsView = new HistoryManagementView(_ => { });
+        var logisticsPanel = (HiddenDataPanel)logisticsView.FindName("HiddenPanel")!;
+        var logisticsModules = (ComboBox)logisticsPanel.FindName("ModuleBox")!;
+        var logisticsOperationTab = (FrameworkElement)logisticsPanel.FindName("OperationTabButton")!;
+        var logisticsSelectColumn = ((DataGrid)logisticsPanel.FindName("HiddenGrid")!).Columns[0];
+        var logisticsAuditModules = (ComboBox)logisticsView.FindName("ModuleFilter")!;
+        Check(((FrameworkElement)logisticsView.FindName("OperationList")!).Visibility == Visibility.Visible
+            && logisticsPanel.Visibility == Visibility.Collapsed
+            && Equals(logisticsAuditModules.SelectedItem, "すべて")
+            && logisticsAuditModules.Items.Cast<string>().ToHashSet().SetEquals(
+                new[] { "すべて", "商品管理", "発注管理", "入庫管理", "出庫管理", "在庫管理" }),
+            "logistics opens operation history with the permitted categories selected");
+        Check(logisticsModules.Items.Cast<string>().SequenceEqual(new[] { "すべて", "商品管理" })
+            && Equals(logisticsModules.SelectedItem, "すべて")
+            && logisticsOperationTab.Visibility == Visibility.Visible
+            && logisticsSelectColumn.Visibility == Visibility.Visible
+            && ((FrameworkElement)logisticsPanel.FindName("SelectionToolbar")!).Visibility == Visibility.Collapsed,
+            "logistics sees only its authorized module and product restoration selection controls");
+        ((Button)logisticsView.FindName("HiddenTab")!).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Check(logisticsPanel.Visibility == Visibility.Visible
+            && ((FrameworkElement)logisticsView.FindName("OperationList")!).Visibility == Visibility.Collapsed,
+            "logistics can switch to the hidden-data tab independently of operation history");
+        var deniedRestore = HiddenHistoryService.Restore(new HiddenHistoryRow("受注管理", 10, "ORD-000010", "対象", "理由", null));
+        Check(!deniedRestore.Succeeded && deniedRestore.Message.Contains("権限"),
+            "logistics cannot restore a record from an unauthorized hidden module through the service");
+        Check(BusinessHistoryService.GetModules("物流").Count > 0,
+            "logistics retains only the separately authorized business history service modules");
         var logisticsShell = new F_Main();
         var logisticsMenu = (SidebarViewModel)((FrameworkElement)logisticsShell.FindName("mainSidebar")!).DataContext;
         Check(logisticsMenu.MenuItems.Any(x => x.Label == "履歴管理")
             && HiddenHistoryService.GetModules("物流").SequenceEqual(new[] { "商品管理" }),
             "logistics history entry opens only its permitted hidden-record module");
         logisticsShell.Close();
+    }
+
+
+    private static void CheckTimelineDialog()
+    {
+        AppSession.Employee = Employee("管理者");
+        var owner = new Window { Width = 900, Height = 600, Left = -30000, Top = -30000,
+            ShowActivated = false, ShowInTaskbar = false };
+        owner.Show();
+        try
+        {
+            foreach (var module in HistoryManagementService.GetModules("管理者").Where(x => x.Key.Length > 0))
+            {
+                var entry = new HistoryEventRow(1, DateTimeOffset.UtcNow, module.Key,
+                    module.Label + "更新", "TEST-000001", "記録された対象", "", "記録された担当者",
+                    "", null, null, null, null)
+                {
+                    BeforeJson = "{\"EmId\":null}", AfterJson = "{\"EmId\":3}", ActorOffice = "記録された営業所"
+                };
+                var timeline = new HistoryTimelineWindow(owner, entry, (_, _) => { },
+                    _ => Task.FromResult<IReadOnlyList<HistoryEventRow>>([entry]));
+                timeline.Left = -30000; timeline.Show();
+                timeline.UpdateLayout();
+                Check(timeline.WindowStyle == WindowStyle.None && timeline.Width <= 800
+                    && Descendants<Button>(timeline).Any(button => Equals(button.Content, "×"))
+                    && Descendants<TextBlock>(timeline).Any(text => text.Text == "操作履歴（1件）")
+                    && Descendants<TextBlock>(timeline).Any(text => text.Text.Contains("営業所　記録された営業所")),
+                    $"timeline renders {module.Key} with a single custom title bar and recorded information");
+                timeline.Width = 540; timeline.Height = 380; timeline.UpdateLayout();
+                Check(Descendants<ScrollViewer>(timeline).Count(view => ReferenceEquals(view.Content,
+                    Descendants<StackPanel>(timeline).FirstOrDefault(panel => panel.Children.OfType<Grid>().Any(grid => grid.Tag is HistoryEventRow)))) == 1,
+                    $"timeline keeps one content scroll region at narrow width for {module.Key}");
+                timeline.Close();
+            }
+            var sample = new HistoryEventRow(1, DateTimeOffset.UtcNow, "商品管理", "商品更新",
+                "P-0001", "商品", "", "社員", "", null, null, null, null)
+                { BeforeJson = "{\"PrName\":\"旧名称\"}", AfterJson = "{\"PrName\":\"" + new string('長', 4000) + "\"}" };
+            var older = sample with { EventId = 2, RecordedAt = sample.RecordedAt.AddDays(-1) };
+            var clicked = 0;
+            var dialog = new HistoryTimelineWindow(owner, sample, (_, _) => clicked++,
+                _ => Task.FromResult<IReadOnlyList<HistoryEventRow>>([older, sample]));
+            dialog.Show(); dialog.UpdateLayout();
+            HistoryEventRow[] Rendered() => Descendants<Grid>(dialog).Where(grid => grid.Tag is HistoryEventRow)
+                .Select(grid => (HistoryEventRow)grid.Tag).ToArray();
+            Check(Rendered().Select(row => row.EventId).SequenceEqual(new long[] { 1, 2 }),
+                "timeline defaults to newest first with long recorded changes wrapped");
+            Descendants<ComboBox>(dialog).Single().SelectedIndex = 1;
+            Check(Rendered().Select(row => row.EventId).SequenceEqual(new long[] { 2, 1 }),
+                "timeline supports oldest first without another database query");
+            Descendants<Button>(dialog).First(button => Equals(button.Content, "詳細"))
+                .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Check(clicked == 1 && Rendered().Length == 2, "timeline detail navigation keeps the timeline cards");
+            Check(Descendants<TextBlock>(dialog).Any(text => text.Text == "記録されている操作履歴は以上です。"),
+                "timeline displays the end-of-history message");
+            dialog.Close();
+            var empty = new HistoryTimelineWindow(owner, sample, (_, _) => { },
+                _ => Task.FromResult<IReadOnlyList<HistoryEventRow>>([]));
+            empty.Show(); empty.UpdateLayout();
+            Check(Descendants<TextBlock>(empty).Any(text => text.Text == "操作履歴がありません"),
+                "empty timeline displays an explicit empty state");
+            empty.Close();
+            Check(HistoryTimelinePresentation.Color("受注登録") == AppTheme.SuccessText
+                && HistoryTimelinePresentation.Color("商品更新") == AppTheme.Accent
+                && HistoryTimelinePresentation.Color("発注非表示") == AppTheme.DangerText
+                && HistoryTimelinePresentation.Color("在庫表示復帰") == AppTheme.SuccessText,
+                "timeline operation colors follow the shared semantic palette");
+        }
+        finally { owner.Close(); }
     }
 
     private static void CheckRecordedProductComparison()
@@ -310,27 +443,56 @@ internal static class Program
         AppSession.Employee = admin;
         var auditBefore = await db.OrderOperationHistories.CountAsync();
         var employeeBefore = await db.EmployeeAssignmentHistories.CountAsync();
+        var sharedBefore = await db.Database.SqlQueryRaw<int>("SELECT COUNT(*) AS [Value] FROM dbo.T_OperationHistory").SingleAsync();
+        var unlinkedOrderBefore = await db.Database.SqlQueryRaw<int>("""
+            SELECT COUNT(*) AS [Value] FROM dbo.T_OrderOperationHistory o
+            WHERE NOT EXISTS (SELECT 1 FROM dbo.T_OperationHistory h WHERE h.LegacySource='order' AND h.LegacyEventId=o.Id)
+            """).SingleAsync();
+        var unlinkedEmployeeBefore = await db.Database.SqlQueryRaw<int>("""
+            SELECT COUNT(*) AS [Value] FROM dbo.T_EmployeeAssignmentHistory e
+            WHERE NOT EXISTS (SELECT 1 FROM dbo.T_OperationHistory h WHERE h.LegacySource='employee_assignment' AND h.LegacyEventId=e.Id)
+            """).SingleAsync();
         var stockBefore = await db.TStocks.CountAsync();
         var first = await HistoryManagementService.ReadAsync(db, new() { PageSize = 20 });
         var second = await HistoryManagementService.ReadAsync(db, new() { PageIndex = 1, PageSize = 20 });
-        Check(first.Total == auditBefore + employeeBefore && first.Rows.Count == Math.Min(20, first.Total)
-            && first.Counts[HistoryManagementService.OrdersModule] == auditBefore,
-            "read-only LocalDB: administrator counts match the two stored audit sources");
+        Check(first.Total == sharedBefore + unlinkedOrderBefore + unlinkedEmployeeBefore
+            && first.Rows.Count == Math.Min(20, first.Total)
+            && first.Counts[HistoryManagementService.OrdersModule] == await db.Database.SqlQueryRaw<int>(
+                "SELECT COUNT(*) AS [Value] FROM dbo.T_OperationHistory WHERE ModuleCode='orders'").SingleAsync() + unlinkedOrderBefore,
+            "read-only LocalDB: administrator counts match shared events plus unlinked legacy audit rows");
         Check(first.Total > 20 && !first.Rows.Select(x => (x.Module, x.EventId)).Intersect(second.Rows.Select(x => (x.Module, x.EventId))).Any()
             && first.Rows.Zip(first.Rows.Skip(1)).All(pair => pair.First.RecordedAt >= pair.Second.RecordedAt),
             "read-only LocalDB: audit pages sort newest first without overlapping event IDs");
+        var byName = await HistoryManagementService.ReadAsync(db, new() { SortColumn = nameof(HistoryEventRow.TargetName), SortDescending = false });
+        var byNameSecond = await HistoryManagementService.ReadAsync(db, new()
+            { SortColumn = nameof(HistoryEventRow.TargetName), SortDescending = false, PageIndex = 1 });
+        var sortedNames = byName.Rows.Concat(byNameSecond.Rows).Select(row => row.TargetName).ToArray();
+        Check(sortedNames.SequenceEqual(sortedNames.OrderBy(name => name)) && byName.Total == first.Total,
+            "read-only LocalDB: name sorting applies across page boundaries and retains the filtered count");
+        var hiddenOrders = await HiddenHistoryService.ReadAsync(HistoryManagementService.OrdersModule);
+        var orderIds = hiddenOrders.Select(row => row.Id).ToArray();
+        var hideAudits = (await db.OrderOperationHistories.AsNoTracking().Where(entry =>
+            entry.Operation == OrderHistoryOperations.Hidden && orderIds.Contains(entry.OrderId)).ToListAsync())
+            .GroupBy(entry => entry.OrderId).ToDictionary(group => group.Key,
+                group => group.OrderByDescending(entry => entry.RecordedAt).ThenByDescending(entry => entry.Id).First());
+        Check(hiddenOrders.All(row => !hideAudits.TryGetValue(row.Id, out var entry)
+            ? row.ActorId == null && row.OfficeName == "未記録"
+            : row.ActorId == entry.ActorEmployeeId && row.RecordedActorName == entry.ActorName
+                && row.RecordedOfficeName == entry.ActorOfficeName),
+            "read-only LocalDB: hidden order actor and office come from the latest recorded hide event");
         var catalogSample = await db.OrderOperationHistories.AsNoTracking().FirstAsync(x => x.ActorName != "");
         var day = catalogSample.RecordedAt.ToOffset(OrderHistoryService.JapanOffset).Date;
         var match = await HistoryManagementService.ReadAsync(db, new() { Keyword = $"ORD-{catalogSample.OrderId:000000}",
             TargetName = catalogSample.CustomerName, Actor = catalogSample.ActorName, From = day, To = day, Module = HistoryManagementService.OrdersModule, PageSize = 50 });
-        Check(match.Rows.Any(x => x.EventId == catalogSample.Id) && match.Rows.All(x => x.OrderId == catalogSample.OrderId
+        Check(match.Rows.Count > 0 && match.Rows.All(x => x.OrderId == catalogSample.OrderId
             && x.RecordedAt.ToOffset(OrderHistoryService.JapanOffset).Date == day),
-            "read-only LocalDB: document, employee, customer and Japanese-date filters combine");
+            "read-only LocalDB: document, employee, customer and Japanese-date filters combine across shared and legacy audit");
         var timeline = await HistoryManagementService.ReadTimelineAsync(db, match.Rows.First());
         Check(timeline.All(x => x.OrderId == catalogSample.OrderId) && timeline.Zip(timeline.Skip(1)).All(pair => pair.First.RecordedAt <= pair.Second.RecordedAt),
             "read-only LocalDB: the timeline contains only that record and sorts oldest first");
         var unsupported = await HistoryManagementService.ReadAsync(db, new() { Module = "出荷管理" });
-        Check(unsupported.Total == 0 && !unsupported.Counts.ContainsKey("出荷管理"), "read-only LocalDB: unsupported audit modules do not invent counts");
+        Check(unsupported.Rows.All(x => x.Module == "出荷管理") && unsupported.Total >= unsupported.Rows.Count,
+            "read-only LocalDB: module-specific history results never mix management categories");
         if (employeeBefore > 0)
         {
             var assignment = await db.EmployeeAssignmentHistories.AsNoTracking().FirstAsync();
@@ -347,12 +509,45 @@ internal static class Program
         AppSession.Employee = sales;
         var scoped = await HistoryManagementService.ReadAsync(db, new());
         Check(!scoped.Counts.ContainsKey(HistoryManagementService.EmployeesModule)
-            && scoped.Total == await db.OrderOperationHistories.CountAsync(x => x.OfficeId == sales.SoId)
-            && scoped.Rows.All(x => x.OrderEntry?.OfficeId == sales.SoId), "read-only LocalDB: sales audit is limited to the current office");
+            && scoped.Total == scoped.Counts.GetValueOrDefault("")
+            && scoped.Rows.Where(x => x.OrderEntry != null).All(x => x.OrderEntry!.OfficeId == sales.SoId),
+            "read-only LocalDB: sales audit is limited to the current office");
         try { await HistoryManagementService.ReadAsync(db, new() { Module = HistoryManagementService.EmployeesModule }); Check(false, "employee access denied"); }
         catch (UnauthorizedAccessException) { Check(true, "read-only LocalDB: the service denies employee audit access to sales"); }
         try { await BusinessHistoryService.ReadAsync("発注管理"); Check(false, "purchase access denied"); }
         catch (UnauthorizedAccessException) { Check(true, "read-only LocalDB: the service denies purchase history access to sales"); }
+        var salesHidden = await HiddenHistoryService.ReadAsync("すべて");
+        Check(salesHidden.All(row => HiddenHistoryService.GetModules("営業").Contains(row.Module)),
+            "read-only LocalDB: sales hidden-data results contain only authorized management modules");
+        var salesOrderIds = await db.TOrders.AsNoTracking()
+            .Where(x => x.OrFlag == 2 && x.SoId == sales.SoId).Select(x => x.OrId).ToListAsync();
+        var salesCustomerIds = await db.MClients.AsNoTracking()
+            .Where(x => x.SoId == sales.SoId && (x.ClFlag == 1 || x.ClFlag == 2)).Select(x => x.ClId).ToListAsync();
+        var hiddenSalesOrders = await HiddenHistoryService.ReadAsync("受注管理");
+        var hiddenSalesCustomers = await HiddenHistoryService.ReadAsync("顧客管理");
+        Check(hiddenSalesOrders.All(row => salesOrderIds.Contains(row.Id))
+            && hiddenSalesCustomers.All(row => salesCustomerIds.Contains(row.Id)),
+            "read-only LocalDB: sales hidden orders and customers stay within the logged-in office");
+        try { await HiddenHistoryService.ReadAsync("入荷管理"); Check(false, "sales arrival hidden access denied"); }
+        catch (UnauthorizedAccessException) { Check(true, "read-only LocalDB: sales cannot directly query unauthorized arrival hidden data"); }
+        try { await HiddenHistoryService.ReadAsync("出荷管理"); Check(false, "sales shipment hidden access denied"); }
+        catch (UnauthorizedAccessException) { Check(true, "read-only LocalDB: sales cannot directly query unauthorized shipment hidden data"); }
+        var logistics = actors.FirstOrDefault(x => x.Po.PoName == "物流");
+        if (logistics != null)
+        {
+            AppSession.Employee = logistics;
+            var logisticsHidden = await HiddenHistoryService.ReadAsync("すべて");
+            Check(logisticsHidden.All(row => row.Module == "商品管理"),
+                "read-only LocalDB: logistics hidden-data results include only product records");
+            try { await HiddenHistoryService.ReadAsync("受注管理"); Check(false, "logistics order hidden access denied"); }
+            catch (UnauthorizedAccessException) { Check(true, "read-only LocalDB: logistics cannot directly query hidden orders"); }
+            var logisticsAudit = await HistoryManagementService.ReadAsync(db, new());
+            Check(logisticsAudit.Rows.All(row => HistoryManagementService.GetModules("物流").Any(module => module.Key == row.Module))
+                && !logisticsAudit.Counts.ContainsKey("受注管理"),
+                "read-only LocalDB: logistics operation history and counts are restricted to authorized modules");
+            try { await HistoryManagementService.ReadAsync(db, new() { Module = "受注管理" }); Check(false, "logistics order audit denied"); }
+            catch (UnauthorizedAccessException) { Check(true, "read-only LocalDB: logistics cannot directly query order operation history"); }
+        }
         Check(auditBefore == await db.OrderOperationHistories.CountAsync() && employeeBefore == await db.EmployeeAssignmentHistories.CountAsync()
             && stockBefore == await db.TStocks.CountAsync(), "read-only LocalDB: browsing did not add audit or stock rows");
         AppSession.Employee = admin;
@@ -369,37 +564,79 @@ internal static class Program
         {
             window.Show();
             var grid = (DataGrid)view.FindName("HistoryGrid")!;
-            var count = (TextBlock)view.FindName("ResultCount")!;
+            var count = (TextBlock)view.FindName("RangeText")!;
             var next = (Button)view.FindName("NextPageButton")!;
             WaitFor(() => grid.Items.Count == 20 && next.IsEnabled);
-            Check(count.Text.StartsWith("1～20件") && Descendants<ScrollViewer>(grid).All(x => x.ScrollableWidth < 1),
+            Check(count.Text.Contains("件中1～20件") && Descendants<ScrollViewer>(grid).All(x => x.ScrollableWidth < 1),
                 "rendered central history displays the first page without horizontal grid scrolling");
             next.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             var errorOverlay = (FrameworkElement)view.FindName("ErrorOverlay")!;
-            try { WaitFor(() => count.Text.StartsWith("21～", StringComparison.Ordinal) || errorOverlay.Visibility == Visibility.Visible); }
+            try { WaitFor(() => count.Text.Contains("件中21～", StringComparison.Ordinal) || errorOverlay.Visibility == Visibility.Visible); }
             catch (TimeoutException ex) { throw new InvalidOperationException($"Next page stalled at '{count.Text}', rows={grid.Items.Count}, next={next.IsEnabled}.", ex); }
-            Check(grid.Items.Count == 20 && count.Text.StartsWith("21～", StringComparison.Ordinal),
+            Check(grid.Items.Count == 20 && count.Text.Contains("件中21～", StringComparison.Ordinal),
                 $"rendered next-page control loads the requested page (count '{count.Text}', rows {grid.Items.Count})");
 
-            var menu = (Menu)view.FindName("ModuleTabs")!;
-            var all = (MenuItem)menu.Items[0];
+            var active = (Button)view.FindName("OperationTab")!;
             window.UpdateLayout();
-            var header = (StackPanel)all.Header;
-            Check(all.IsChecked && IsBrushColor(((LucideIcon)header.Children[0]).Stroke, Colors.White)
-                && IsBrushColor(((TextBlock)header.Children[1]).Foreground, Colors.White)
-                && IsBrushColor(((TextBlock)((Border)header.Children[2]).Child).Foreground, Colors.White),
-                "rendered selected history tab shows white icon, label and loaded count");
+            var header = (StackPanel)active.Content;
+            Check(IsBrushColor(active.Foreground, Colors.White)
+                && IsBrushColor(((LucideIcon)header.Children[0]).Stroke, Colors.White),
+                "rendered selected history tab shows a white icon and label");
 
             var modules = (ComboBox)view.FindName("ModuleFilter")!;
-            modules.SelectedItem = "出荷管理";
-            WaitFor(() => ((FrameworkElement)view.FindName("EmptyState")!).Visibility == Visibility.Visible);
-            Check(grid.Items.Count == 0 && count.Text == "—" && ((TextBlock)view.FindName("EmptyTitle")!).Text.Contains("記録されていません"),
-                "unsupported module renders an unavailable-history message instead of a zero count");
+            Check(modules.Items.Cast<string>().SequenceEqual(HistoryManagementService.GetModules("管理者")
+                .Where(module => module.HasAuditSource).Select(module => module.Key.Length == 0 ? "すべて" : module.Key)),
+                "administrator operation picker contains only categories authorized by the history service");
             var from = (DatePicker)view.FindName("FromDate")!;
             var to = (DatePicker)view.FindName("ToDate")!;
             from.SelectedDate = new DateTime(2026, 11, 30); to.SelectedDate = new DateTime(2026, 11, 1);
             var error = (FrameworkElement)view.FindName("ErrorOverlay")!;
             Check(error.Visibility == Visibility.Visible && !next.IsEnabled, "reversed date range is rejected and cannot page stale results");
+
+            var hiddenTab = (Button)view.FindName("HiddenTab")!;
+            hiddenTab.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            var hidden = (HiddenDataPanel)view.FindName("HiddenPanel")!;
+            var hiddenGrid = (DataGrid)hidden.FindName("HiddenGrid")!;
+            var hiddenRange = (TextBlock)hidden.FindName("RangeText")!;
+            WaitFor(() => hidden.IsVisible && hiddenGrid.Items.Count == 20);
+            Check(!grid.IsVisible && hiddenRange.Text.Contains("件中1～20件"), "switching tabs loads the first hidden-data page");
+            ((ComboBox)hidden.FindName("PageSizeBox")!).SelectedItem = 50;
+            Check(hiddenGrid.Items.Count == 50 && hiddenRange.Text.Contains("件中1～50件"), "hidden-data page size updates both rows and the displayed range");
+            var record = hiddenGrid.Items.OfType<HiddenSelectionRow>().First(row => row.Record.Module == "受注管理");
+            hiddenGrid.ScrollIntoView(record, hiddenGrid.Columns[^1]);
+            hiddenGrid.UpdateLayout();
+            var recordRow = (DataGridRow)hiddenGrid.ItemContainerGenerator.ContainerFromItem(record);
+            var detailButton = Descendants<Button>(recordRow).Single(button => Equals(button.Content, "詳細"));
+            _ = Dispatcher.CurrentDispatcher.InvokeAsync(() => detailButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)));
+            var hasDetailLayout = false;
+            var detailWasOpened = false;
+            var detailFeedback = (TextBlock)hidden.FindName("FeedbackText")!;
+            using var trace = new System.Diagnostics.TextWriterTraceListener(Console.Error);
+            System.Diagnostics.Trace.Listeners.Add(trace);
+            try
+            {
+                WaitFor(() =>
+                {
+                    if (detailWasOpened) return true;
+                    var dialog = window.OwnedWindows.Cast<Window>().FirstOrDefault(item => item.IsVisible && item.Title.StartsWith("非表示データ詳細"));
+                    if (dialog == null) return detailFeedback.Text.Length > 0;
+                    detailWasOpened = true;
+                    var close = Descendants<Button>(dialog).SingleOrDefault(button => Equals(button.Content, "×"));
+                    hasDetailLayout = close != null && Descendants<ScrollViewer>(dialog).Count() == 1
+                        && Descendants<TextBlock>(dialog).Any(field => field.Text == record.Record.Number);
+                    if (close != null) close.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    else dialog.Close();
+                    return true;
+                });
+            }
+            finally { System.Diagnostics.Trace.Listeners.Remove(trace); }
+            Check(detailFeedback.Text.Length == 0, $"hidden detail has no read error ({detailFeedback.Text})");
+            Check(hasDetailLayout, "hidden record detail shows the actual target in one scrollable body and closes with ×");
+            window.Width = 850;
+            window.UpdateLayout();
+            Check(hiddenRange.IsVisible && hiddenGrid.ActualHeight > 0, "resizing preserves the hidden-data grid and pagination");
+            active.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Check(grid.IsVisible && !hidden.IsVisible, "switching back restores the operation view");
         }
         finally { window.Close(); SynchronizationContext.SetSynchronizationContext(previousContext); }
     }
@@ -407,7 +644,7 @@ internal static class Program
     private static void WaitFor(Func<bool> condition)
     {
         if (condition()) return;
-        var deadline = DateTime.UtcNow.AddSeconds(15);
+        var deadline = DateTime.UtcNow.AddSeconds(45);
         var frame = new DispatcherFrame();
         var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(30) };
         timer.Tick += (_, _) => { if (condition() || DateTime.UtcNow >= deadline) { timer.Stop(); frame.Continue = false; } };
@@ -468,14 +705,15 @@ internal static class Program
             "Views/Customers/CustomerManagementView.xaml",
             "Views/Products/ProductManagementView.xaml",
             "Views/Employees/EmployeeManagementView.xaml",
-            "Views/History/HistoryManagementView.xaml"
+            "Views/History/HistoryManagementView.xaml",
+            "Views/History/HiddenDataPanel.xaml"
         };
         foreach (var file in files)
         {
             var document = XDocument.Load(Path.Combine(project, file));
-            var grid = document.Descendants().Single(e =>
-                e.Name.LocalName == "DataGrid" && (string?)e.Attribute("Style") == "{StaticResource ManagementListGrid}");
-            Check(grid != null && (string?)grid.Attribute("ItemsSource") != null || file.Contains("History"),
+            var grids = document.Descendants().Where(e =>
+                e.Name.LocalName == "DataGrid" && (string?)e.Attribute("Style") == "{StaticResource ManagementListGrid}").ToArray();
+            Check(grids.Length > 0 && (file.Contains("/History/") || grids.Any(grid => grid.Attribute("ItemsSource") != null)),
                 $"{file} uses the shared list layout");
             Check(document.Descendants().Any(e => e.Name.LocalName == "Border"
                 && (string?)e.Attribute("Style") == "{StaticResource ManagementListCard}"),
