@@ -8,7 +8,7 @@
             <ResourceDictionary.MergedDictionaries>
                 <ResourceDictionary Source="/SalesManagement_SysDev;component/Resources/OrderManagement.xaml"/>
                 <ResourceDictionary Source="/SalesManagement_SysDev;component/Resources/Issue45Buttons.xaml" />
-            <ResourceDictionary Source="/SalesManagement_SysDev;component/Resources/OrderList.xaml" />
+            <ResourceDictionary Source="/SalesManagement_SysDev;component/Resources/OrderList.xaml" /><ResourceDictionary Source="/SalesManagement_SysDev;component/Resources/ManagementSelection.xaml" />
             </ResourceDictionary.MergedDictionaries>
             <Style x:Key="ProductGridHeader" TargetType="DataGridColumnHeader" BasedOn="{StaticResource OrderTableHeader}">
 
@@ -167,39 +167,28 @@
         <StackPanel Margin="0,0,0,8" Grid.Row="1">
             <ItemsControl ItemsSource="{Binding ActiveFilterChips}" Style="{StaticResource ManagementSearchFilterChips}"
                           AutomationProperties.Name="商品検索条件"/>
-            <StackPanel Orientation="Horizontal">
-            <Button x:Name="AllTab" Style="{StaticResource ManagementStatusButton}" Click="AllTab_Click">
-                <StackPanel Orientation="Horizontal">
-                    <local:LucideIcon Data="{StaticResource IconGrid}" Style="{StaticResource ManagementStatusButtonIcon}"/>
-                    <local:StatusFilterCaption Text="{Binding AllTabText}" Style="{StaticResource ManagementStatusCaption}" VerticalAlignment="Center" />
-                </StackPanel>
-            </Button>
-            <Button x:Name="VisibleTab" Style="{StaticResource ManagementStatusButton}" Click="VisibleTab_Click">
-                <StackPanel Orientation="Horizontal">
-                    <local:LucideIcon Data="{StaticResource IconEye}" Style="{StaticResource ManagementStatusButtonIcon}"/>
-                    <local:StatusFilterCaption Text="{Binding VisibleTabText}" Style="{StaticResource ManagementStatusCaption}" VerticalAlignment="Center" />
-                </StackPanel>
-            </Button>
 
-            </StackPanel>
         </StackPanel>
         <Border Grid.Row="3" Style="{StaticResource ManagementListCard}">
             <Grid>
                 <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                 <StackPanel Margin="0,0,0,6">
-                    <DockPanel>
-                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal"
-                                    Visibility="{Binding CanViewHidden, Converter={StaticResource BooleanVisibility}}">
-                            <TextBlock Text="{Binding SelectedCount, StringFormat=選択 {0:N0} 件}" Foreground="{StaticResource ThemeSecondaryText}" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                            <Button Content="選択を解除" Click="ClearSelection_Click" IsEnabled="{Binding CanClearSelection}" Margin="0,0,6,0" Height="32" Padding="7,3"/>
-                            <Button Content="選択を非表示" Click="HideSelected_Click" IsEnabled="{Binding CanHideSelected}" Height="32" Padding="7,3"
-                                    Foreground="{StaticResource ThemeDangerText}"/>
-                        </StackPanel>
-                        <WrapPanel VerticalAlignment="Center">
-                            <TextBlock Text="商品一覧" Style="{StaticResource ManagementListTitle}" />
-                            <TextBlock Text="{Binding CountText}" Style="{StaticResource ManagementListCount}" />
-                        </WrapPanel>
-                    </DockPanel>
+                    <local:ManagementSelectionToolbar x:Name="SelectionToolbar" Margin="0,0,0,6">
+                        <local:ManagementSelectionToolbar.TitleContent>
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock Text="商品一覧" Style="{StaticResource ManagementListTitle}"/>
+                                <TextBlock Text="{Binding CountText}" Style="{StaticResource ManagementListCount}"/>
+                            </StackPanel>
+                        </local:ManagementSelectionToolbar.TitleContent>
+                        <local:ManagementSelectionToolbar.SelectionContent>
+                            <local:ManagementSelectionSummary DataContext="{Binding ElementName=ProductGrid, Path=(local:ManagementSelection.Context)}" Visibility="{Binding HasSelection, Converter={StaticResource OrderBooleanVisibility}}" VerticalAlignment="Center"/>
+                        </local:ManagementSelectionToolbar.SelectionContent>
+                        <local:ManagementSelectionToolbar.ActionsContent>
+                            <StackPanel Orientation="Horizontal" Visibility="{Binding CanViewHidden, Converter={StaticResource BooleanVisibility}}">
+                                <Button Content="選択を非表示" Click="HideSelected_Click" IsEnabled="{Binding CanEditProducts}" Height="36" Tag="{StaticResource IconEyeOff}" Style="{StaticResource ManagementHideSelectionButton}"/>
+                            </StackPanel>
+                        </local:ManagementSelectionToolbar.ActionsContent>
+                    </local:ManagementSelectionToolbar>
                     <TextBlock Text="{Binding Feedback}" Foreground="{StaticResource ThemeSecondaryText}" TextWrapping="Wrap">
                         <TextBlock.Style><Style TargetType="TextBlock">
                             <Setter Property="Margin" Value="0,4,0,0"/>
@@ -210,9 +199,8 @@
                                Visibility="{Binding HasFilterError, Converter={StaticResource BooleanVisibility}}"/>
                 </StackPanel>
                 <DataGrid x:Name="ProductGrid" Grid.Row="1" ItemsSource="{Binding Rows}" AutoGenerateColumns="False" IsReadOnly="True"
-                          CanUserAddRows="False" CanUserDeleteRows="False" SelectionMode="Single" SelectionUnit="FullRow"
-                          HeadersVisibility="Column" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
-                          PreviewMouseDoubleClick="ProductGrid_DoubleClick" Sorting="ProductGrid_Sorting" SizeChanged="ProductGrid_SizeChanged" Style="{StaticResource ManagementListGrid}">
+                          CanUserAddRows="False" CanUserDeleteRows="False" SelectionMode="Extended" SelectionUnit="FullRow"
+                          HeadersVisibility="Column" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" Sorting="ProductGrid_Sorting" SizeChanged="ProductGrid_SizeChanged" Style="{StaticResource ManagementListGrid}">
                     <DataGrid.Columns>
                         <DataGridTemplateColumn Width="52" CanUserSort="False">
                             <DataGridTemplateColumn.Header>

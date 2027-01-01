@@ -183,15 +183,16 @@ public sealed partial class ChumonManagementViewModel : ViewModelBase
     public string PendingTabText => $"未確定　{PendingCount:N0}";
     public string ConfirmedTabText => $"確定済み　{ConfirmedCount:N0}";
     public string HiddenTabText => $"非表示　{HiddenCount:N0}";
-    public int SelectedCount => Rows.Count(x => x.IsSelected);
+    public ManagementPageSelection<OrderManagementRow> Selection { get; }
+    public int SelectedCount => Selection.Count;
     public bool HasSelection => SelectedCount > 0;
-    public string SelectionText => $"{SelectedCount:N0}件選択中";
+    public string SelectionText => Selection.Text;
     public string SelectionWarningText => selectionWarningText;
     public bool HasSelectionWarning => selectionWarningText.Length > 0;
     public RelayCommand ClearSelectionCommand { get; }
     public RelayCommand PreviousPageCommand { get; }
     public RelayCommand NextPageCommand { get; }
-    public IReadOnlyList<OrderManagementRow> SelectedRows => Rows.Where(row => row.IsSelected).ToList();
+    public IReadOnlyList<OrderManagementRow> SelectedRows => Selection.SelectedRows;
     public IReadOnlyList<OrderManagementRow> SelectedForHiding => Rows.Where(row => row.IsSelected && row.CanHide).ToList();
     public bool ShowConfirmAction => AppSession.CanManageOrders && ActiveTab is 0 or 1;
     public bool ShowHideAction => AppSession.CanManageOrders && ActiveTab is 0 or 1 or 2;
@@ -202,8 +203,7 @@ public sealed partial class ChumonManagementViewModel : ViewModelBase
         || DeliveryFrom.HasValue || DeliveryTo.HasValue || OfficeFilter != NoFilter
         || StateFilter != NoFilter || ManagementFilter != NoFilter;
     public bool CanSelectAll => !IsBusy && Rows.Any(row => row.CanSelect);
-    public bool? PageSelectionState => !Rows.Any(row => row.IsSelected) ? false
-        : Rows.All(row => !row.CanSelect || row.IsSelected) ? true : null;
+    public bool? PageSelectionState => Selection.State;
     public string CountText => $"全 {ResultCount:N0} 件";
     private int TotalForTab => ActiveTab switch { 1 => PendingCount, 2 => ConfirmedCount, 3 => HiddenCount, _ => AllCount };
 
@@ -211,6 +211,8 @@ public sealed partial class ChumonManagementViewModel : ViewModelBase
 
     internal ChumonManagementViewModel(bool loadOnCreate)
     {
+        Selection = new(() => Rows, row => row.OrderId, row => row.CanSelect, row => row.IsSelected,
+            (row, value) => row.SetSelected(value), NotifySelection);
         ClearSelectionCommand = new RelayCommand(ClearSelection);
         PreviousPageCommand = new RelayCommand(() => ShowPage(PageNumber - 1), () => CanPreviousPage);
         NextPageCommand = new RelayCommand(() => ShowPage(PageNumber + 1), () => CanNextPage);
@@ -308,13 +310,7 @@ public sealed partial class ChumonManagementViewModel : ViewModelBase
 
     public void ClearSelection() => ApplyPageSelection([]);
 
-    internal void ApplyPageSelection(IEnumerable<OrderManagementRow> selectedRows)
-    {
-        var selected = selectedRows.ToHashSet();
-        foreach (var row in Rows)
-            row.SetSelected(row.CanSelect && selected.Contains(row));
-        NotifySelection();
-    }
+    internal void ApplyPageSelection(IEnumerable<OrderManagementRow> selectedRows) => Selection.Apply(selectedRows);
 
     public void ShowPage(int requestedPage)
     {
@@ -577,7 +573,7 @@ public sealed partial class ChumonManagementViewModel : ViewModelBase
 
     internal void ShowConfirmSelectionWarning() => SetSelectionWarning("確定する注文を選択してください。");
 
-    internal void ShowHideSelectionWarning() => SetSelectionWarning("非表示にする注文を選択してください。");
+    internal void ShowHideSelectionWarning(string? message = null) => SetSelectionWarning(message ?? "非表示にする注文を選択してください。");
 
     internal void ClearSelectionWarning() => SetSelectionWarning("");
 

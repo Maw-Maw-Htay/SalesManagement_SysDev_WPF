@@ -88,22 +88,22 @@
                             </Button>
                             <local:LucideIcon DockPanel.Dock="Left" Data="{StaticResource IconSave}" Width="21" Height="21"
                                               Stroke="{DynamicResource ThemeActionNavy}" Margin="0,0,9,0" VerticalAlignment="Center" />
-                            <TextBlock Text="保存（エクスポート）" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center"
+                            <TextBlock Text="{Binding DialogTitle}" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center"
                                        Foreground="{DynamicResource ThemeActionNavy}" TextWrapping="Wrap" />
                         </DockPanel>
                     </Border>
 
                     <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
-                        <StackPanel Margin="16,7,16,3">
-                            <TextBlock Text="保存対象" Style="{StaticResource ExportSectionTitle}" />
+                        <StackPanel Margin="16,7,16,3" IsEnabled="{Binding CanChooseOptions}">
+                            <TextBlock Text="{Binding ScopeTitle}" Style="{StaticResource ExportSectionTitle}" />
                             <RadioButton x:Name="selectedScopeChoice" GroupName="ExportScope" Content="{Binding SelectedLabel}"
                                          IsEnabled="{Binding CanSelectSelected}" Style="{StaticResource ExportRadio}"
                                          IsChecked="{Binding Scope, Mode=TwoWay, Converter={StaticResource ExportChoice}, ConverterParameter=Selected}" />
                             <RadioButton x:Name="searchResultsScopeChoice" GroupName="ExportScope" Content="{Binding SearchResultsLabel}"
                                          Style="{StaticResource ExportRadio}"
                                          IsChecked="{Binding Scope, Mode=TwoWay, Converter={StaticResource ExportChoice}, ConverterParameter=SearchResults}" />
-                            <RadioButton x:Name="allOrdersScopeChoice" GroupName="ExportScope" Content="{Binding AllOrdersLabel}"
-                                         IsEnabled="{Binding CanSelectAllOrders}" Style="{StaticResource ExportRadio}"
+                            <RadioButton x:Name="allOrdersScopeChoice" GroupName="ExportScope" Content="{Binding AllScopeLabel}"
+                                         IsEnabled="{Binding CanSelectAllRecords}" Style="{StaticResource ExportRadio}"
                                          IsChecked="{Binding Scope, Mode=TwoWay, Converter={StaticResource ExportChoice}, ConverterParameter=AllOrders}" />
                             <TextBlock Text="{Binding TabHint}" FontSize="11" TextWrapping="Wrap" Foreground="{DynamicResource ThemeSecondaryText}">
                                 <TextBlock.Style>
@@ -113,9 +113,9 @@
                                 </TextBlock.Style>
                             </TextBlock>
 
-                            <TextBlock Text="ファイル形式" Style="{StaticResource ExportSectionTitle}" Margin="0,6,0,4" />
-                            <UniformGrid Rows="1">
-                                <RadioButton x:Name="excelFormatChoice" GroupName="ExportFormat" Margin="0,0,7,0" Style="{StaticResource ExportFormatCard}" AutomationProperties.Name="Excel (.xlsx)"
+                            <TextBlock Visibility="{Binding ShowFormats, Converter={StaticResource ExportVisibility}}" Text="ファイル形式" Style="{StaticResource ExportSectionTitle}" Margin="0,6,0,4" />
+                            <UniformGrid Rows="1" Visibility="{Binding ShowFormats, Converter={StaticResource ExportVisibility}}">
+                                <RadioButton x:Name="excelFormatChoice" IsEnabled="{Binding CanExcel}" GroupName="ExportFormat" Margin="0,0,7,0" Style="{StaticResource ExportFormatCard}" AutomationProperties.Name="Excel (.xlsx)"
                                              IsChecked="{Binding Format, Mode=TwoWay, Converter={StaticResource ExportChoice}, ConverterParameter=Excel}">
                                     <StackPanel>
                                         <local:LucideIcon Data="{StaticResource IconGrid}" Width="17" Height="17" HorizontalAlignment="Center"
@@ -133,7 +133,7 @@
                                         <TextBlock Text=".pdf" Style="{StaticResource ExportFormatExtension}" />
                                     </StackPanel>
                                 </RadioButton>
-                                <RadioButton GroupName="ExportFormat" Style="{StaticResource ExportFormatCard}" AutomationProperties.Name="CSV (.csv)"
+                                <RadioButton GroupName="ExportFormat" Style="{StaticResource ExportFormatCard}" AutomationProperties.Name="CSV (.csv)" IsEnabled="{Binding CanCsv}"
                                              IsChecked="{Binding Format, Mode=TwoWay, Converter={StaticResource ExportChoice}, ConverterParameter=Csv}">
                                     <StackPanel>
                                         <local:LucideIcon Data="{StaticResource IconOrder}" Width="17" Height="17" HorizontalAlignment="Center"
@@ -145,18 +145,18 @@
                             </UniformGrid>
 
                             <TextBlock Text="出力内容" Style="{StaticResource ExportSectionTitle}" Margin="0,6,0,2" />
-                            <RadioButton GroupName="ExportContent" Content="受注一覧のみ" Style="{StaticResource ExportRadio}"
+                            <RadioButton GroupName="ExportContent" Content="{Binding FirstContentLabel}" Style="{StaticResource ExportRadio}"
                                          IsChecked="{Binding Content, Mode=TwoWay, Converter={StaticResource ExportChoice}, ConverterParameter=List}" />
-                            <RadioButton GroupName="ExportContent" Content="受注明細のみ（商品別）" Style="{StaticResource ExportRadio}"
+                            <RadioButton GroupName="ExportContent" Content="{Binding SecondContentLabel}" Style="{StaticResource ExportRadio}"
                                          IsChecked="{Binding Content, Mode=TwoWay, Converter={StaticResource ExportChoice}, ConverterParameter=Details}" />
                             <RadioButton GroupName="ExportContent" Content="{Binding CombinedLabel}" IsEnabled="{Binding CanCombine}" Style="{StaticResource ExportRadio}"
                                          IsChecked="{Binding Content, Mode=TwoWay, Converter={StaticResource ExportChoice}, ConverterParameter=Combined}" />
-                            <TextBlock Text="CSVでは一覧か明細のどちらか一方を保存できます。" FontSize="11" Margin="0,2,0,0"
+                            <TextBlock Text="{Binding FormatHint}" FontSize="11" Margin="0,2,0,0"
                                        Foreground="{DynamicResource ThemeSecondaryText}" TextWrapping="Wrap">
                                 <TextBlock.Style>
                                     <Style TargetType="TextBlock">
                                         <Setter Property="Visibility" Value="Collapsed" />
-                                        <Style.Triggers><DataTrigger Binding="{Binding CanCombine}" Value="False"><Setter Property="Visibility" Value="Visible" /></DataTrigger></Style.Triggers>
+                                        <Style.Triggers><DataTrigger Binding="{Binding ShowFormatHint}" Value="True"><Setter Property="Visibility" Value="Visible" /></DataTrigger></Style.Triggers>
                                     </Style>
                                 </TextBlock.Style>
                             </TextBlock>
@@ -186,10 +186,10 @@
                                     Margin="0,0,8,0" Background="{DynamicResource ThemeSurface}" Foreground="{DynamicResource ThemeActionNavy}"
                                     BorderBrush="{DynamicResource ThemeActionNavy}" />
                             <Button x:Name="commitExportButton" IsDefault="True" IsEnabled="{Binding CanSave}" Click="SaveClick" Style="{StaticResource ThemePrimaryButton}"
-                                    MinWidth="92" Height="36" AutomationProperties.Name="保存">
+                                    MinWidth="92" Height="36" AutomationProperties.Name="{Binding ActionLabel}">
                                 <StackPanel Orientation="Horizontal">
                                     <local:LucideIcon Data="{StaticResource IconSave}" Width="16" Height="16" Margin="0,0,6,0" Stroke="White" />
-                                    <TextBlock Text="保存" VerticalAlignment="Center" />
+                                    <TextBlock Text="{Binding ActionLabel}" VerticalAlignment="Center" />
                                 </StackPanel>
                             </Button>
                         </WrapPanel>

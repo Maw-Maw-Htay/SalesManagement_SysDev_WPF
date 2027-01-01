@@ -1,0 +1,45 @@
+<Window x:Class="SalesManagement_SysDev.InventoryAdjustmentDialog" x:ClassModifier="internal"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ xmlns:local="clr-namespace:SalesManagement_SysDev" Title="在庫数更新" WindowStyle="None" ResizeMode="CanResize" ShowInTaskbar="False">
+ <Window.Resources><ResourceDictionary><ResourceDictionary.MergedDictionaries>
+  <ResourceDictionary Source="/SalesManagement_SysDev;component/Resources/ManagementDialogs.xaml"/>
+ </ResourceDictionary.MergedDictionaries></ResourceDictionary></Window.Resources>
+ <local:ManagementDialogFrame x:Name="DialogFrame" Title="在庫数更新">
+  <local:ManagementDialogFrame.Footer><StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+   <Button x:Name="CancelButton" Content="キャンセル" Style="{StaticResource ManagementDialogAction}"/>
+   <Button x:Name="ConfirmButton" Content="承認して更新" Style="{StaticResource ManagementDialogPrimary}" Click="Save_Click" IsDefault="True" IsEnabled="False"/>
+  </StackPanel></local:ManagementDialogFrame.Footer>
+  <StackPanel x:Name="Body">
+   <HeaderedContentControl Header="商品名" Content="{Binding ProductName}" Style="{StaticResource DetailInfoField}" Margin="0,0,0,12"/>
+   <Border Style="{StaticResource ManagementDialogPanel}"><StackPanel>
+    <Border Style="{StaticResource ManagementPanelHeading}"><TextBlock Text="在庫数の変更"/></Border>
+    <local:ResponsiveFilterGrid MaximumColumns="3" MinimumColumnWidth="145">
+     <StackPanel Margin="0,0,12,0"><TextBlock Text="変更前の在庫数" Style="{StaticResource ManagementDialogLabel}"/>
+      <TextBlock x:Name="BeforeQuantity" FontSize="18" FontWeight="SemiBold" Foreground="{StaticResource ThemePrimary}" Margin="0,6" AutomationProperties.Name="変更前の在庫数"/>
+     </StackPanel>
+     <StackPanel Margin="0,0,12,0"><TextBlock Style="{StaticResource ManagementDialogLabel}"><Run Text="変更後の在庫数"/><Run Text=" *" Foreground="{StaticResource ThemeDanger}"/></TextBlock>
+      <TextBox x:Name="QuantityInput" Style="{StaticResource ManagementDialogInput}" MaxLength="10" TextChanged="InputChanged" AutomationProperties.Name="変更後の在庫数"/>
+     </StackPanel>
+     <StackPanel><TextBlock Text="増減数" Style="{StaticResource ManagementDialogLabel}"/>
+      <TextBlock x:Name="DeltaQuantity" FontSize="18" FontWeight="SemiBold" Foreground="{StaticResource ThemePrimary}" Margin="0,6" AutomationProperties.Name="増減数" AutomationProperties.LiveSetting="Polite"/>
+     </StackPanel>
+    </local:ResponsiveFilterGrid>
+   </StackPanel></Border>
+   <TextBlock Style="{StaticResource ManagementDialogLabel}"><Run Text="変更理由"/><Run Text=" *" Foreground="{StaticResource ThemeDanger}"/></TextBlock>
+   <TextBox x:Name="ReasonInput" Style="{StaticResource ManagementDialogInput}" Height="70" AcceptsReturn="True" TextWrapping="Wrap" VerticalContentAlignment="Top" VerticalScrollBarVisibility="Auto" TextChanged="InputChanged" AutomationProperties.Name="在庫調整理由" Margin="0,0,0,12"/>
+   <Border Style="{StaticResource ManagementDialogPanel}"><StackPanel>
+    <Border Style="{StaticResource ManagementPanelHeading}"><TextBlock Text="管理者の承認"/></Border>
+    <TextBlock Text="実行者とは別の有効な管理者による承認が必要です。" Style="{StaticResource DetailAuditText}" Margin="0,0,0,10"/>
+    <local:ResponsiveFilterGrid MaximumColumns="2" MinimumColumnWidth="190">
+     <StackPanel Margin="0,0,12,0"><TextBlock Text="承認する管理者ID *" Style="{StaticResource ManagementDialogLabel}"/>
+      <TextBox x:Name="ApproverInput" Style="{StaticResource ManagementDialogInput}" MaxLength="10" TextChanged="InputChanged" AutomationProperties.Name="承認する管理者ID"/>
+     </StackPanel>
+     <StackPanel><TextBlock Text="管理者パスワード *" Style="{StaticResource ManagementDialogLabel}"/>
+      <PasswordBox x:Name="ApproverPassword" Height="34" PasswordChanged="PasswordChanged" AutomationProperties.Name="承認する管理者パスワード"/>
+     </StackPanel>
+    </local:ResponsiveFilterGrid>
+   </StackPanel></Border>
+   <TextBlock x:Name="Feedback" TextWrapping="Wrap" Foreground="{StaticResource ThemeDanger}" FontSize="12" AutomationProperties.LiveSetting="Polite"/>
+  </StackPanel>
+ </local:ManagementDialogFrame>
+</Window>

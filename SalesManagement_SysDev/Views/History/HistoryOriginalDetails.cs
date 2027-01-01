@@ -1,16 +1,18 @@
-﻿using System.Windows;
+using System.Windows;
 
 namespace SalesManagement_SysDev;
 
 /// <summary>Uses owning services to recheck current record access and existing read-only dialogs.</summary>
 internal static class HistoryOriginalDetails
 {
-    internal static async Task<Window?> LoadAsync(HistoryEventRow row, Window owner)
+    internal static Task<Window?> LoadAsync(HistoryEventRow row, Window owner) =>
+        int.TryParse(row.TargetKey, out var id) ? LoadAsync(row.Module, id, owner) : Task.FromResult<Window?>(null);
+
+    internal static async Task<Window?> LoadAsync(string module, int id, Window owner)
     {
-        if (!int.TryParse(row.TargetKey, out var id)) return null;
         try
         {
-            return row.Module switch
+            return module switch
             {
                 "注文管理" => await new ChumonManagementViewModel(loadOnCreate: false).GetDetailsAsync(id) is { } order
                     ? new OrderDetailDialog(order, new ChumonManagementViewModel(loadOnCreate: false),

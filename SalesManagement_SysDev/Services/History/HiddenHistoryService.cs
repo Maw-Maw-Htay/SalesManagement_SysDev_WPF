@@ -150,6 +150,7 @@ public static class HiddenHistoryService
                 return Convert.ToInt32(await command.ExecuteScalarAsync(token)) == 1;
             }
             var audit = "";
+            var isSales = viewer.Po.PoName == "営業";
             var date = "CAST(NULL AS datetimeoffset)";
             var actorId = "CAST(NULL AS int)";
             var actorName = "CAST(NULL AS nvarchar(100))";
@@ -157,7 +158,8 @@ public static class HiddenHistoryService
             var reason = module == "在庫管理" ? "CAST(NULL AS nvarchar(max))" : $"x.{source.Prefix}Hidden";
             if (module == "受注管理" && await HasTable("T_OrderOperationHistory"))
             {
-                audit = "OUTER APPLY (SELECT TOP(1) RecordedAt, ActorEmployeeId, ActorName, ActorOfficeName FROM dbo.T_OrderOperationHistory WHERE OrderId=x.OrID AND Operation=N'受注非表示' ORDER BY RecordedAt DESC, Id DESC) a";
+                var orderScope = isSales ? " AND OfficeId=@office" : "";
+                audit = $"OUTER APPLY (SELECT TOP(1) RecordedAt, ActorEmployeeId, ActorName, ActorOfficeName FROM dbo.T_OrderOperationHistory WHERE OrderId=x.OrID AND Operation=N'受注非表示'{orderScope} ORDER BY RecordedAt DESC, Id DESC) a";
                 date = "a.RecordedAt";
                 actorId = "a.ActorEmployeeId"; actorName = "a.ActorName"; officeName = "a.ActorOfficeName";
             }
@@ -169,11 +171,31 @@ public static class HiddenHistoryService
             }
             var flag = $"x.{source.Prefix}Flag";
             var condition = module is "商品管理" or "顧客管理" ? $"{flag} IN (1,2)" : $"{flag}=2";
-            var scope = viewer.Po.PoName == "営業" ? $" AND {source.Office}=@office" : "";
+            var scope = isSales ? $" AND {source.Office}=@office" : "";
             var id = $"x.{source.Prefix}ID";
             var code = $"CONCAT(N'{source.Code}', FORMAT({id}, 'D{source.Digits}'))";
+            if (await HasTable("T_OperationHistory"))
+            {
+                var eventScope = isSales ? " AND ScopeOfficeId=@office" : "";
+                audit += " " + $"""
+                     OUTER APPLY (
+                         SELECT TOP(1) RecordedAt, ActorEmployeeId, ActorName, ActorOfficeName, Reason
+                         FROM dbo.T_OperationHistory
+                         WHERE ModuleCode=@module AND OperationCode='hide'
+                             AND TargetKey=CONVERT(varchar(64), {id}){eventScope}
+                         ORDER BY RecordedAt DESC, Id DESC
+                     ) shared
+                     """;
+                var useShared = $"shared.RecordedAt IS NOT NULL AND ({date} IS NULL OR shared.RecordedAt >= {date})";
+                actorId = $"CASE WHEN {useShared} THEN shared.ActorEmployeeId ELSE {actorId} END";
+                actorName = $"CASE WHEN {useShared} THEN shared.ActorName ELSE {actorName} END";
+                officeName = $"CASE WHEN {useShared} THEN shared.ActorOfficeName ELSE {officeName} END";
+                reason = $"CASE WHEN {useShared} THEN COALESCE(NULLIF(shared.Reason, N''), {reason}) ELSE {reason} END";
+                date = $"CASE WHEN {useShared} THEN shared.RecordedAt ELSE {date} END";
+            }
             command.Parameters.Clear();
-            foreach (var (name, value) in new (string, object)[] { ("@office", viewer.SoId), ("@keyword", keyword.Trim()) })
+            foreach (var (name, value) in new (string, object)[] { ("@office", viewer.SoId), ("@keyword", keyword.Trim()),
+                ("@module", HistoryManagementService.GetSharedModuleCode(module)) })
             {
                 var parameter = command.CreateParameter(); parameter.ParameterName = name; parameter.Value = value; command.Parameters.Add(parameter);
             }

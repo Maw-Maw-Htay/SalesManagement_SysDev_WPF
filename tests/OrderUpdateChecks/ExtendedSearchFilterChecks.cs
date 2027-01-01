@@ -33,7 +33,8 @@ internal static partial class Program
         sales.Dispose();
 
         var inventory = new InventoryManagementViewModel((_, page, _, _, _) =>
-            Task.FromResult(new InventoryPage([], 0, page, null)))
+            Task.FromResult(new InventoryPage([], 0, page, null)),
+            _ => Task.FromResult<IReadOnlyList<string>>(["メーカー名"]))
         {
             QuickSearch = "在庫キーワード",
             CodeFilter = "P-001",

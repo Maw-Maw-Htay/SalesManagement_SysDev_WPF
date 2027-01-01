@@ -1,0 +1,19 @@
+<UserControl x:Class="SalesManagement_SysDev.ManagementSelectionSummary"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:SalesManagement_SysDev">
+    <UserControl.Resources><ResourceDictionary><ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="/SalesManagement_SysDev;component/Resources/ManagementSelection.xaml" />
+    </ResourceDictionary.MergedDictionaries></ResourceDictionary></UserControl.Resources>
+    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+        <TextBlock x:Name="SelectionCount" Text="{Binding SelectionText}" Style="{StaticResource ManagementSelectionCount}" />
+        <Button x:Name="ClearSelectionButton" Command="{Binding ClearSelectionCommand}"
+                ToolTip="選択をすべて解除" AutomationProperties.Name="選択をすべて解除"
+                Style="{StaticResource ManagementClearSelection}">
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <local:LucideIcon Data="{StaticResource IconX}" Width="14" Height="14" Stroke="#64748B" Margin="0,0,4,0" />
+                <TextBlock Text="解除" FontSize="13" Foreground="#64748B" VerticalAlignment="Center" />
+            </StackPanel>
+        </Button>
+    </StackPanel>
+</UserControl>

@@ -11,6 +11,9 @@ namespace SalesManagement_SysDev;
 
 public partial class PurchaseOrderManagementView : UserControl
 {
+    private readonly ManagementSelectionPresenter<PurchaseOrderRow> selection;
+    private readonly ManagementSelectionPresenter<PurchaseDraftSnapshot> draftSelection;
+
     private readonly PurchaseOrderManagementViewModel viewModel;
     private bool isOpeningDetail;
     private readonly HashSet<DatePicker> invalidDates = [];
@@ -26,11 +29,19 @@ public partial class PurchaseOrderManagementView : UserControl
         DraftsGrid.AddHandler(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler(RowGridScrolled));
         viewModel.IsFiltersExpanded = false;
         DataContext = viewModel;
-        UpdateTabs(AllTab);
+        selection = new(OrdersGrid, viewModel, () => viewModel.Rows, row => row.Data.Id, row => row.IsSelectable,
+            row => OpenDetailAsync(row.Data.Id), selected: row => row.IsSelected, setSelected: (row, value) => row.IsSelected = value,
+            clear: viewModel.ClearSelection, canInteract: () => viewModel.CanReload, noun: "発注");
+        SelectionToolbar.ObserveSelection(selection, () => selection.SelectedRows.Count > 0 && selection.SelectedRows.All(row => row.IsSelectable), () => viewModel.CanRequestHide, eligibleConfirm: () => selection.SelectedRows.Any(row => row.IsSelectable && row.Data.IsUnconfirmed), canConfirm: () => viewModel.CanRequestConfirm, grid: OrdersGrid, context: viewModel);
+        draftSelection = new(DraftsGrid, viewModel, () => DraftsGrid.Items.OfType<PurchaseDraftSnapshot>().ToArray(),
+            draft => draft.Id, _ => PurchaseOrderService.CanRegister,
+            draft => { OpenDraft(draft); return Task.CompletedTask; }, hasSelectionColumn: false,
+            canInteract: () => !isOpeningDetail && PurchaseOrderService.CanRegister, noun: "発注下書き");
+        UpdateTabs(UnconfirmedTab);
         viewModel.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(PurchaseOrderManagementViewModel.SelectionText))
-                SelectionError.Text = "";
+                SelectionToolbar.ValidationText = "";
         };
         Loaded += (_, _) => RefreshDrafts();
         Unloaded += (_, _) => viewModel.Dispose();
@@ -64,7 +75,7 @@ public partial class PurchaseOrderManagementView : UserControl
     private void UpdateTabs(MenuItem active)
     {
         CloseRowMenu();
-        SelectionError.Text = "";
+        SelectionToolbar.ValidationText = "";
         foreach (var tab in new[] { AllTab, UnconfirmedTab, ConfirmedTab, DraftTab })
             tab.IsChecked = ReferenceEquals(tab, active);
         var showingDrafts = ReferenceEquals(active, DraftTab);
@@ -151,6 +162,7 @@ public partial class PurchaseOrderManagementView : UserControl
 
     private async void Print_Click(object sender, RoutedEventArgs e)
     {
+        if (viewModel.Rows.Count(row => row.IsSelected) != 1) return;
         if ((OrdersGrid.SelectedItem as PurchaseOrderRow ?? viewModel.SelectedRow) is { } row)
             await PrintOrderAsync(row.Data.Id);
     }
@@ -172,7 +184,7 @@ public partial class PurchaseOrderManagementView : UserControl
             System.Diagnostics.Debug.WriteLine(ex);
             F_OrderNotice.Show(Window.GetWindow(this), "発注書", "発注情報を読み込めませんでした。再読込してからお試しください。", OrderNoticeKind.Error);
         }
-        finally { isOpeningDetail = false; }
+        finally { isOpeningDetail = false; SelectionToolbar.RefreshActions(); }
     }
 
     private async void History_Click(object sender, RoutedEventArgs e)
@@ -189,7 +201,7 @@ public partial class PurchaseOrderManagementView : UserControl
             System.Diagnostics.Debug.WriteLine(ex);
             F_OrderNotice.Show(Window.GetWindow(this), "発注履歴", "入庫履歴を読み込めませんでした。接続状態を確認してください。", OrderNoticeKind.Error);
         }
-        finally { isOpeningDetail = false; }
+        finally { isOpeningDetail = false; SelectionToolbar.RefreshActions(); }
     }
 
     private void Csv_Click(object sender, RoutedEventArgs e) => PurchaseOrderCsv.Save(Window.GetWindow(this), viewModel.ExportRows);
@@ -238,18 +250,14 @@ public partial class PurchaseOrderManagementView : UserControl
             System.Diagnostics.Debug.WriteLine(error);
             F_OrderNotice.Show(owner, "旧発注の営業所を設定", "営業所を読み込めませんでした。", OrderNoticeKind.Error);
         }
-        finally { isOpeningDetail = false; }
+        finally { isOpeningDetail = false; SelectionToolbar.RefreshActions(); }
     }
 
     private async void ConfirmSelected_Click(object sender, RoutedEventArgs e)
     {
-        if (isOpeningDetail || viewModel.IsLoading || !PurchaseOrderService.CanView) return;
+        if (isOpeningDetail || !viewModel.CanRequestConfirm) return;
         var orders = viewModel.Rows.Where(x => x.IsSelected && x.IsSelectable && x.Data.IsUnconfirmed).Select(x => x.Data).ToArray();
-        if (orders.Length == 0)
-        {
-            SelectionError.Text = "確定する発注を選択してください。";
-            return;
-        }
+        if (!SelectionToolbar.ValidateConfirm("発注", selection.SelectedCount, orders.Length)) return;
         await ConfirmOrdersAsync(orders);
     }
 
@@ -258,52 +266,31 @@ public partial class PurchaseOrderManagementView : UserControl
         if (isOpeningDetail || viewModel.IsLoading || viewModel.IsBusy
             || !PurchaseOrderService.CanView || AppSession.Employee is not { } actor) return;
         isOpeningDetail = true;
+        SelectionToolbar.IsEnabled = false;
         try
         {
             if (await PurchaseConfirmationFlow.RunAsync(Window.GetWindow(this), actor.EmId, orders) != null)
                 await viewModel.LoadAsync();
         }
-        finally { isOpeningDetail = false; }
+        finally { isOpeningDetail = false; SelectionToolbar.RefreshActions(); SelectionToolbar.IsEnabled = true; }
     }
 
     private async void HideSelected_Click(object sender, RoutedEventArgs e)
     {
-        if (isOpeningDetail || !PurchaseOrderService.CanHide) return;
-        if (viewModel.SelectedRow is not { } row)
+        if (isOpeningDetail || !viewModel.CanRequestHide) return;
+        var selected = selection.SelectedRows;
+        if (!SelectionToolbar.ValidateHide("発注", selected.Count, selected.Count(row => row.IsSelectable))) return;
+        isOpeningDetail = true;
+        try
         {
-            SelectionError.Text = "非表示にする発注を選択してください。";
-            return;
-        }
-        var selected = viewModel.Rows.Where(x => x.IsSelected && x.IsSelectable).Select(x => x.Data).ToArray();
-        var dialog = new F_HattyuHide(row.Data) { Owner = Window.GetWindow(this) };
-        if (selected.Length > 1 && !F_OrderNotice.Confirm(Window.GetWindow(this), "選択した発注を非表示",
-            $"選択した {selected.Length:N0} 件に同じ非表示理由を適用します。", "理由を入力する", destructive: true)) return;
-        if (dialog.ShowDialog() != true) return;
-        if (selected.Length > 1 && AppSession.Employee is { } actor)
-        {
-            isOpeningDetail = true;
-            try
+            var attempted = ManagementVisibilityFlow.Show(Window.GetWindow(this), "発注", selected.ToDictionary(row => row.Data.Id, row => row.Code), async (id, actor, reason) =>
             {
-                var results = await Task.Run(() => selected.Select(x => (x.Code, Result: PurchaseOrderService.Hide(actor.EmId, x.Id, dialog.Reason))).ToArray());
-                var failures = results.Where(x => !x.Result.Succeeded).ToArray();
-                var summary = $"成功：{results.Length - failures.Length}件\n失敗：{failures.Length}件";
-                foreach (var failure in failures) summary += $"\n{failure.Code}：{failure.Result.Message}";
-                F_OrderNotice.Show(Window.GetWindow(this), "非表示の結果", summary,
-                    failures.Length == 0 ? OrderNoticeKind.Success : OrderNoticeKind.Warning);
-                await viewModel.LoadAsync();
-            }
-            finally { isOpeningDetail = false; }
-            return;
+                var result = await Task.Run(() => PurchaseOrderService.Hide(actor, id, reason));
+                return new VisibilityChangeResult(id, result.Succeeded, result.Message);
+            }, "発注を非表示にします。入庫・在庫数量や確定状態を変更しません。履歴管理の「非表示データ」から確認・復元できます。", 500);
+            if (attempted) await viewModel.LoadAsync();
         }
-        PurchaseOperationResult result;
-        try { result = await viewModel.HideAsync(row, dialog.Reason); }
-        catch (Exception ex)
-        {
-            System.Diagnostics.Debug.WriteLine(ex);
-            result = new(false, null, "再読込して発注の状態を確認してください。");
-        }
-        F_OrderNotice.Show(Window.GetWindow(this), result.Succeeded ? "発注を非表示にしました" : "発注を非表示にできませんでした",
-            result.Message, result.Succeeded ? OrderNoticeKind.Success : OrderNoticeKind.Error);
+        finally { isOpeningDetail = false; SelectionToolbar.RefreshActions(); }
     }
 
     private async void OrdersGrid_MouseDoubleClick(object sender, MouseButtonEventArgs e)
@@ -345,7 +332,7 @@ public partial class PurchaseOrderManagementView : UserControl
         }
         finally
         {
-            isOpeningDetail = false;
+            isOpeningDetail = false; SelectionToolbar.RefreshActions();
         }
     }
 

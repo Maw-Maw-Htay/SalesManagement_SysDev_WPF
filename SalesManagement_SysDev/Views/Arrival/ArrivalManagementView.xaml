@@ -6,7 +6,7 @@
     <UserControl.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries><ResourceDictionary Source="/SalesManagement_SysDev;component/Resources/OrderManagement.xaml" />
-                <ResourceDictionary Source="/SalesManagement_SysDev;component/Resources/Issue45Buttons.xaml" /><ResourceDictionary Source="/SalesManagement_SysDev;component/Resources/OrderList.xaml" />
+                <ResourceDictionary Source="/SalesManagement_SysDev;component/Resources/Issue45Buttons.xaml" /><ResourceDictionary Source="/SalesManagement_SysDev;component/Resources/OrderList.xaml" /><ResourceDictionary Source="/SalesManagement_SysDev;component/Resources/ManagementSelection.xaml" />
             </ResourceDictionary.MergedDictionaries>
             <Style x:Key="ArrivalCell" TargetType="TextBlock" BasedOn="{StaticResource TableText}">
                 <Setter Property="TextTrimming" Value="CharacterEllipsis" /><Setter Property="VerticalAlignment" Value="Center" />
@@ -59,9 +59,25 @@
         </Grid>
         <Border Grid.Row="3" Style="{StaticResource ManagementListCard}">
             <Grid><Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
-                <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="2,0,2,4"><TextBlock Text="入荷一覧"  Style="{StaticResource ManagementListTitle}" /><TextBlock Text="{Binding CountText}"  Style="{StaticResource ManagementListCount}" /></StackPanel>
+                <local:ManagementSelectionToolbar x:Name="SelectionToolbar" Margin="0,0,0,6">
+                    <local:ManagementSelectionToolbar.TitleContent>
+                        <StackPanel Orientation="Horizontal" Margin="2,0,2,4">
+                            <TextBlock Text="入荷一覧" Style="{StaticResource ManagementListTitle}"/>
+                            <TextBlock Text="{Binding CountText}" Style="{StaticResource ManagementListCount}"/>
+                        </StackPanel>
+                    </local:ManagementSelectionToolbar.TitleContent>
+                    <local:ManagementSelectionToolbar.SelectionContent>
+                        <local:ManagementSelectionSummary DataContext="{Binding ElementName=ArrivalsGrid, Path=(local:ManagementSelection.Context)}" Visibility="{Binding HasSelection, Converter={StaticResource OrderBooleanVisibility}}" VerticalAlignment="Center"/>
+                    </local:ManagementSelectionToolbar.SelectionContent>
+                    <local:ManagementSelectionToolbar.ActionsContent>
+                        <StackPanel Orientation="Horizontal">
+                            <Button x:Name="BulkHideButton" Content="選択を非表示" Tag="{StaticResource IconEyeOff}" Click="HideSelected_Click" Height="36" Margin="6,0,0,0" Style="{StaticResource ManagementHideSelectionButton}" IsEnabled="{Binding CanReload}"/>
+                            <Button x:Name="BulkConfirmButton" Content="選択を確定" Click="ConfirmSelected_Click" Style="{StaticResource ManagementConfirmSelectionButton}" Tag="{StaticResource IconCheck}"/>
+                        </StackPanel>
+                    </local:ManagementSelectionToolbar.ActionsContent>
+                </local:ManagementSelectionToolbar>
                 <TextBlock Grid.Row="1" Text="行をダブルクリックすると入荷詳細を表示します。" Foreground="{StaticResource OrderSecondaryText}" FontSize="12" Margin="2,0,2,8" />
-                <Grid Grid.Row="2"><DataGrid x:Name="ArrivalsGrid" ItemsSource="{Binding Rows}" AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Single" SelectionUnit="FullRow" CanUserAddRows="False" CanUserDeleteRows="False" CanUserResizeColumns="True" CanUserSortColumns="True" FrozenColumnCount="2" HeadersVisibility="Column" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" MouseDoubleClick="ArrivalsGrid_MouseDoubleClick" Style="{StaticResource ManagementListGrid}">
+                <Grid Grid.Row="2"><DataGrid x:Name="ArrivalsGrid" ItemsSource="{Binding Rows}" AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Extended" SelectionUnit="FullRow" CanUserAddRows="False" CanUserDeleteRows="False" CanUserResizeColumns="True" CanUserSortColumns="True" FrozenColumnCount="2" HeadersVisibility="Column" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" Style="{StaticResource ManagementListGrid}">
                     <DataGrid.Columns>
                         <DataGridTextColumn Header="入荷番号" Binding="{Binding Code}" Width="112" IsReadOnly="True" HeaderStyle="{StaticResource OrderTableCenterHeader}" ElementStyle="{StaticResource TableCenter}" />
                         <DataGridTextColumn Header="注文番号" Binding="{Binding OrderCode}" Width="112" IsReadOnly="True" HeaderStyle="{StaticResource OrderTableCenterHeader}" ElementStyle="{StaticResource TableCenter}" />

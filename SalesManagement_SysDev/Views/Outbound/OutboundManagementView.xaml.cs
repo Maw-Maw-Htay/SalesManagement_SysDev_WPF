@@ -11,6 +11,8 @@ namespace SalesManagement_SysDev;
 
 public partial class OutboundManagementView : UserControl
 {
+    private readonly ManagementSelectionPresenter<WarehouseMovementRow> selection;
+
     private readonly WarehouseMovementViewModel viewModel;
     private bool isOpeningDetail;
     private readonly HashSet<DatePicker> invalidDates = [];
@@ -23,6 +25,9 @@ public partial class OutboundManagementView : UserControl
         this.viewModel = viewModel;
         viewModel.IsFiltersExpanded = false;
         DataContext = viewModel;
+        selection = new(MovementsGrid, viewModel, () => viewModel.Rows, row => row.Data.Id, _ => true,
+            row => OpenDetailAsync(row.Data.Id), canInteract: () => !viewModel.IsLoading, noun: "出庫");
+        SelectionToolbar.ObserveSelection(selection, () => selection.SelectedRows.Count > 0 && selection.SelectedRows.All(CanHideRow), () => OutboundService.CanHide && viewModel.CanReload, eligibleConfirm: () => selection.SelectedRows.Count == 1 && CanConfirmRow(selection.SelectedRows[0]), canConfirm: () => OutboundService.CanConfirm && viewModel.CanReload && !isOpeningDetail, grid: MovementsGrid, context: viewModel);
         SelectTab(PendingTab, WarehouseManagementTab.Visible, WarehouseBusinessStatusFilter.Unconfirmed);
         viewModel.Rows.CollectionChanged += (_, e) =>
         {
@@ -61,6 +66,58 @@ public partial class OutboundManagementView : UserControl
     {
         invalidDates.Clear();
         viewModel.ClearConditions();
+    }
+
+
+    private static bool CanConfirmRow(WarehouseMovementRow row) => OutboundService.CanConfirm && row.Data.IsUnconfirmed;
+
+    private async void ConfirmSelected_Click(object sender, RoutedEventArgs e)
+    {
+        if (isOpeningDetail || !viewModel.CanReload || !OutboundService.CanConfirm) return;
+        var selected = selection.SelectedRows;
+        if (!SelectionToolbar.ValidateConfirm("出庫", selected.Count, selected.Count(CanConfirmRow), singleRecord: true)) return;
+        var targetId = selected[0].Data.Id;
+        isOpeningDetail = true;
+        SelectionToolbar.IsEnabled = false;
+        try
+        {
+            var detail = await Task.Run(() => OutboundService.LoadDetail(targetId));
+            if (!IsLoaded || selection.SelectedRows is not [var current] || current.Data.Id != targetId) return;
+            if (detail == null || !(new WarehouseMovementDetailViewModel(detail).CanConfirm))
+            {
+                SelectionToolbar.ValidationText = "対象の出庫の状態または操作権限が変更されました。再読込してください。";
+                return;
+            }
+            var confirmation = new F_WarehouseMovementConfirm(detail);
+            confirmation.Owner = Window.GetWindow(this);
+            if (confirmation.ShowDialog() == true) await viewModel.LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine(ex);
+            F_OrderNotice.Show(Window.GetWindow(this), "出庫を確定できません", "確認情報を読み込めませんでした。接続状態を確認し、再読込してください。", OrderNoticeKind.Error);
+        }
+        finally { isOpeningDetail = false; SelectionToolbar.RefreshActions(); SelectionToolbar.IsEnabled = true; }
+    }
+    private static bool CanHideRow(WarehouseMovementRow row) => OutboundService.CanHide && WarehouseMovementRules.ValidateHide(row.Data.ManagementFlag, row.Data.BusinessState) == null;
+
+    private async void HideSelected_Click(object sender, RoutedEventArgs e)
+    {
+        if (isOpeningDetail || !viewModel.CanReload || !OutboundService.CanHide) return;
+        var selected = selection.SelectedRows;
+        if (!SelectionToolbar.ValidateHide("出庫", selected.Count, selected.Count(CanHideRow))) return;
+        isOpeningDetail = true;
+        try
+        {
+            var attempted = ManagementVisibilityFlow.Show(Window.GetWindow(this), "出庫",
+                selected.ToDictionary(row => row.Data.Id, row => row.Code), async (id, actor, reason) =>
+                {
+                    var result = await Task.Run(() => OutboundService.Hide(actor, id, reason));
+                    return new VisibilityChangeResult(id, result.Succeeded, result.Message);
+                }, "入荷・注文・在庫数量や確定状態を変更しません。履歴管理の「非表示データ」から確認できます。復元操作はありません。", 500);
+            if (attempted) await viewModel.LoadAsync();
+        }
+        finally { isOpeningDetail = false; SelectionToolbar.RefreshActions(); }
     }
     private async void Reload_Click(object sender, RoutedEventArgs e) => await viewModel.LoadAsync();
     private void History_Click(object sender, RoutedEventArgs e)
@@ -161,7 +218,7 @@ public partial class OutboundManagementView : UserControl
             F_OrderNotice.Show(Window.GetWindow(this), "詳細を表示できません",
                 "詳細を読み込めませんでした。データベースの接続状態を確認してください。", OrderNoticeKind.Error);
         }
-        finally { isOpeningDetail = false; }
+        finally { isOpeningDetail = false; SelectionToolbar.RefreshActions(); }
     }
 
     private static T? FindAncestor<T>(DependencyObject? element) where T : DependencyObject

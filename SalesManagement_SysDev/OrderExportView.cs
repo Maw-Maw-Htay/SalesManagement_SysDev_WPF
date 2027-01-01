@@ -106,23 +106,10 @@ public sealed partial class F_OrderManagement
             request.Actor.EnsureCurrent();
             var exportDate = DateTime.Now;
             var extension = OrderExportService.Extension(format);
-            var picker = new SaveFileDialog
-            {
-                Title = "受注データを保存",
-                FileName = $"受注データ_{exportDate:yyyyMMdd}{extension}",
-                Filter = $"{OrderExportService.FormatName(format)} ファイル (*{extension})|*{extension}",
-                DefaultExt = extension,
-                AddExtension = true,
-                CheckPathExists = true,
-                OverwritePrompt = true,
-                ValidateNames = true
-            };
-            var directory = lastExportDirectory ?? ReadExportDirectory();
-            if (directory != null && Path.IsPathFullyQualified(directory)) picker.InitialDirectory = directory;
-            var allowOverwrite = false;
-            picker.FileOk += (_, _) => allowOverwrite = File.Exists(picker.FileName);
-            if (picker.ShowDialog(owner) != true || orderExportDialog != dialog) return;
-            var destination = OrderExportService.ValidatePath(picker.FileName, format);
+            var choice = ManagementExportFiles.ChooseFile(owner, "受注データを保存",
+                $"受注データ_{exportDate:yyyyMMdd}{extension}", format, lastExportDirectory ?? ReadExportDirectory());
+            if (choice == null || orderExportDialog != dialog) return;
+            var (destination, allowOverwrite) = choice.Value;
 
             viewModel.IsExporting = true;
             CloseOrderExportSettings();
@@ -169,19 +156,7 @@ public sealed partial class F_OrderManagement
         }
     }
 
-    private static string ExportErrorMessage(Exception error) => error switch
-    {
-        OrderExportException => error.Message,
-        DirectoryNotFoundException => "保存先のフォルダーが見つかりません。別の保存先を指定してください。",
-        PathTooLongException => "ファイル名または保存先のパスが長すぎます。短い名前を指定してください。",
-        UnauthorizedAccessException or SecurityException => "保存先に書き込めません。既存のファイルを開いている場合は閉じ、保存先の権限を確認してください。",
-        IOException io when (io.HResult & 0xffff) is 32 or 33 => "ファイルを別のアプリで使用しています。閉じてから保存し直してください。",
-        IOException io when (io.HResult & 0xffff) is 39 or 112 => "保存先の空き容量が不足しています。空き容量を確認してください。",
-        IOException io when (io.HResult & 0xffff) is 80 or 183 => "同じ名前のファイルが作成されました。名前を変更するか、保存し直してください。",
-        IOException => "ファイルを書き込めませんでした。保存先とファイルの状態を確認してください。",
-        SqlException => "受注データを取得できませんでした。データベースの接続を確認してください。",
-        _ => "保存処理でエラーが発生しました。表示中の一覧から保存し直してください。"
-    };
+    private static string ExportErrorMessage(Exception error) => ManagementExportFiles.ErrorMessage(error);
 
     private static string? ReadExportDirectory()
     {
@@ -204,7 +179,7 @@ public sealed partial class F_OrderManagement
     private void OpenExportPath(string? path)
     {
         if (path == null) return;
-        try { using var process = Process.Start(new ProcessStartInfo(path) { UseShellExecute = true }); }
+        try { ManagementExportFiles.OpenPath(path); }
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException or IOException or UnauthorizedAccessException)
         {
             Trace.TraceWarning("保存先を開けませんでした: {0}", ex);

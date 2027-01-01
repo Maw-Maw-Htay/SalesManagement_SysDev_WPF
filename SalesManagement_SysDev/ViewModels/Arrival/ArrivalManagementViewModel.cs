@@ -46,6 +46,7 @@ public sealed class ArrivalRow : ViewModelBase
 
 public sealed class ArrivalManagementViewModel : ViewModelBase, IDisposable
 {
+    private readonly Func<ArrivalDirectory> loadDirectory;
     private readonly DispatcherTimer debounce = new() { Interval = TimeSpan.FromMilliseconds(280) };
     private IReadOnlyList<ArrivalRecord> source = [];
     private IReadOnlyList<ArrivalOfficeOption> offices = [];
@@ -112,8 +113,11 @@ public sealed class ArrivalManagementViewModel : ViewModelBase, IDisposable
         _ => TotalCount
     };
 
-    public ArrivalManagementViewModel()
+    public ArrivalManagementViewModel() : this(ArrivalService.Load) { }
+
+    internal ArrivalManagementViewModel(Func<ArrivalDirectory> loadDirectory)
     {
+        this.loadDirectory = loadDirectory;
         debounce.Tick += async (_, _) => { debounce.Stop(); await ApplyFiltersAsync(); };
         _ = LoadAsync();
     }
@@ -125,7 +129,7 @@ public sealed class ArrivalManagementViewModel : ViewModelBase, IDisposable
         Feedback = "入荷一覧を読み込んでいます…";
         try
         {
-            var directory = await Task.Run(ArrivalService.Load);
+            var directory = await Task.Run(loadDirectory);
             if (isDisposed) return;
             source = directory.Arrivals;
             offices = directory.Offices;

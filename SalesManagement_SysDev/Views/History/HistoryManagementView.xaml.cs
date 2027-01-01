@@ -13,6 +13,7 @@ namespace SalesManagement_SysDev;
 
 public partial class HistoryManagementView : UserControl
 {
+    private readonly ManagementSelectionPresenter<HistoryEventRow> selection;
     private ManagementSearchState? searchConditions;
     public RelayCommand SortAscendingCommand { get; }
     public RelayCommand SortDescendingCommand { get; }
@@ -40,6 +41,11 @@ public partial class HistoryManagementView : UserControl
         SortAscendingCommand = new RelayCommand(value => SetHistorySort(value as string, ListSortDirection.Ascending));
         SortDescendingCommand = new RelayCommand(value => SetHistorySort(value as string, ListSortDirection.Descending));
         InitializeComponent();
+        selection = new(HistoryGrid, null, () => HistoryGrid.Items.OfType<HistoryEventRow>().ToArray(),
+            row => (row.SharedEventId.HasValue, row.Module, row.EventId), _ => true,
+            row => { ShowDetails(row); return Task.CompletedTask; }, hasSelectionColumn: false,
+            canInteract: () => CanReadOperationHistory, noun: "操作履歴",
+            changed: selected => TimelineButton.IsEnabled = selected.Count == 1);
         HiddenPanel.OpenOrder = openOrder;
 
         var useEmployeeHistory = startInEmployeeHistory && AppSession.IsAdmin;
@@ -412,21 +418,12 @@ public partial class HistoryManagementView : UserControl
         e.Handled = true;
     }
 
-    private void HistoryGrid_PreviewMouseDoubleClick(object sender, MouseButtonEventArgs e)
-    {
-        if (e.ChangedButton != MouseButton.Left || e.OriginalSource is not DependencyObject source
-            || IsInside<ButtonBase>(source)
-            || ItemsControl.ContainerFromElement(HistoryGrid, source) is not DataGridRow { Item: HistoryEventRow row }) return;
-        e.Handled = true;
-        ShowDetails(row);
-    }
-
     private void HistoryGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
-    { if (TimelineButton != null) TimelineButton.IsEnabled = HistoryGrid.SelectedItem is HistoryEventRow; }
+    { if (TimelineButton != null) TimelineButton.IsEnabled = HistoryGrid.SelectedItems.Count == 1; }
 
     private void Timeline_Click(object sender, RoutedEventArgs e)
     {
-        if (CanReadOperationHistory && HistoryGrid.SelectedItem is HistoryEventRow row && Window.GetWindow(this) is { } owner)
+        if (CanReadOperationHistory && HistoryGrid.SelectedItems.Count == 1 && HistoryGrid.SelectedItem is HistoryEventRow row && Window.GetWindow(this) is { } owner)
             new HistoryTimelineWindow(owner, row, ShowDetails).ShowDialog();
     }
 

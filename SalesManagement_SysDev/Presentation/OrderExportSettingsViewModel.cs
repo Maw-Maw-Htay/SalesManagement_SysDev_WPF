@@ -1,6 +1,6 @@
 namespace SalesManagement_SysDev;
 
-internal sealed class OrderExportSettingsViewModel(OrderStatusTab tab, int selectedCount, OrderExportScope scope) : ViewModelBase
+internal sealed class OrderExportSettingsViewModel(OrderStatusTab tab, int selectedCount, OrderExportScope scope) : ManagementExportSettings
 {
     private int selectionCount = selectedCount;
     private OrderExportCounts? counts;
@@ -11,7 +11,7 @@ internal sealed class OrderExportSettingsViewModel(OrderStatusTab tab, int selec
     private bool isChoosingFile;
     private OrderExportScope selectedScope = scope;
 
-    public OrderExportScope Scope
+    public override OrderExportScope Scope
     {
         get => selectedScope;
         set
@@ -22,10 +22,16 @@ internal sealed class OrderExportSettingsViewModel(OrderStatusTab tab, int selec
         }
     }
 
-    public bool CanSelectSelected => selectionCount > 0;
+    public override string FirstContentLabel => "受注一覧のみ";
+    public override string SecondContentLabel => "受注明細のみ（商品別）";
+    public override string FormatHint => "CSVでは一覧か明細のどちらか一方を保存できます。";
+    public override bool ShowFormatHint => !CanCombine;
+    public override string AllScopeLabel => AllOrdersLabel;
+    public override bool CanSelectAllRecords => CanSelectAllOrders;
+    public override bool CanSelectSelected => selectionCount > 0;
     public bool CanSelectAllOrders => tab != OrderStatusTab.Draft;
 
-    public OrderExportFormat Format
+    public override OrderExportFormat Format
     {
         get => format;
         set
@@ -33,12 +39,13 @@ internal sealed class OrderExportSettingsViewModel(OrderStatusTab tab, int selec
             if (!Set(ref format, value)) return;
             if (!CanCombine && Content == OrderExportContent.Combined) Content = OrderExportContent.List;
             Notify(nameof(CanCombine));
+            Notify(nameof(ShowFormatHint));
             Notify(nameof(CombinedLabel));
             UpdatePreview();
         }
     }
 
-    public OrderExportContent Content
+    public override OrderExportContent Content
     {
         get => content;
         set
@@ -48,31 +55,31 @@ internal sealed class OrderExportSettingsViewModel(OrderStatusTab tab, int selec
         }
     }
 
-    public bool IsChoosingFile
+    public override bool IsChoosingFile
     {
         get => isChoosingFile;
         set { if (Set(ref isChoosingFile, value)) Notify(nameof(CanSave)); }
     }
 
-    public string? Error
+    public override string? Error
     {
         get => error;
         set { if (Set(ref error, value)) Notify(nameof(HasError)); }
     }
 
-    public bool HasError => Error != null;
-    public bool CanCombine => Format != OrderExportFormat.Csv;
-    public bool CanSave => counts != null && SelectedScopeCount > 0 && !IsChoosingFile;
-    public string SelectedLabel => $"選択した{(tab == OrderStatusTab.Draft ? "下書き" : "受注")}のみ（{selectionCount:N0}件）";
-    public string SearchResultsLabel => $"現在の検索結果すべて（{counts?.SearchResults ?? 0:N0}件）";
+    public override bool HasError => Error != null;
+    public override bool CanCombine => Format != OrderExportFormat.Csv;
+    public override bool CanSave => counts != null && SelectedScopeCount > 0 && !IsChoosingFile;
+    public override string SelectedLabel => $"選択した{(tab == OrderStatusTab.Draft ? "下書き" : "受注")}のみ（{selectionCount:N0}件）";
+    public override string SearchResultsLabel => $"現在の検索結果すべて（{counts?.SearchResults ?? 0:N0}件）";
     public string AllOrdersLabel => $"すべての受注（{counts?.AllOrders ?? 0:N0}件）";
-    public string? TabHint => tab switch
+    public override string? TabHint => tab switch
     {
         OrderStatusTab.Draft => "選択行と検索結果は下書きが対象です。",
         OrderStatusTab.Hidden => "選択行と検索結果は非表示の受注が対象です。",
         _ => null
     };
-    public string CombinedLabel => Format == OrderExportFormat.Excel ? "受注一覧 ＋ 受注明細（2シート）" : "受注一覧 ＋ 受注明細";
+    public override string CombinedLabel => Format == OrderExportFormat.Excel ? "受注一覧 ＋ 受注明細（2シート）" : "受注一覧 ＋ 受注明細";
 
     private string SelectedSubject => tab == OrderStatusTab.Draft ? "選択した下書き" : "選択した受注";
     private int SelectedScopeCount => Scope switch
@@ -83,7 +90,7 @@ internal sealed class OrderExportSettingsViewModel(OrderStatusTab tab, int selec
         _ => 0
     };
 
-    public string Preview
+    public override string Preview
     {
         get
         {
@@ -119,6 +126,7 @@ internal sealed class OrderExportSettingsViewModel(OrderStatusTab tab, int selec
         counts = value;
         Notify(nameof(SearchResultsLabel));
         Notify(nameof(AllOrdersLabel));
+        Notify(nameof(AllScopeLabel));
         UpdatePreview();
     }
 
@@ -127,6 +135,7 @@ internal sealed class OrderExportSettingsViewModel(OrderStatusTab tab, int selec
         Error = message;
         Notify(nameof(SearchResultsLabel));
         Notify(nameof(AllOrdersLabel));
+        Notify(nameof(AllScopeLabel));
         UpdatePreview();
     }
 

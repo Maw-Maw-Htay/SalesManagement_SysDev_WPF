@@ -8,7 +8,7 @@
             <ResourceDictionary.MergedDictionaries>
                 <ResourceDictionary Source="/SalesManagement_SysDev;component/Resources/OrderManagement.xaml" />
                 <ResourceDictionary Source="/SalesManagement_SysDev;component/Resources/Issue45Buttons.xaml" />
-                <ResourceDictionary Source="/SalesManagement_SysDev;component/Resources/OrderList.xaml" />
+                <ResourceDictionary Source="/SalesManagement_SysDev;component/Resources/OrderList.xaml" /><ResourceDictionary Source="/SalesManagement_SysDev;component/Resources/ManagementSelection.xaml" />
                 <ResourceDictionary Source="/SalesManagement_SysDev;component/Resources/PurchaseStatus.xaml" />
             </ResourceDictionary.MergedDictionaries>
             <Style x:Key="PurchaseCell" TargetType="TextBlock" BasedOn="{StaticResource TableText}">
@@ -228,7 +228,7 @@
             </Menu>
             <WrapPanel x:Name="StatusActions" Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center">
 
-                <Button Content="発注書出力" Click="Print_Click" ToolTip="一覧で1件選択して発注書を表示">
+                <Button Content="発注書出力" IsEnabled="{Binding ElementName=OrdersGrid, Path=(local:ManagementSelection.Context).HasSingleSelection}" Click="Print_Click" ToolTip="一覧で1件選択して発注書を表示">
                     <Button.Style><Style TargetType="Button" BasedOn="{StaticResource PurchaseButton}">
                         <Style.Triggers><DataTrigger Binding="{Binding SelectedItem, ElementName=OrdersGrid}" Value="{x:Null}"><Setter Property="IsEnabled" Value="False" /></DataTrigger></Style.Triggers>
                     </Style></Button.Style>
@@ -240,41 +240,25 @@
         <Border x:Name="OfficialListCard" Grid.Row="4" Style="{StaticResource ManagementListCard}">
             <Grid>
                 <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
-                <DockPanel Margin="2,0,2,6">
-                    <WrapPanel DockPanel.Dock="Right" HorizontalAlignment="Right">
-                        <TextBlock Text="{Binding SelectionText}" Foreground="{StaticResource OrderSecondaryText}" VerticalAlignment="Center" FontSize="12" />
-                        <Button Content="選択を確定" Click="ConfirmSelected_Click" Style="{StaticResource PurchaseButton}" Height="34"
-                                Background="{StaticResource ThemeOrderEntryNavy}" Foreground="White" BorderBrush="{StaticResource ThemeOrderEntryNavy}"
-                                Visibility="{Binding IsChecked, ElementName=UnconfirmedTab, Converter={StaticResource OrderBooleanVisibility}}">
-                            <Button.ContentTemplate><DataTemplate><StackPanel Orientation="Horizontal">
-                                <local:LucideIcon Data="{StaticResource IconCheck}" Stroke="White" Width="14" Height="14" Margin="0,0,5,0" />
-                                <TextBlock Text="{Binding}" />
-                            </StackPanel></DataTemplate></Button.ContentTemplate>
-                        </Button>
-                        <Button Content="選択を非表示" Click="HideSelected_Click" Height="34"
-                                Visibility="{Binding IsChecked, ElementName=UnconfirmedTab, Converter={StaticResource OrderBooleanVisibility}}">
-                            <Button.Style><Style TargetType="Button" BasedOn="{StaticResource PurchaseButton}">
-                                <Setter Property="Foreground" Value="{StaticResource OrderDanger}" />
-                                <Setter Property="BorderBrush" Value="{StaticResource OrderDanger}" />
-                                <Setter Property="Background" Value="{StaticResource ThemeSurface}" />
-                            </Style></Button.Style>
-                            <Button.ContentTemplate><DataTemplate><StackPanel Orientation="Horizontal">
-                                <local:LucideIcon Data="{StaticResource IconEyeOff}" Stroke="{StaticResource OrderDanger}" Width="14" Height="14" Margin="0,0,5,0" />
-                                <TextBlock Text="{Binding}" />
-                            </StackPanel></DataTemplate></Button.ContentTemplate>
-                        </Button>
-                    </WrapPanel>
-                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                        <TextBlock Text="発注一覧"  Style="{StaticResource ManagementListTitle}" />
-                        <TextBlock Text="{Binding CountText}"  Style="{StaticResource ManagementListCount}" />
-                    </StackPanel>
-                </DockPanel>
+                <local:ManagementSelectionToolbar x:Name="SelectionToolbar" Margin="0,0,0,6">
+                    <local:ManagementSelectionToolbar.TitleContent>
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock Text="発注一覧" Style="{StaticResource ManagementListTitle}"/>
+                            <TextBlock Text="{Binding CountText}" Style="{StaticResource ManagementListCount}"/>
+                        </StackPanel>
+                    </local:ManagementSelectionToolbar.TitleContent>
+                    <local:ManagementSelectionToolbar.SelectionContent>
+                        <local:ManagementSelectionSummary DataContext="{Binding ElementName=OrdersGrid, Path=(local:ManagementSelection.Context)}" Visibility="{Binding HasSelection, Converter={StaticResource OrderBooleanVisibility}}" VerticalAlignment="Center"/>
+                    </local:ManagementSelectionToolbar.SelectionContent>
+                    <local:ManagementSelectionToolbar.ActionsContent>
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                            <Button Content="選択を非表示" Tag="{StaticResource IconEyeOff}" Click="HideSelected_Click" Style="{StaticResource ManagementHideSelectionButton}" Height="36" IsEnabled="{Binding CanReload}"/>
+                            <Button Content="選択を確定" Click="ConfirmSelected_Click" Height="36" IsEnabled="{Binding CanBulkConfirm}" Visibility="{Binding IsChecked, ElementName=UnconfirmedTab, Converter={StaticResource OrderBooleanVisibility}}" Style="{StaticResource ManagementConfirmSelectionButton}" Tag="{StaticResource IconCheck}"/>
+                        </StackPanel>
+                    </local:ManagementSelectionToolbar.ActionsContent>
+                </local:ManagementSelectionToolbar>
                 <StackPanel Grid.Row="1" Margin="2,0">
-                    <TextBlock x:Name="SelectionError" Foreground="{StaticResource OrderDanger}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite">
-                        <TextBlock.Style><Style TargetType="TextBlock"><Style.Triggers>
-                            <Trigger Property="Text" Value=""><Setter Property="Visibility" Value="Collapsed" /></Trigger>
-                        </Style.Triggers></Style></TextBlock.Style>
-                    </TextBlock>
+
                     <TextBlock Text="{Binding Feedback}" Foreground="{StaticResource OrderSecondaryText}" TextWrapping="Wrap">
                         <TextBlock.Style><Style TargetType="TextBlock"><Style.Triggers><DataTrigger Binding="{Binding Feedback}" Value="">
                             <Setter Property="Visibility" Value="Collapsed" />
@@ -284,9 +268,9 @@
                                Visibility="{Binding ShowSearchError, Converter={StaticResource OrderBooleanVisibility}}" />
                 </StackPanel>
                 <DataGrid x:Name="OrdersGrid" Grid.Row="2" ItemsSource="{Binding Rows}" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" CanUserDeleteRows="False"
-                          SelectionMode="Single" HeadersVisibility="Column" FrozenColumnCount="2" VirtualizingPanel.VirtualizationMode="Recycling"
+                          SelectionMode="Extended" HeadersVisibility="Column" FrozenColumnCount="2" VirtualizingPanel.VirtualizationMode="Recycling"
                           RowHeight="40" ColumnHeaderHeight="36" AlternatingRowBackground="{StaticResource ThemeSubtle}"
-                          Sorting="OrdersGrid_Sorting" MouseDoubleClick="OrdersGrid_MouseDoubleClick" Style="{StaticResource ManagementListGrid}">
+                          Sorting="OrdersGrid_Sorting" Style="{StaticResource ManagementListGrid}">
                     <DataGrid.Columns>
                         <DataGridTemplateColumn Header="表示中の発注を選択" Width="42" CanUserResize="False" CanUserSort="False">
                             <DataGridTemplateColumn.HeaderTemplate>
@@ -349,11 +333,13 @@
             <Grid>
                 <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
                 <StackPanel Margin="2,0,2,8">
-                    <TextBlock Text="発注の下書き" Style="{StaticResource ManagementListTitle}" />
+                    <WrapPanel VerticalAlignment="Center"><TextBlock Text="発注下書き一覧" Style="{StaticResource ManagementListTitle}" />
+                        <local:ManagementSelectionSummary DataContext="{Binding ElementName=DraftsGrid, Path=(local:ManagementSelection.Context)}"
+                            Visibility="{Binding HasSelection, Converter={StaticResource OrderBooleanVisibility}}" VerticalAlignment="Center" /></WrapPanel>
                     <TextBlock Text="この端末に保存した自分の下書きです。" Foreground="{StaticResource OrderSecondaryText}" FontSize="12" Margin="0,4,0,0" />
                 </StackPanel>
                 <DataGrid x:Name="DraftsGrid" Grid.Row="1" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
-                          HeadersVisibility="Column" SelectionMode="Single" MouseDoubleClick="DraftsGrid_MouseDoubleClick"
+                          HeadersVisibility="Column" SelectionMode="Extended"
                           Style="{StaticResource ManagementListGrid}">
                     <DataGrid.Columns>
                         <DataGridTextColumn Header="仕入先" Binding="{Binding Supplier}" Width="*" MinWidth="120" ElementStyle="{StaticResource TableText}" />

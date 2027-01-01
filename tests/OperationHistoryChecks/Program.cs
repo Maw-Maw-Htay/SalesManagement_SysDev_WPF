@@ -1,4 +1,4 @@
-﻿using System.Data;
+using System.Data;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using SalesManagement_SysDev;
@@ -169,6 +169,15 @@ try
     Check(BusinessService.ConfirmArrival(arrivalId, admin.EmId, out var arrivalMessage), arrivalMessage);
     var shipmentId = db.TShipments.Where(x => x.OrId == orderId).Select(x => x.ShId).Single();
     Check(BusinessService.ConfirmShipment(shipmentId, admin.EmId, out var shipmentMessage), shipmentMessage);
+
+    var expectedOrderNumber = $"ORD-{orderId:000000}";
+    var businessArrival = (await BusinessHistoryService.ReadAsync("入荷管理")).Single(x => x.Id == arrivalId);
+    var businessShipment = (await BusinessHistoryService.ReadAsync("出荷管理")).Single(x => x.Id == shipmentId);
+    var businessSale = (await BusinessHistoryService.ReadAsync("売上管理"))
+        .Single(x => x.Id == db.TSales.Where(sale => sale.OrId == orderId).Select(sale => sale.SaId).Single());
+    Check(new[] { businessArrival, businessShipment, businessSale }.All(x =>
+        x.RelatedNumber == expectedOrderNumber && x.DocumentEmployee == admin.EmName),
+        "business history reports the stored sales-order foreign key and document employee for arrival, shipment and sales");
     var sale = db.TSales.AsNoTracking().Single(x => x.OrId == orderId);
 
     var adminPage = await HistoryManagementService.ReadAsync(db, new() { PageSize = 100 });
@@ -225,6 +234,13 @@ try
     var newSale = SalesService.Hide(admin.EmId, sale.SaId, "sale test");
     Check(newSale.Succeeded, newSale.Message);
     Check(db.OperationHistories.Any(x => x.ModuleCode == "sales" && x.OperationCode == "hide"), "sales hide is recorded");
+    var hiddenSale = (await HiddenHistoryService.ReadAsync("売上管理", "sale test")).Single(row => row.Id == sale.SaId);
+    Check(hiddenSale.ActorId == admin.EmId && hiddenSale.ActorName == admin.EmName && hiddenSale.OfficeName == admin.So.SoName
+        && hiddenSale.HiddenAt.HasValue && hiddenSale.Reason == "sale test", "hidden sales display the shared hide event actor, office, date and reason");
+    AppSession.Employee = otherSales;
+    Check(!(await HiddenHistoryService.ReadAsync("売上管理")).Any(row => row.Id == sale.SaId),
+        "hidden sales do not cross sales-office scope");
+    AppSession.Employee = admin;
 
     // Take failures through the actual service transaction after legacy and business rows were staged.
     var ordersBefore = db.TOrders.Count();
@@ -268,6 +284,39 @@ try
         && adjustmentEvent.BeforeJson!.Contains($"\"StQuantity\":{stock.StQuantity}")
         && adjustmentEvent.AfterJson!.Contains($"\"StQuantity\":{stock.StQuantity + 1}"),
         "manual stock adjustment retains actor, scope, approver, reason and quantity snapshots");
+    var settingsSnapshot = InventoryService.LoadReorderAsync(product.PrId).GetAwaiter().GetResult();
+    var fixedPolicy = new InventoryReorderPolicy(InventoryReorderMode.FixedQuantity, 0, 23, null, null, null);
+    var fixedSave = InventoryService.SaveReorderAsync(product.PrId, settingsSnapshot.Version, fixedPolicy).GetAwaiter().GetResult();
+    Check(fixedSave.Succeeded, "fixed reorder policy uses the existing persistence service");
+    var fixedReload = InventoryService.LoadReorderAsync(product.PrId).GetAwaiter().GetResult();
+    Check(fixedReload.Policy == fixedPolicy && fixedReload.Version != null,
+        "fixed reorder point and quantity survive a database reload");
+    var periodicPolicy = new InventoryReorderPolicy(InventoryReorderMode.Periodic, null, null, 14, 80, DateTime.Today.AddDays(14));
+    var periodicSave = InventoryService.SaveReorderAsync(product.PrId, fixedReload.Version, periodicPolicy).GetAwaiter().GetResult();
+    Check(periodicSave.Succeeded, "periodic reorder policy uses the existing concurrency version");
+    var periodicReload = InventoryService.LoadReorderAsync(product.PrId).GetAwaiter().GetResult();
+    Check(periodicReload.Policy == periodicPolicy, "periodic days, target quantity and next order date survive a database reload");
+    var afterSettings = db.TStocks.AsNoTracking().Single(x => x.StId == stock.StId);
+    Check(afterSettings.StQuantity == stock.StQuantity + 1 && afterSettings.StFlag == stock.StFlag,
+        "reorder settings do not change inventory quantities or visibility");
+    await InventoryUxQueryChecks.RunAsync(db, admin, product);
+    await InventoryDetailHistoryChecks.RunAsync(db, admin, logistics, sales, product, chumon.ChId, receiptId);
+    await InventoryReportQueryChecks.RunAsync(db, admin, logistics, sales, product);
+    AppSession.Employee = admin;
+    foreach (var module in HiddenHistoryService.GetModules("管理者"))
+    {
+        var hiddenRows = await HiddenHistoryService.ReadAsync(module);
+        Check(hiddenRows.All(row => row.Module == module), $"hidden-data query maps records for {module}");
+    }
+    var recordedModules = await db.OperationHistories
+        .Where(x => x.ActorEmployeeId == admin.EmId && x.ActorOfficeId == admin.SoId
+            && x.ActorName == admin.EmName && x.ActorOfficeName == admin.So.SoName)
+        .Select(x => x.ModuleCode).Distinct().ToArrayAsync();
+    Check(recordedModules.Length == 12, "all 12 modules retain the actual actor and actor office in shared audit snapshots");
+    var populatedEventIds = await db.OperationHistories.OrderBy(x => x.Id).Select(x => x.Id).ToArrayAsync();
+    RunScript(db, "PrepareOperationHistory.sql");
+    Check(populatedEventIds.SequenceEqual(await db.OperationHistories.OrderBy(x => x.Id).Select(x => x.Id).ToArrayAsync()),
+        "rerunning the migration preserves all populated shared audit event IDs");
     Console.WriteLine("Operation history integration checks passed.");
 }
 finally

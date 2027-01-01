@@ -12,29 +12,26 @@ namespace SalesManagement_SysDev;
 
 public partial class SalesManagementView : UserControl
 {
+    private readonly ManagementSelectionPresenter<SalesRow> selection;
+
     private void BusinessHistory_Click(object sender, RoutedEventArgs e) => BusinessHistoryWindow.OpenFor(this, "売上管理");
 
     private SalesManagementViewModel ViewModel => (SalesManagementViewModel)DataContext;
 
-    public SalesManagementView()
+    public SalesManagementView() : this(new SalesManagementViewModel()) { }
+
+    internal SalesManagementView(SalesManagementViewModel model)
     {
         InitializeComponent();
-        DataContext = new SalesManagementViewModel();
+        DataContext = model;
+        selection = new(SalesGrid, ViewModel, () => ViewModel.Rows, row => row.Data.Id, row => row.IsSelectable,
+            row => { OpenDetail(row); return Task.CompletedTask; }, selected: row => row.IsSelected, setSelected: (row, value) => row.IsSelected = value,
+            clear: ViewModel.ClearSelection, totalCount: () => ViewModel.SelectedCount, canInteract: () => ViewModel.CanReload, noun: "売上");
+        SelectionToolbar.ObserveSelection(selection, () => ViewModel.CanHideSelected, () => ViewModel.CanHideSales && ViewModel.CanReload, grid: SalesGrid, context: ViewModel);
         ViewModel.IsFiltersExpanded = false;
         SalesGrid.Columns[0].Visibility = ViewModel.CanHideSales ? Visibility.Visible : Visibility.Collapsed;
-        UpdateTabs(SalesStatusTab.Visible);
         AnalyticsScreen.BackRequested += (_, _) => ShowSalesList();
         Unloaded += (_, _) => ViewModel.Dispose();
-    }
-
-    private void AllTab_Click(object sender, RoutedEventArgs e) => SetTab(SalesStatusTab.All);
-    private void VisibleTab_Click(object sender, RoutedEventArgs e) => SetTab(SalesStatusTab.Visible);
-    private void SetTab(SalesStatusTab tab) { ViewModel.SelectTab(tab); UpdateTabs(tab); }
-
-    private void UpdateTabs(SalesStatusTab active)
-    {
-        AllTab.IsChecked = active == SalesStatusTab.All;
-        VisibleTab.IsChecked = active == SalesStatusTab.Visible;
     }
 
     private void ClearQuickSearch_Click(object sender, RoutedEventArgs e) { ViewModel.Keyword = ""; QuickSearch.Focus(); }
@@ -104,17 +101,6 @@ public partial class SalesManagementView : UserControl
         }
     }
 
-    private void ListHeader_SizeChanged(object sender, SizeChangedEventArgs e)
-    {
-        var wrapActions = e.NewSize.Width < 760;
-        Grid.SetRow(BulkActions, wrapActions ? 1 : 0);
-        Grid.SetColumn(BulkActions, wrapActions ? 0 : 1);
-        Grid.SetColumnSpan(BulkActions, wrapActions ? 2 : 1);
-        Grid.SetRow(ListHint, wrapActions ? 2 : 1);
-        BulkActions.Margin = new Thickness(0, wrapActions ? 8 : 0, 0, 0);
-        ListHint.Margin = new Thickness(0, wrapActions ? 4 : 6, 0, 0);
-    }
-
     private void OpenDetail_Click(object sender, RoutedEventArgs e)
     {
         if ((sender as FrameworkElement)?.DataContext is SalesRow row) OpenDetail(row);
@@ -149,18 +135,21 @@ public partial class SalesManagementView : UserControl
 
     private async void HideSelected_Click(object sender, RoutedEventArgs e)
     {
+        if (!ViewModel.CanHideSales || !ViewModel.CanReload) return;
+        if (!SelectionToolbar.ValidateHide("売上", ViewModel.SelectedCount, ViewModel.Rows.Count(row => row.IsSelected && row.IsSelectable), singleRecord: true)) return;
         if (ViewModel.SelectedRow is { } row) await HideRowAsync(row);
     }
 
     private async Task HideRowAsync(SalesRow row)
     {
-        if (!ViewModel.CanHideSales || row.Data.ManagementFlag != SalesService.ActiveFlag) return;
+        if (!ViewModel.CanHideSales || !ViewModel.CanReload || !ViewModel.Rows.Contains(row) || row.Data.ManagementFlag != SalesService.ActiveFlag) return;
         ViewModel.SelectOnly(row);
-        var dialog = new F_SaleHide(row.Data, Window.GetWindow(this));
-        if (dialog.ShowDialog() != true) return;
-        var result = await ViewModel.HideAsync(row, dialog.Reason);
-        F_OrderNotice.Show(Window.GetWindow(this), result.Succeeded ? "売上非表示完了" : "売上非表示の結果",
-            result.Message, result.Succeeded ? OrderNoticeKind.Success : OrderNoticeKind.Warning);
+        var attempted = ManagementVisibilityFlow.Show(Window.GetWindow(this), "売上", new Dictionary<int, string> { [row.Data.Id] = row.Code }, async (id, actor, reason) =>
+        {
+            var result = await Task.Run(() => SalesService.Hide(actor, id, reason));
+            return new VisibilityChangeResult(id, result.Succeeded, result.Message);
+        }, "売上を非表示にします。受注・出荷・在庫数量や確定状態を変更しません。履歴管理の「非表示データ」から確認できます。復元操作はありません。", 500);
+        if (attempted) await ViewModel.LoadAsync();
     }
 
     private static bool IsInsideActionControl(DependencyObject? node)

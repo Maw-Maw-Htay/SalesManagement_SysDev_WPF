@@ -7,12 +7,6 @@ using Microsoft.EntityFrameworkCore;
 
 namespace SalesManagement_SysDev;
 
-internal enum OrderExportFormat { Excel, Pdf, Csv }
-internal enum OrderExportScope { Selected, SearchResults, AllOrders }
-internal enum OrderExportContent { List, Details, Combined }
-
-internal sealed class OrderExportException(string message) : Exception(message);
-
 internal sealed record OrderExportRow(int? OrderId, DateTime? OrderDate, DateTime? DeliveryDate, string CustomerName,
     int LineCount, string EmployeeName, string OfficeName, decimal Subtotal, string Status)
 {
@@ -100,25 +94,9 @@ internal static class OrderExportService
     internal static IReadOnlyList<string> DetailHeaders { get; } =
         ["受注番号", "受注日", "顧客名", "商品コード", "商品名", "数量", "販売単価", "小計"];
 
-    internal static string Extension(OrderExportFormat format) => format switch
-    {
-        OrderExportFormat.Excel => ".xlsx",
-        OrderExportFormat.Pdf => ".pdf",
-        OrderExportFormat.Csv => ".csv",
-        _ => throw new OrderExportException("Excel、PDF、CSV のいずれかを選んでください。")
-    };
-
-    internal static string FormatName(OrderExportFormat format) => format == OrderExportFormat.Excel ? "Excel" : format.ToString().ToUpperInvariant();
-
-    internal static string ValidatePath(string path, OrderExportFormat format)
-    {
-        var extension = Extension(format);
-        if (!Path.IsPathFullyQualified(path) || Path.GetFileName(path).IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
-            throw new OrderExportException("有効な保存場所とファイル名を指定してください。");
-        if (!string.Equals(extension, Path.GetExtension(path), StringComparison.OrdinalIgnoreCase))
-            throw new OrderExportException($"選択した形式の拡張子（{extension}）をファイル名に指定してください。");
-        return Path.GetFullPath(path);
-    }
+    internal static string Extension(OrderExportFormat format) => ManagementExportFiles.Extension(format);
+    internal static string FormatName(OrderExportFormat format) => ManagementExportFiles.FormatName(format);
+    internal static string ValidatePath(string path, OrderExportFormat format) => ManagementExportFiles.ValidatePath(path, format);
 
     internal static void ValidateSettings(OrderExportRequest request, OrderExportFormat format, OrderExportContent content)
     {
@@ -206,36 +184,8 @@ internal static class OrderExportService
         }
     }
 
-    internal static async Task WriteAtomicallyAsync(string destination, bool overwrite, Func<Stream, Task> write,
-        Action beforeCommit, CancellationToken token)
-    {
-        token.ThrowIfCancellationRequested();
-        var temporary = Path.Combine(Path.GetDirectoryName(destination)!, $".{Guid.NewGuid():N}.tmp");
-        var created = false;
-        try
-        {
-            await using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None, 65536,
-                FileOptions.Asynchronous | FileOptions.SequentialScan))
-            {
-                created = true;
-                await write(stream).ConfigureAwait(false);
-                await stream.FlushAsync(token).ConfigureAwait(false);
-            }
-            beforeCommit();
-            token.ThrowIfCancellationRequested();
-            File.Move(temporary, destination, overwrite);
-            created = false;
-        }
-        finally
-        {
-            if (created)
-            {
-                try { File.Delete(temporary); }
-                catch (IOException) { }
-                catch (UnauthorizedAccessException) { }
-            }
-        }
-    }
+    internal static Task WriteAtomicallyAsync(string destination, bool overwrite, Func<Stream, Task> write,
+        Action beforeCommit, CancellationToken token) => ManagementExportFiles.WriteAtomicallyAsync(destination, overwrite, write, beforeCommit, token);
 
     internal static async Task WriteAsync(Stream stream, OrderExportFormat format, IAsyncEnumerable<OrderExportRow> rows,
         DateTime exportDate, CancellationToken token, OrderExportContent content = OrderExportContent.List, string scopeLabel = "すべての受注")
@@ -300,32 +250,23 @@ internal static class OrderExportService
             yield return JsonSerializer.Deserialize<OrderExportRow>(line, CacheJson)!;
     }
 
-    private static async Task WriteCsvAsync(Stream stream, IAsyncEnumerable<OrderExportRow> rows, bool details, CancellationToken token)
+    private static Task WriteCsvAsync(Stream stream, IAsyncEnumerable<OrderExportRow> rows, bool details, CancellationToken token) =>
+        ManagementExportFiles.WriteCsvAsync(stream, details ? DetailHeaders : Headers, CsvRows(rows, details, token), token);
+
+    private static async IAsyncEnumerable<ReportCell[]> CsvRows(IAsyncEnumerable<OrderExportRow> rows, bool details,
+        [EnumeratorCancellation] CancellationToken token)
     {
-        await using var writer = new StreamWriter(stream, new UTF8Encoding(encoderShouldEmitUTF8Identifier: true), 8192, leaveOpen: true);
-        await writer.WriteLineAsync(string.Join(",", details ? DetailHeaders : Headers).AsMemory(), token).ConfigureAwait(false);
         await foreach (var row in rows.WithCancellation(token).ConfigureAwait(false))
         {
-            var number = SpreadsheetCsv.EscapeText(row.Number);
-            var customer = SpreadsheetCsv.EscapeText(row.Customer);
+            ReportCell Text(string value) => new(value);
             if (details)
             {
                 foreach (var item in row.Lines)
-                {
-                    var line = string.Join(",", number, row.OrderDateText, customer, SpreadsheetCsv.EscapeText(item.ProductCode),
-                        SpreadsheetCsv.EscapeText(item.ProductName), item.Quantity.ToString(CultureInfo.InvariantCulture),
-                        item.UnitPrice?.ToString(CultureInfo.InvariantCulture) ?? "", item.Subtotal.ToString(CultureInfo.InvariantCulture));
-                    await writer.WriteLineAsync(line.AsMemory(), token).ConfigureAwait(false);
-                }
+                    yield return [Text(row.Number), new ReportCell(row.OrderDateText, QuoteText: false), Text(row.Customer), Text(item.ProductCode), Text(item.ProductName),
+                        ReportCell.Numeric(item.Quantity), item.UnitPrice is decimal price ? ReportCell.Numeric(price) : Text(""), ReportCell.Numeric(item.Subtotal)];
             }
-            else
-            {
-                var line = string.Join(",", number, row.OrderDateText, row.DeliveryDateText, SpreadsheetCsv.EscapeText(row.CustomerCode),
-                    customer, row.LineCount.ToString(CultureInfo.InvariantCulture), SpreadsheetCsv.EscapeText(row.EmployeeName),
-                    SpreadsheetCsv.EscapeText(row.Office), row.Total.ToString(CultureInfo.InvariantCulture), SpreadsheetCsv.EscapeText(row.Status));
-                await writer.WriteLineAsync(line.AsMemory(), token).ConfigureAwait(false);
-            }
+            else yield return [Text(row.Number), new ReportCell(row.OrderDateText, QuoteText: false), new ReportCell(row.DeliveryDateText, QuoteText: false), Text(row.CustomerCode), Text(row.Customer),
+                ReportCell.Numeric(row.LineCount), Text(row.EmployeeName), Text(row.Office), ReportCell.Numeric(row.Total), Text(row.Status)];
         }
-        await writer.FlushAsync(token).ConfigureAwait(false);
     }
 }

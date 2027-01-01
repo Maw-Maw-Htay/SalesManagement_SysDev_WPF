@@ -75,7 +75,7 @@ public sealed partial class PurchaseOrderManagementViewModel : ViewModelBase, ID
     private IReadOnlyList<PurchaseMakerOption> makers = [];
     private IReadOnlyList<PurchaseEmployeeOption> employees = [];
     private PurchaseOrderSummary summary = new(0, 0, 0);
-    private PurchaseManagementTab activeTab = PurchaseOrderService.CanViewHidden ? PurchaseManagementTab.Visible : PurchaseManagementTab.All;
+    private PurchaseManagementTab activeTab = PurchaseManagementTab.Unconfirmed;
     private PurchaseProgressFilter selectedProgress;
     private PurchaseOrderRow? selectedRow;
     private string keyword = "", orderCode = "", productFilter = "", feedback = "", searchError = "", dateInputError = "";
@@ -123,6 +123,12 @@ public sealed partial class PurchaseOrderManagementViewModel : ViewModelBase, ID
     public bool CanHide => PurchaseOrderService.CanHide && CanOperateOnSelectedOrder;
     public bool CanConfirmSelected => PurchaseOrderService.CanView && CanOperateOnSelectedOrder
         && SelectedRow?.Data is { WarehouseFlag: 0, HasLinkedReceipt: false };
+    public bool CanRequestConfirm => !IsLoading && !IsBusy && !searchPending && PurchaseOrderService.CanView && ActiveTab is PurchaseManagementTab.All or PurchaseManagementTab.Visible or PurchaseManagementTab.Unconfirmed;
+    public bool CanBulkConfirm => CanRequestConfirm
+        && Rows.Any(row => row.IsSelected && row.IsSelectable && row.Data.IsUnconfirmed);
+    public bool CanRequestHide => !IsLoading && !IsBusy && !searchPending && PurchaseOrderService.CanHide;
+    public bool CanBulkHide => CanRequestHide
+        && Rows.Any(row => row.IsSelected && row.IsSelectable);
     public bool CanClearSelection => SelectedRow != null;
     public string SelectionText => SelectedRow == null ? "選択なし" : $"選択 {Rows.Count(x => x.IsSelected):N0} 件";
     public bool? PageSelection => !Rows.Any(x => x.IsSelected) ? false
@@ -405,6 +411,7 @@ public sealed partial class PurchaseOrderManagementViewModel : ViewModelBase, ID
         Notify(nameof(Page)); Notify(nameof(PageCount)); Notify(nameof(PageText));
         Notify(nameof(CanNext)); Notify(nameof(CanPrevious)); Notify(nameof(CanExport));
         Notify(nameof(CanHide)); Notify(nameof(CanConfirmSelected));
+        Notify(nameof(CanRequestHide)); Notify(nameof(CanRequestConfirm)); Notify(nameof(CanBulkHide)); Notify(nameof(CanBulkConfirm));
     }
 
     private async Task ReloadCoreAsync()
@@ -454,11 +461,13 @@ public sealed partial class PurchaseOrderManagementViewModel : ViewModelBase, ID
     private void NotifyEmptyState() { Notify(nameof(EmptyTitle)); Notify(nameof(EmptyDescription)); Notify(nameof(ShowEmptyState)); }
     private void NotifySelection()
     {
+        Notify(nameof(CanBulkConfirm)); Notify(nameof(CanBulkHide));
         Notify(nameof(PageSelection));
         Notify(nameof(SelectedRow)); Notify(nameof(CanHide)); Notify(nameof(CanConfirmSelected)); Notify(nameof(CanClearSelection)); Notify(nameof(SelectionText));
     }
     private void NotifyActions()
     {
+        Notify(nameof(CanBulkConfirm)); Notify(nameof(CanBulkHide));
         Notify(nameof(CanReload)); Notify(nameof(CanRegister)); Notify(nameof(CanHide)); Notify(nameof(CanConfirmSelected));
         NotifyPaging();
     }

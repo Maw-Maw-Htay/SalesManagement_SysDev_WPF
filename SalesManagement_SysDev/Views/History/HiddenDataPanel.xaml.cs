@@ -25,6 +25,7 @@ public sealed class HiddenSelectionRow(HiddenHistoryRow record, bool canSelect) 
 
 public partial class HiddenDataPanel : UserControl
 {
+    private readonly ManagementSelectionPresenter<HiddenSelectionRow> selection;
     private ManagementSearchState? searchConditions;
     public RelayCommand SortAscendingCommand { get; }
     public RelayCommand SortDescendingCommand { get; }
@@ -36,8 +37,6 @@ public partial class HiddenDataPanel : UserControl
     private int version;
     private bool busy;
     private bool initialized;
-    private bool synchronizing;
-    private bool controlClick;
     private bool applyingDates;
     private bool openingDetail;
     private readonly HashSet<DatePicker> invalidDates = [];
@@ -50,6 +49,11 @@ public partial class HiddenDataPanel : UserControl
         SortAscendingCommand = new RelayCommand(value => SetHistorySort(value as string, ListSortDirection.Ascending));
         SortDescendingCommand = new RelayCommand(value => SetHistorySort(value as string, ListSortDirection.Descending));
         InitializeComponent();
+        selection = new(HiddenGrid, null, () => VisibleRows.ToArray(), row => (row.Record.Module, row.Record.Id),
+            row => row.CanSelect, row => { ShowDetail(row); return Task.CompletedTask; },
+            selected: row => row.IsSelected, setSelected: (row, value) => row.IsSelected = value,
+            canInteract: () => !busy, noun: "復元対象");
+        selection.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(selection.SelectedCount)) UpdateSelection(); };
         ModuleBox.ItemsSource = new[] { "すべて" }.Concat(HiddenHistoryService.GetModules(AppSession.Role)).ToArray();
         ModuleBox.SelectedIndex = 0;
         OperationTabButton.Visibility = HistoryManagementService.GetModules(AppSession.Role).Count > 0
@@ -281,98 +285,21 @@ public partial class HiddenDataPanel : UserControl
     }
     private void PreviousClick(object sender, RoutedEventArgs e) { page--; UpdatePage(); }
     private void NextClick(object sender, RoutedEventArgs e) { page++; UpdatePage(); }
-    private void RowSelectionClick(object sender, RoutedEventArgs e) => SyncGridSelection();
     private void ClearSelectionClick(object sender, RoutedEventArgs e) => ClearSelection();
-    private void SelectPageClick(object sender, RoutedEventArgs e)
-    {
-        SelectVisible(!VisibleRows.Where(row => row.CanSelect).All(row => row.IsSelected));
-    }
     private void UpdateSelection()
     {
         if (!initialized) return;
-        var onPage = VisibleRows.Where(x => x.CanSelect).ToArray();
-        var count = onPage.Count(x => x.IsSelected);
+        var count = selection.SelectedCount;
         SelectedText.Text = $"{count:N0}件選択中";
         SelectedText.Visibility = SelectionToolbar.Visibility = RestoreButton.Visibility = count == 0 ? Visibility.Collapsed : Visibility.Visible;
         RestoreButton.IsEnabled = !busy && count > 0;
-        if (SelectPageBox == null) return;
-        SelectPageBox.IsEnabled = !busy && onPage.Length > 0;
-        SelectPageBox.IsChecked = count == 0 ? false : count == onPage.Length ? true : null;
     }
 
     private IEnumerable<HiddenSelectionRow> VisibleRows => HiddenGrid.Items.OfType<HiddenSelectionRow>();
 
-    private void SelectVisible(bool selected)
-    {
-        if (busy) return;
-        foreach (var row in VisibleRows) row.IsSelected = selected && row.CanSelect;
-        SyncGridSelection();
-    }
-
     internal void ClearHistorySelection() => ClearSelection();
 
-    private void ClearSelection()
-    {
-        foreach (var row in VisibleRows) row.IsSelected = false;
-        SyncGridSelection();
-    }
-
-    private void SyncGridSelection()
-    {
-        synchronizing = true;
-        try
-        {
-            foreach (var row in HiddenGrid.SelectedItems.OfType<HiddenSelectionRow>().ToArray())
-                if (!row.IsSelected) HiddenGrid.SelectedItems.Remove(row);
-            foreach (var row in VisibleRows)
-                if (row.IsSelected && !HiddenGrid.SelectedItems.Contains(row)) HiddenGrid.SelectedItems.Add(row);
-        }
-        finally { synchronizing = false; }
-        UpdateSelection();
-    }
-
-    private void HiddenGridSelectionChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (!initialized || synchronizing || controlClick || !ReferenceEquals(e.OriginalSource, HiddenGrid)) return;
-        foreach (var row in VisibleRows) row.IsSelected = row.CanSelect && HiddenGrid.SelectedItems.Contains(row);
-        UpdateSelection();
-    }
-
-    private void HiddenGridMouseDown(object sender, MouseButtonEventArgs e)
-    {
-        if (e.OriginalSource is not DependencyObject source
-            || ItemsControl.ContainerFromElement(HiddenGrid, source) is not DataGridRow) return;
-        if (FindAncestor<ButtonBase>(source) != null)
-        {
-            controlClick = true;
-            _ = Dispatcher.InvokeAsync(() => { controlClick = false; SyncGridSelection(); }, DispatcherPriority.Input);
-        }
-        else if (e.ClickCount == 1 && FindAncestor<DataGridCell>(source) is { IsKeyboardFocusWithin: true, IsSelected: true })
-            HiddenGrid.Focus();
-    }
-
-    private void HiddenGridDoubleClick(object sender, MouseButtonEventArgs e)
-    {
-        if (e.ChangedButton != MouseButton.Left || e.OriginalSource is not DependencyObject source || FindAncestor<ButtonBase>(source) != null
-            || ItemsControl.ContainerFromElement(HiddenGrid, source) is not DataGridRow { Item: HiddenSelectionRow row }) return;
-        e.Handled = true;
-        ShowDetail(row);
-    }
-
-    private static T? FindAncestor<T>(DependencyObject? source) where T : DependencyObject
-    {
-        for (var current = source; current != null;
-            current = current is FrameworkContentElement element ? element.Parent : VisualTreeHelper.GetParent(current))
-            if (current is T match) return match;
-        return null;
-    }
-
-    private void HiddenGridKeyDown(object sender, KeyEventArgs e)
-    {
-        if (e.Key != Key.A || Keyboard.Modifiers != ModifierKeys.Control || !HiddenGrid.IsKeyboardFocusWithin) return;
-        e.Handled = true;
-        SelectVisible(true);
-    }
+    private void ClearSelection() => selection.ClearSelectionCommand.Execute(null);
 
     private IEnumerable<HiddenSelectionRow> SortRows(IEnumerable<HiddenSelectionRow> source)
     {
@@ -430,7 +357,7 @@ public partial class HiddenDataPanel : UserControl
         }
         if (!F_OrderNotice.Confirm(owner, "選択したデータを復元しますか？",
                 $"選択した{selected.Length:N0}件を復元しますか？", "復元する", "キャンセル")) return;
-        busy = true; RestoreButton.IsEnabled = false;
+        busy = true; selection.Refresh(); RestoreButton.IsEnabled = false;
         var succeeded = 0;
         var failures = new List<string>();
         var orderIds = selected.Where(x => x.Module == "受注管理").Select(x => x.Id).ToArray();
@@ -439,7 +366,7 @@ public partial class HiddenDataPanel : UserControl
             // Reuse the existing reason-required bulk order restore dialog and its transaction handling.
             var dialog = new F_OrderHide(orderIds, restore: true) { Owner = owner };
             dialog.ShowDialog();
-            if (!dialog.HasAttempted) { busy = false; UpdateSelection(); return; }
+            if (!dialog.HasAttempted) { busy = false; selection.Refresh(); UpdateSelection(); return; }
             succeeded += dialog.SuccessfulOrderIds.Count;
             if (succeeded < orderIds.Length) failures.Add($"受注 {orderIds.Length - succeeded:N0}件を復元できませんでした。");
         }

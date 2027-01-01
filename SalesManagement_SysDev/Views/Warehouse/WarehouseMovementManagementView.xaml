@@ -6,7 +6,7 @@
     <UserControl.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries><ResourceDictionary Source="/SalesManagement_SysDev;component/Resources/OrderManagement.xaml"/>
-                <ResourceDictionary Source="/SalesManagement_SysDev;component/Resources/Issue45Buttons.xaml" /><ResourceDictionary Source="/SalesManagement_SysDev;component/Resources/OrderList.xaml" />
+                <ResourceDictionary Source="/SalesManagement_SysDev;component/Resources/Issue45Buttons.xaml" /><ResourceDictionary Source="/SalesManagement_SysDev;component/Resources/OrderList.xaml" /><ResourceDictionary Source="/SalesManagement_SysDev;component/Resources/ManagementSelection.xaml" />
             </ResourceDictionary.MergedDictionaries>
             <Style x:Key="MovementCell" TargetType="TextBlock" BasedOn="{StaticResource TableText}"><Setter Property="Margin" Value="12,0" /></Style>
             <Style x:Key="MovementHeader" TargetType="DataGridColumnHeader" BasedOn="{StaticResource OrderTableHeader}">
@@ -187,17 +187,23 @@
             <Grid>
                 <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                 <StackPanel Margin="0,0,0,6">
-                    <DockPanel>
-                        <StackPanel x:Name="ReceiptActions" DockPanel.Dock="Right" Orientation="Horizontal">
-                            <TextBlock Text="{Binding ReceiptSelectionText}" Foreground="{StaticResource ThemeSecondaryText}" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                            <Button Content="選択を確定" Click="ConfirmSelected_Click" IsEnabled="{Binding CanConfirmReceipt}"
-                                    Style="{StaticResource ThemePrimaryButton}" Height="32" Padding="9,2"/>
-                        </StackPanel>
-                        <WrapPanel VerticalAlignment="Center">
-                            <TextBlock Text="{Binding InboundListTitle}" Style="{StaticResource ManagementListTitle}" />
-                            <TextBlock Text="{Binding CountText}" Style="{StaticResource ManagementListCount}" />
-                        </WrapPanel>
-                    </DockPanel>
+                    <local:ManagementSelectionToolbar x:Name="SelectionToolbar" Margin="0,0,0,6">
+                        <local:ManagementSelectionToolbar.TitleContent>
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock Text="{Binding InboundListTitle}" Style="{StaticResource ManagementListTitle}"/>
+                                <TextBlock Text="{Binding CountText}" Style="{StaticResource ManagementListCount}"/>
+                            </StackPanel>
+                        </local:ManagementSelectionToolbar.TitleContent>
+                        <local:ManagementSelectionToolbar.SelectionContent>
+                            <local:ManagementSelectionSummary DataContext="{Binding ElementName=MovementsGrid, Path=(local:ManagementSelection.Context)}" Visibility="{Binding HasSelection, Converter={StaticResource OrderBooleanVisibility}}" VerticalAlignment="Center"/>
+                        </local:ManagementSelectionToolbar.SelectionContent>
+                        <local:ManagementSelectionToolbar.ActionsContent>
+                            <StackPanel x:Name="ReceiptActions" Orientation="Horizontal">
+                                <Button x:Name="BulkHideButton" Content="選択を非表示" Tag="{StaticResource IconEyeOff}" Click="HideSelected_Click" Height="36" Margin="6,0,0,0" Style="{StaticResource ManagementHideSelectionButton}" IsEnabled="{Binding CanReload}"/>
+                                <Button Content="選択を確定" Click="ConfirmSelected_Click" IsEnabled="{Binding CanConfirmReceipt}" Height="36" Style="{StaticResource ManagementConfirmSelectionButton}" Tag="{StaticResource IconCheck}"/>
+                            </StackPanel>
+                        </local:ManagementSelectionToolbar.ActionsContent>
+                    </local:ManagementSelectionToolbar>
                     <TextBlock Text="{Binding Feedback}" Foreground="{StaticResource ThemeSecondaryText}" TextWrapping="Wrap">
                         <TextBlock.Style><Style TargetType="TextBlock"><Style.Triggers><DataTrigger Binding="{Binding Feedback}" Value="">
                             <Setter Property="Visibility" Value="Collapsed"/>
@@ -205,8 +211,7 @@
                     </TextBlock>
                 </StackPanel>
                 <DataGrid x:Name="MovementsGrid" Grid.Row="1" ItemsSource="{Binding Rows}" AutoGenerateColumns="False" IsReadOnly="True"
-                          CanUserAddRows="False" CanUserDeleteRows="False" SelectionMode="Single" HeadersVisibility="Column" VirtualizingPanel.VirtualizationMode="Recycling"
-                          PreviewMouseDoubleClick="MovementsGrid_MouseDoubleClick" Sorting="MovementsGrid_Sorting" Style="{StaticResource ManagementListGrid}">
+                          CanUserAddRows="False" CanUserDeleteRows="False" SelectionMode="Extended" HeadersVisibility="Column" VirtualizingPanel.VirtualizationMode="Recycling" Sorting="MovementsGrid_Sorting" Style="{StaticResource ManagementListGrid}">
                     <DataGrid.Columns>
                         <DataGridTemplateColumn x:Name="SelectionColumn" Header="選択" Width="42" CanUserSort="False">
                             <DataGridTemplateColumn.CellTemplate><DataTemplate>

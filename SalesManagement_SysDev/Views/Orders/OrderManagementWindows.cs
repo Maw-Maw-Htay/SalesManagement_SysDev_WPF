@@ -28,7 +28,6 @@ public sealed partial class F_OrderManagement : Window
 
     private void ConfigureOrderGrid(DataGrid targetGrid)
     {
-        targetGrid.PreviewMouseDoubleClick += OrderRowDoubleClick;
         targetGrid.Loaded += (_, _) => ConfigureGridScrollViewer(targetGrid);
         targetGrid.Unloaded += (_, _) => CloseRowMenu();
         targetGrid.Sorting += (_, args) =>
@@ -78,7 +77,8 @@ public sealed partial class F_OrderManagement : Window
         if (e.ChangedButton != System.Windows.Input.MouseButton.Left || e.ClickCount != 1
             || sender is not ScrollViewer viewer || IsInside<ScrollBar>(e.OriginalSource as DependencyObject)
             || IsInside<ButtonBase>(e.OriginalSource as DependencyObject)
-            || IsInside<DataGridColumnHeader>(e.OriginalSource as DependencyObject)) return;
+            || IsInside<DataGridColumnHeader>(e.OriginalSource as DependencyObject)
+            || IsInside<DataGridRow>(e.OriginalSource as DependencyObject)) return;
         orderScrollViewer = viewer;
         listDragStart = e.GetPosition(orderScrollViewer);
         listDragStartOffset = orderScrollViewer.VerticalOffset;
@@ -728,6 +728,8 @@ public sealed partial class F_OrderManagement : Window
     }
     private void ConfirmSelected(object? sender, RoutedEventArgs e)
     {
+        if (!viewModel.CanUseOrderList || !viewModel.ShowsActiveOrderActions) return;
+        if (!SelectionToolbar.ValidateConfirm("受注", viewModel.SelectedCount, viewModel.SelectedOrders.Count(row => row.CanConfirm))) return;
         ConfirmRows(viewModel.SelectedOrders);
     }
 
@@ -786,6 +788,8 @@ public sealed partial class F_OrderManagement : Window
 
     private void HideSelected(object? sender, RoutedEventArgs e)
     {
+        if (!viewModel.CanUseOrderList || !AppSession.CanManageOrders) return;
+        if (!SelectionToolbar.ValidateHide("受注", viewModel.SelectedCount, viewModel.SelectedOrders.Count(row => row.CanHide))) return;
         HideRows(viewModel.SelectedOrders);
     }
 

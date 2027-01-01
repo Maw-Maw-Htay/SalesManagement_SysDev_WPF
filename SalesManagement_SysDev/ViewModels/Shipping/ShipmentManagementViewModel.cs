@@ -48,6 +48,7 @@ public sealed record ShipmentStateFilterOption(ShipmentStateFilter Value, string
 
 public sealed class ShipmentManagementViewModel : ViewModelBase, IDisposable
 {
+    private readonly Func<ShipmentDirectory> loadDirectory;
     private readonly DispatcherTimer debounce = new() { Interval = TimeSpan.FromMilliseconds(280) };
     private IReadOnlyList<ShipmentRecord> source = [];
     private ShipmentSummary summary = new(0, 0, 0);
@@ -107,8 +108,11 @@ public sealed class ShipmentManagementViewModel : ViewModelBase, IDisposable
         _ => TotalCount
     };
 
-    public ShipmentManagementViewModel()
+    public ShipmentManagementViewModel() : this(ShipmentService.Load) { }
+
+    internal ShipmentManagementViewModel(Func<ShipmentDirectory> loadDirectory)
     {
+        this.loadDirectory = loadDirectory;
         debounce.Tick += async (_, _) => { debounce.Stop(); await ApplyFiltersAsync(); };
         _ = LoadAsync();
     }
@@ -120,7 +124,7 @@ public sealed class ShipmentManagementViewModel : ViewModelBase, IDisposable
         Feedback = "出荷一覧を読み込んでいます…";
         try
         {
-            var directory = await Task.Run(ShipmentService.Load);
+            var directory = await Task.Run(loadDirectory);
             if (isDisposed) return;
             source = directory.Shipments;
             summary = directory.Summary;

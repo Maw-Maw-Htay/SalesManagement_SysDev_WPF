@@ -7,17 +7,18 @@ namespace SalesManagement_SysDev;
 
 public enum InventoryCondition { Normal, Low, Empty, Unavailable }
 public enum InventoryReorderMode { FixedQuantity = 1, Periodic = 2 }
-public enum InventorySort { Code, Name, Category, Quantity, SafetyStock, Condition }
+public enum InventorySort { Code, Name, Category, Quantity, SafetyStock, Condition, OutstandingQuantity, LastUpdated }
 public enum InventoryStockState { NotRequested, Available, MissingRecord, InactiveRecord, DuplicateActiveRecords, InvalidQuantity, QueryFailed }
 public readonly record struct InventoryStockLookup(InventoryStockState State, int? Quantity = null);
 
 public sealed record InventoryRowData(
     int? StockId, int ProductId, string ProductCode, string ProductName, string Maker,
     string Classification, string ModelNumber, string Color, DateTime ReleaseDate,
-    long? Quantity, int? SafetyStock, int ManagementFlag)
+    long? Quantity, int? SafetyStock, int ManagementFlag) : System.ComponentModel.INotifyPropertyChanged
 {
     public InventoryStockState? LookupState { get; init; }
     public int OutstandingPurchaseQuantity { get; init; }
+    public bool CanMaintain => InventoryService.CanMaintain(this);
     public bool CanConfigureReorder => InventoryService.CanManage;
     public InventoryStockState StockState => LookupState ?? (Quantity switch
     {
@@ -44,13 +45,25 @@ public sealed record InventoryRowData(
     public DateTime? LastUpdatedAt => null; // T_Stock has no recorded update time.
     public string LastUpdatedText => LastUpdatedAt?.ToString("yyyy/MM/dd HH:mm", CultureInfo.InvariantCulture) ?? "未記録";
     public string ManagementLabel => ManagementFlag == 0 ? "表示中" : "要確認";
-    public bool IsMarked { get; set; }
+    private bool isMarked;
+    public bool IsMarked
+    {
+        get => isMarked;
+        set { if (isMarked == value) return; isMarked = value; PropertyChanged?.Invoke(this, new(nameof(IsMarked))); PropertyChanged?.Invoke(this, new(nameof(IsChecked))); }
+    }
+    public bool IsChecked => IsMarked; // Shared management row selection style.
+    // WPF indexes selected items by hash. Selection flags and event subscriptions must not change it.
+    public override int GetHashCode() => HashCode.Combine(StockId, ProductId);
+    public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
 }
 
 public sealed record InventoryFilters(string QuickSearch, string Code, string Name, string Maker, string Category,
     int? Minimum, int? Maximum, InventoryCondition? Condition, InventorySort Sort, bool Descending);
 
-public sealed record InventorySummary(int Registered, int Normal, int Low, int Empty, long TotalQuantity);
+public sealed record InventorySummary(int Registered, int Normal, int Low, int Empty, long TotalQuantity)
+{
+    public int Unavailable => Registered - Normal - Low - Empty;
+}
 public sealed record InventoryPage(IReadOnlyList<InventoryRowData> Rows, int MatchCount, int Number, InventorySummary? Summary);
 
 /// <summary>Reads and maintains shared product stock balances.</summary>
@@ -99,24 +112,51 @@ public static partial class InventoryService
         _ => "在庫情報を確認できません"
     };
 
+    public static async Task<IReadOnlyList<string>> LoadMakerNamesAsync(CancellationToken token = default)
+    {
+        EnsureCanView();
+        using var db = new SalesManagementContext();
+        return await ReadMakerNamesAsync(db, token);
+    }
+
+    internal static async Task<IReadOnlyList<string>> ReadMakerNamesAsync(SalesManagementContext db, CancellationToken token = default) =>
+        NormalizeMakerNames(await db.MProducts.AsNoTracking().Where(x => x.PrFlag == ProductService.ActiveFlag && x.Ma.MaName != null)
+            .Select(x => x.Ma.MaName).Distinct().ToListAsync(token));
+
+    internal static IReadOnlyList<string> NormalizeMakerNames(IEnumerable<string?> names) => names
+        .Where(name => !string.IsNullOrWhiteSpace(name)).Select(name => name!.Trim())
+        .Distinct(StringComparer.Ordinal).OrderBy(name => name, StringComparer.CurrentCulture).ToArray();
+
     public static async Task<InventoryPage> LoadPageAsync(InventoryFilters filters, int page, int pageSize,
         bool includeSummary, CancellationToken cancellationToken)
     {
         EnsureCanView();
         using var db = new SalesManagementContext();
         var result = await ReadPageAsync(db, filters, page, pageSize, includeSummary, cancellationToken);
+        if (filters.Sort == InventorySort.OutstandingQuantity) return result;
         var outstanding = await PurchaseOrderService.ReadOutstandingPurchaseQuantitiesAsync(db,
             result.Rows.Select(row => row.ProductId).ToArray());
         return result with { Rows = result.Rows.Select(row => row with
             { OutstandingPurchaseQuantity = outstanding.GetValueOrDefault(row.ProductId) }).ToArray() };
     }
 
+    public static async Task<InventoryRowData?> LoadProductAsync(int productId, CancellationToken token = default)
+    {
+        EnsureCanView();
+        using var db = new SalesManagementContext();
+        var row = await ProjectRows(QueryBalances(db).Where(x => x.ProductId == productId)).SingleOrDefaultAsync(token);
+        if (row == null) return null;
+        var quantities = await PurchaseOrderService.ReadOutstandingPurchaseQuantitiesAsync(db, [productId]);
+        return row with { OutstandingPurchaseQuantity = quantities.GetValueOrDefault(productId) };
+    }
+
     internal static async Task<InventoryPage> ReadPageAsync(SalesManagementContext db, InventoryFilters filters,
         int page, int pageSize, bool includeSummary, CancellationToken cancellationToken)
     {
         var balances = QueryBalances(db);
+        var summaryScope = ApplyFilters(balances, filters with { Condition = null });
         var summary = includeSummary
-            ? await balances.GroupBy(_ => 1).Select(g => new InventorySummary(g.Count(),
+            ? await summaryScope.GroupBy(_ => 1).Select(g => new InventorySummary(g.Count(),
                 g.Count(x => x.Condition == InventoryCondition.Normal),
                 g.Count(x => x.Condition == InventoryCondition.Low),
                 g.Count(x => x.Condition == InventoryCondition.Empty),
@@ -126,7 +166,20 @@ public static partial class InventoryService
         var filtered = ApplyFilters(balances, filters);
         var count = await filtered.CountAsync(cancellationToken);
         page = Math.Clamp(page, 1, count == 0 ? 1 : (count - 1) / pageSize + 1);
-        var rows = await ProjectRows(SortRows(filtered, filters).Skip((page - 1) * pageSize).Take(pageSize))
+        IReadOnlyList<InventoryRowData> rows;
+        if (filters.Sort == InventorySort.OutstandingQuantity)
+        {
+            // The existing purchase service owns both visibility scope and the outstanding calculation.
+            // Load all matching products before sorting; sorting only the page would be incorrect.
+            var matches = await ProjectRows(filtered).ToListAsync(cancellationToken);
+            var quantities = await PurchaseOrderService.ReadOutstandingPurchaseQuantitiesAsync(db,
+                matches.Select(row => row.ProductId).ToArray());
+            cancellationToken.ThrowIfCancellationRequested();
+            rows = SortOutstanding(matches.Select(row => row with
+                { OutstandingPurchaseQuantity = quantities.GetValueOrDefault(row.ProductId) }), filters.Descending)
+                .Skip((page - 1) * pageSize).Take(pageSize).ToArray();
+        }
+        else rows = await ProjectRows(SortRows(filtered, filters).Skip((page - 1) * pageSize).Take(pageSize))
             .ToListAsync(cancellationToken);
         return new InventoryPage(rows, count, page, summary);
     }
@@ -134,30 +187,9 @@ public static partial class InventoryService
     public static async Task ExportAsync(InventoryFilters filters, TextWriter output, CancellationToken cancellationToken = default)
     {
         EnsureCanView();
-        using var db = new SalesManagementContext();
-        await WriteCsvAsync(ProjectRows(SortRows(ApplyFilters(QueryBalances(db), filters), filters)).AsAsyncEnumerable(),
-            output, cancellationToken);
-    }
-
-    internal static async Task WriteCsvAsync(IAsyncEnumerable<InventoryRowData> rows, TextWriter output,
-        CancellationToken cancellationToken)
-    {
-        await output.WriteLineAsync("商品コード,商品名,カテゴリ,現在庫数,安全在庫数,在庫状態,最終更新日時");
-        await foreach (var row in rows.WithCancellation(cancellationToken))
-        {
-            await output.WriteLineAsync(string.Join(",", CsvText(row.DisplayCode), CsvText(row.ProductName),
-                CsvText(row.Classification), row.Quantity?.ToString(CultureInfo.InvariantCulture) ?? "",
-                row.SafetyStock is >= 0 ? row.SafetyStock.Value.ToString(CultureInfo.InvariantCulture) : "",
-                CsvText(row.ConditionLabel), CsvText(row.LastUpdatedAt?.ToString("yyyy/MM/dd HH:mm", CultureInfo.InvariantCulture) ?? "")));
-        }
-    }
-
-    private static string CsvText(string value)
-    {
-        // Product names and categories may contain spreadsheet formula prefixes or CSV delimiters.
-        var trimmed = value.TrimStart();
-        if (trimmed.Length > 0 && trimmed[0] is '=' or '+' or '-' or '@' or '＝' or '＋' or '－' or '＠') value = "'" + value;
-        return "\"" + value.Replace("\"", "\"\"") + "\"";
+        var data = await InventoryReports.ReadAsync(filters, [], InventoryReportActor.Capture(), cancellationToken);
+        await ManagementExportFiles.WriteCsvRowsAsync(output, InventoryReports.Headers(InventoryReportKind.List),
+            ManagementExportFiles.AsAsyncRows(data.Search.Select(row => InventoryReports.Cells(row, InventoryReportKind.List))), cancellationToken);
     }
 
     private static void EnsureCanView()
@@ -169,12 +201,11 @@ public static partial class InventoryService
     {
         var currentStock = QueryStockBalances(db.TStocks.AsNoTracking());
 
-        // Active products remain visible even when a trusted balance is unavailable.
-        return from product in db.MProducts.AsNoTracking().Where(x => x.PrFlag == ProductService.ActiveFlag
-                   && (!db.TStocks.Any(s => s.PrId == x.PrId && s.StFlag == HiddenStockFlag)
-                       || db.TStocks.Any(s => s.PrId == x.PrId && s.StFlag == ActiveStockFlag)))
-               join balance in currentStock on (int?)product.PrId equals balance.ProductId into balances
-               from balance in balances.DefaultIfEmpty()
+        // Inventory lists registered, trusted active balances only. Catalog/order reads still
+        // use ReadCurrentStock to distinguish missing, hidden, duplicate and invalid records.
+        return from product in db.MProducts.AsNoTracking().Where(x => x.PrFlag == ProductService.ActiveFlag && x.PrSafetyStock >= 0)
+               join balance in currentStock.Where(x => x.State == InventoryStockState.Available)
+                   on (int?)product.PrId equals balance.ProductId
                select new Balance
                {
                    ProductId = product.PrId, StockId = balance.StockId, Quantity = balance.Quantity,
@@ -227,7 +258,7 @@ public static partial class InventoryService
             query = query.Where(x => x.ProductCode.Contains(code) || x.DisplayCode.Contains(displayCode));
         }
         if (filters.Name.Length > 0) query = query.Where(x => x.Name.Contains(filters.Name));
-        if (filters.Maker.Length > 0) query = query.Where(x => x.Maker.Contains(filters.Maker));
+        if (filters.Maker.Length > 0) query = query.Where(x => x.Maker.Trim() == filters.Maker);
         if (filters.Category.Length > 0) query = query.Where(x => x.Category.Contains(filters.Category));
         if (filters.Minimum.HasValue) query = query.Where(x => x.Quantity >= filters.Minimum);
         if (filters.Maximum.HasValue) query = query.Where(x => x.Quantity <= filters.Maximum);
@@ -243,17 +274,23 @@ public static partial class InventoryService
             (InventorySort.Name, true) => query.OrderByDescending(x => x.Name),
             (InventorySort.Category, false) => query.OrderBy(x => x.Category),
             (InventorySort.Category, true) => query.OrderByDescending(x => x.Category),
-            (InventorySort.Quantity, false) => query.OrderBy(x => x.Quantity),
-            (InventorySort.Quantity, true) => query.OrderByDescending(x => x.Quantity),
-            (InventorySort.SafetyStock, false) => query.OrderBy(x => x.Threshold),
-            (InventorySort.SafetyStock, true) => query.OrderByDescending(x => x.Threshold),
+            (InventorySort.Quantity, false) => query.OrderBy(x => x.Quantity == null).ThenBy(x => x.Quantity),
+            (InventorySort.Quantity, true) => query.OrderBy(x => x.Quantity == null).ThenByDescending(x => x.Quantity),
+            (InventorySort.SafetyStock, false) => query.OrderBy(x => x.Threshold == null || x.Threshold < 0).ThenBy(x => x.Threshold),
+            (InventorySort.SafetyStock, true) => query.OrderBy(x => x.Threshold == null || x.Threshold < 0).ThenByDescending(x => x.Threshold),
             (InventorySort.Condition, false) => query.OrderBy(x => x.Condition),
             (InventorySort.Condition, true) => query.OrderByDescending(x => x.Condition),
+            // T_Stock has no recorded timestamp. All values are unknown; never substitute a date or zero.
+            (InventorySort.LastUpdated, _) => query.OrderBy(x => x.ProductId),
             (_, true) => query.OrderByDescending(x => x.ProductId),
             _ => query.OrderBy(x => x.ProductId)
         };
         return filters.Sort == InventorySort.Code ? ordered : ordered.ThenBy(x => x.ProductId);
     }
+
+    internal static IOrderedEnumerable<InventoryRowData> SortOutstanding(IEnumerable<InventoryRowData> rows, bool descending) =>
+        (descending ? rows.OrderByDescending(row => row.OutstandingPurchaseQuantity)
+            : rows.OrderBy(row => row.OutstandingPurchaseQuantity)).ThenBy(row => row.ProductId);
 
     private static IQueryable<InventoryRowData> ProjectRows(IQueryable<Balance> rows) => rows.Select(x =>
         new InventoryRowData(x.StockId, x.ProductId, x.ProductCode, x.Name, x.Maker, x.Category,

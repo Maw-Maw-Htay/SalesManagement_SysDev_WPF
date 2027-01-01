@@ -142,14 +142,21 @@ internal sealed class BusinessHistoryWindow : HistoryReadOnlyWindow
         CanUserDeleteRows = false, SelectionMode = DataGridSelectionMode.Single, HeadersVisibility = DataGridHeadersVisibility.Column,
         RowHeight = 35, AlternatingRowBackground = AppTheme.Canvas, CanUserSortColumns = false };
     private readonly Action<int>? openOrder;
+    private readonly int? inventoryProductId;
     private IReadOnlyList<BusinessHistoryRow> rows = [];
     private int page, request;
     private bool loading, opening, failed;
 
-    internal BusinessHistoryWindow(Window owner, string module, bool lockModule = false, Action<int>? openOrder = null)
+    internal BusinessHistoryWindow(Window owner, string module, bool lockModule = false, Action<int>? openOrder = null, int? inventoryProductId = null)
         : base(owner, lockModule ? module.Replace("管理", "履歴") : "業務履歴", "保存されている完了取引の参照です。操作監査の日時や実行者を表す一覧ではありません。", 960)
     {
         this.openOrder = openOrder;
+        this.inventoryProductId = module == "在庫管理" ? inventoryProductId : null;
+        if (this.inventoryProductId is int productId)
+        {
+            Title = "履歴管理 — 在庫移動履歴";
+            search.Text = $"P-{productId:0000}";
+        }
         var authorized = BusinessHistoryService.GetModules(AppSession.Role);
         modules.ItemsSource = lockModule ? authorized.Where(x => x == module).ToArray() : authorized;
         modules.IsEnabled = !lockModule;
@@ -163,6 +170,7 @@ internal sealed class BusinessHistoryWindow : HistoryReadOnlyWindow
         AddColumn("伝票番号", nameof(BusinessHistoryRow.Number), 1, 94); AddColumn("伝票日", nameof(BusinessHistoryRow.DateText), .95, 90);
         AddColumn("取引先・出庫先", nameof(BusinessHistoryRow.Target), 1.6, 90); AddColumn("関連伝票", nameof(BusinessHistoryRow.RelatedNumber), 1, 94);
         AddColumn("状態", nameof(BusinessHistoryRow.State), .8, 74); AddColumn("管理状態", nameof(BusinessHistoryRow.Management), .75, 68);
+        AddColumn("伝票担当者", nameof(BusinessHistoryRow.DocumentEmployee), .9, 90);
         foreach (var button in new[] { detail, next, previous }) { DockPanel.SetDock(button, Dock.Right); Footer.Children.Add(button); }
         if (lockModule && module == "在庫管理")
         {
@@ -209,12 +217,13 @@ internal sealed class BusinessHistoryWindow : HistoryReadOnlyWindow
         grid.Columns[3].Header = inventory ? "変更前 → 変更後" : "関連伝票";
         grid.Columns[4].Header = inventory ? "理由" : "状態";
         grid.Columns[5].Header = inventory ? "実行者・承認者" : "管理状態";
+        grid.Columns[6].Visibility = inventory ? Visibility.Collapsed : Visibility.Visible;
         loading = true; failed = false; rows = []; page = 0; UpdatePage();
         message.Text = "業務履歴を読み込んでいます…";
         try
         {
             if (module == null) throw new UnauthorizedAccessException();
-            var loaded = await BusinessHistoryService.ReadAsync(module, token);
+            var loaded = await BusinessHistoryService.ReadAsync(module, token, inventoryProductId);
             if (token.IsCancellationRequested || version != request) return;
             rows = loaded.OrderByDescending(x => x.Date).ThenByDescending(x => x.Id).ToArray();
             message.Text = module == "在庫管理" ? "在庫移動の日時・変更前後・理由・実行者を表示します。物流担当は自拠点の記録を参照できます。"
@@ -229,7 +238,7 @@ internal sealed class BusinessHistoryWindow : HistoryReadOnlyWindow
     private void UpdatePage()
     {
         var term = search.Text.Trim();
-        var filtered = rows.Where(x => term.Length == 0 || new[] { x.Number, x.RelatedNumber, x.Target, x.State, x.Management }.Any(value => value.Contains(term, StringComparison.OrdinalIgnoreCase))).ToArray();
+        var filtered = rows.Where(x => term.Length == 0 || new[] { x.Number, x.RelatedNumber, x.Target, x.State, x.Management, x.DocumentEmployee }.Any(value => value.Contains(term, StringComparison.OrdinalIgnoreCase))).ToArray();
         page = Math.Clamp(page, 0, Math.Max(0, (filtered.Length - 1) / PageSize));
         grid.ItemsSource = filtered.Skip(page * PageSize).Take(PageSize);
         previous.IsEnabled = !loading && page > 0;

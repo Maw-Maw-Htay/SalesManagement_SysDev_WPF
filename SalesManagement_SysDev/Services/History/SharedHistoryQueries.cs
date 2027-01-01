@@ -12,6 +12,8 @@ public static partial class HistoryManagementService
         ["customer"] = "顧客管理", ["product"] = "商品管理", ["employee"] = EmployeesModule
     };
 
+    internal static string GetSharedModuleCode(string module) => SharedModules.Single(item => item.Value == module).Key;
+
     private sealed record SharedOperation(string Code, string Label, string[] Modules);
     private static readonly SharedOperation[] SharedOperations =
     [
