@@ -1,0 +1,46 @@
+<Window x:Class="SalesManagement_SysDev.InventoryReorderDialog" x:ClassModifier="internal"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ xmlns:local="clr-namespace:SalesManagement_SysDev" Title="発注方式設定" WindowStyle="None" ResizeMode="CanResize" ShowInTaskbar="False">
+ <Window.Resources><ResourceDictionary><ResourceDictionary.MergedDictionaries>
+  <ResourceDictionary Source="/SalesManagement_SysDev;component/Resources/ManagementDialogs.xaml"/>
+ </ResourceDictionary.MergedDictionaries></ResourceDictionary></Window.Resources>
+ <local:ManagementDialogFrame x:Name="DialogFrame" Title="発注方式設定">
+  <local:ManagementDialogFrame.Footer><StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+   <Button x:Name="CancelButton" Content="キャンセル" Style="{StaticResource ManagementDialogAction}"/>
+   <Button x:Name="saveButton" Content="設定を保存" Style="{StaticResource ManagementDialogPrimary}" IsDefault="True" Click="Save_Click"/>
+  </StackPanel></local:ManagementDialogFrame.Footer>
+  <StackPanel x:Name="Body">
+   <HeaderedContentControl Header="商品名" Content="{Binding ProductName}" Style="{StaticResource DetailInfoField}"/>
+   <TextBlock x:Name="StockSummary" Style="{StaticResource DetailAuditText}" Margin="0,4,0,12"/>
+   <TextBlock Style="{StaticResource ManagementDialogLabel}"><Run Text="発注方式"/><Run Text=" *" Foreground="{StaticResource ThemeDanger}"/></TextBlock>
+   <Border Style="{StaticResource ManagementDialogPanel}" Background="{StaticResource ThemeCanvas}"><StackPanel>
+    <RadioButton x:Name="fixedMode" Content="定量発注方式（発注点・発注数量）" GroupName="ReorderMode" Checked="ModeChanged" Margin="0,0,0,10" FontSize="13"/>
+    <RadioButton x:Name="periodicMode" Content="定期発注方式（発注間隔・目標在庫数・次回発注予定日）" GroupName="ReorderMode" Checked="ModeChanged" FontSize="13"/>
+   </StackPanel></Border>
+   <Border Style="{StaticResource ManagementDialogPanel}"><StackPanel>
+    <Border Style="{StaticResource ManagementPanelHeading}"><TextBlock Text="補充の目安"/></Border>
+    <local:ResponsiveFilterGrid x:Name="fixedFields" MaximumColumns="2" MinimumColumnWidth="215">
+     <StackPanel Margin="0,0,12,0"><TextBlock Text="発注点（個） *" Style="{StaticResource ManagementDialogLabel}"/>
+      <TextBox x:Name="reorderPoint" Style="{StaticResource ManagementDialogInput}" AutomationProperties.Name="発注点"/>
+     </StackPanel>
+     <StackPanel><TextBlock Text="発注数量（個） *" Style="{StaticResource ManagementDialogLabel}"/>
+      <TextBox x:Name="orderQuantity" Style="{StaticResource ManagementDialogInput}" AutomationProperties.Name="発注数量"/>
+     </StackPanel>
+    </local:ResponsiveFilterGrid>
+    <local:ResponsiveFilterGrid x:Name="periodicFields" MaximumColumns="2" MinimumColumnWidth="215">
+     <StackPanel Margin="0,0,12,12"><TextBlock Text="発注間隔（日） *" Style="{StaticResource ManagementDialogLabel}"/>
+      <TextBox x:Name="intervalDays" Style="{StaticResource ManagementDialogInput}" AutomationProperties.Name="発注間隔（日）"/>
+     </StackPanel>
+     <StackPanel Margin="0,0,0,12"><TextBlock Text="目標在庫数（個） *" Style="{StaticResource ManagementDialogLabel}"/>
+      <TextBox x:Name="targetQuantity" Style="{StaticResource ManagementDialogInput}" AutomationProperties.Name="目標在庫数"/>
+     </StackPanel>
+     <StackPanel><TextBlock Text="次回発注予定日 *" Style="{StaticResource ManagementDialogLabel}"/>
+      <DatePicker x:Name="nextOrderDate" Height="34" AutomationProperties.Name="次回発注予定日"/>
+     </StackPanel>
+    </local:ResponsiveFilterGrid>
+   </StackPanel></Border>
+   <TextBlock Text="設定は補充の目安として保存します。自動発注は行いません。" Style="{StaticResource DetailAuditText}"/>
+   <TextBlock x:Name="Feedback" Foreground="{StaticResource ThemeDanger}" FontSize="12" TextWrapping="Wrap" Margin="0,8,0,0" AutomationProperties.LiveSetting="Polite"/>
+  </StackPanel>
+ </local:ManagementDialogFrame>
+</Window>

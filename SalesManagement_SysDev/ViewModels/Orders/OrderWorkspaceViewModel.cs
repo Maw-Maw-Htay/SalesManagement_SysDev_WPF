@@ -8,15 +8,11 @@ public sealed record OrderPageLink(int Number, bool IsCurrent)
 }
 
 /// <summary>Presentation state shared by the existing 受注管理 window and its code-behind workflow.</summary>
-public sealed partial class OrderManagementViewModel : ViewModelBase
+public sealed partial class OrderManagementViewModel : ManagementExportFeedback
 {
     private bool isFiltersExpanded;
     private bool isBusy;
     private bool isLoading;
-    private bool isExporting;
-    private bool showExportProgress;
-    private string? exportedPath;
-    private string? exportError;
     private OrderStatusTab selectedTab;
     private string quickSearchText = "";
     private string orderNumberFilter = "";
@@ -43,8 +39,8 @@ public sealed partial class OrderManagementViewModel : ViewModelBase
         selectedTab = showHistory ? OrderStatusTab.History : OrderStatusTab.Pending;
         ToggleFiltersCommand = new RelayCommand(() => IsFiltersExpanded = !IsFiltersExpanded);
         ClearFiltersCommand = new RelayCommand(clearFilters);
-        ConfirmSelectedCommand = new RelayCommand(confirmSelected, () => CanUseOrderList && ShowsActiveOrderActions && checkedRows.Values.Any(row => row.CanConfirm));
-        HideSelectedCommand = new RelayCommand(hideSelected, () => CanUseOrderList && ShowsActiveOrderActions && checkedRows.Values.Any(row => row.CanHide));
+        ConfirmSelectedCommand = new RelayCommand(confirmSelected, () => CanUseOrderList && ShowsActiveOrderActions);
+        HideSelectedCommand = new RelayCommand(hideSelected, () => CanUseOrderList && ShowsActiveOrderActions && AppSession.CanManageOrders);
         RestoreSelectedCommand = new RelayCommand(
             () => restoreSelected(checkedRows.Values.Where(row => row.CanRestore).Select(row => row.OrderId).ToArray()),
             () => CanUseOrderList && ShowsRestoreAction && checkedRows.Values.Any(row => row.CanRestore));
@@ -106,23 +102,11 @@ public sealed partial class OrderManagementViewModel : ViewModelBase
     public RelayCommand SortAscendingCommand { get; }
     public RelayCommand SortDescendingCommand { get; }
 
-    public bool IsExporting { get => isExporting; internal set { if (Set(ref isExporting, value)) SaveCommand.Refresh(); } }
-    public bool ShowExportProgress { get => showExportProgress; internal set => Set(ref showExportProgress, value); }
-    public bool ShowExportNotice => ExportSucceeded || exportError != null;
-    public bool ExportSucceeded => ExportedPath != null;
-    public string ExportHeading => ExportSucceeded ? "ファイルを保存しました" : "ファイルを保存できませんでした";
-    public string? ExportDetail => ExportSucceeded ? System.IO.Path.GetFileName(ExportedPath) : exportError;
-    internal string? ExportedPath => exportedPath;
-
-    internal void SetExportNotice(string? path = null, string? error = null)
-    {
-        exportedPath = path;
-        exportError = error;
-        Notify(nameof(ShowExportNotice)); Notify(nameof(ExportSucceeded)); Notify(nameof(ExportHeading)); Notify(nameof(ExportDetail));
-    }
+    protected override void ExportStateChanged() => SaveCommand.Refresh();
 
     public IReadOnlyList<OrderListRow> Rows { get; private set; } = [];
-    public bool HasSelection => checkedRows.Count > 0;
+    public int SelectedCount => checkedRows.Count;
+    public bool HasSelection => SelectedCount > 0;
     public string SelectionText => $"{checkedRows.Count:N0}件選択中";
     public string SelectionHelp => SelectedTab switch
     {
@@ -288,7 +272,7 @@ public sealed partial class OrderManagementViewModel : ViewModelBase
 
     private void NotifySelection()
     {
-        Notify(nameof(HasSelection)); Notify(nameof(SelectionText)); Notify(nameof(SelectionHelp)); Notify(nameof(AllPageSelected));
+        Notify(nameof(SelectedCount)); Notify(nameof(HasSelection)); Notify(nameof(SelectionText)); Notify(nameof(SelectionHelp)); Notify(nameof(AllPageSelected));
         ConfirmSelectedCommand.Refresh(); HideSelectedCommand.Refresh(); RestoreSelectedCommand.Refresh(); DeleteSelectedDraftsCommand.Refresh();
         ClearSelectionCommand.Refresh(); TogglePageSelectionCommand.Refresh();
     }
@@ -304,14 +288,6 @@ public sealed partial class OrderManagementViewModel : ViewModelBase
 
     private IEnumerable<OrderPageLink> BuildPageLinks()
     {
-        var start = Math.Clamp(PageNumber - 2, 1, Math.Max(1, PageCount - 4));
-        var numbers = Enumerable.Range(start, Math.Min(5, PageCount)).Append(1).Append(PageCount).Distinct().Order();
-        var previous = 0;
-        foreach (var number in numbers)
-        {
-            if (number - previous > 1) yield return new OrderPageLink(0, false);
-            yield return new OrderPageLink(number, number == PageNumber);
-            previous = number;
-        }
+        return ManagementPagination.Build(PageNumber, PageCount);
     }
 }

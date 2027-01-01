@@ -8,7 +8,7 @@ namespace SalesManagement_SysDev;
 
 public partial class F_OrderHide : Window
 {
-    private readonly OrderHideViewModel viewModel;
+    private readonly VisibilityChangeViewModel viewModel;
 
     public F_OrderHide(IReadOnlyCollection<int> orderIds, IOrderHideDataSource? source = null)
         : this(orderIds, restore: false, source)
@@ -16,13 +16,16 @@ public partial class F_OrderHide : Window
     }
 
     internal F_OrderHide(IReadOnlyCollection<int> orderIds, bool restore, IOrderHideDataSource? source = null)
+        : this(close => new OrderHideViewModel(orderIds, close, restore, source)) { }
+
+    internal F_OrderHide(Func<Action, VisibilityChangeViewModel> createViewModel)
     {
         InitializeComponent();
-        viewModel = new OrderHideViewModel(orderIds, () => DialogResult = viewModel!.HasChanges, restore, source);
+        viewModel = createViewModel(() => DialogResult = viewModel!.HasChanges);
         DataContext = viewModel;
         viewModel.PropertyChanged += (_, e) =>
         {
-            if (e.PropertyName == nameof(OrderHideViewModel.IsComplete) && viewModel.HasAttempted
+            if (e.PropertyName == nameof(VisibilityChangeViewModel.IsComplete) && viewModel.HasAttempted
                 && viewModel.IsComplete && !viewModel.IsBusy && !viewModel.IsRestore)
             {
                 Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() =>
@@ -32,8 +35,8 @@ public partial class F_OrderHide : Window
             }
             FrameworkElement? feedback = e.PropertyName switch
             {
-                nameof(OrderHideViewModel.ReasonError) when viewModel.ReasonError.Length > 0 => ReasonValidation,
-                nameof(OrderHideViewModel.Feedback) when viewModel.Feedback.Length > 0 => ResultFeedback,
+                nameof(VisibilityChangeViewModel.ReasonError) when viewModel.ReasonError.Length > 0 => ReasonValidation,
+                nameof(VisibilityChangeViewModel.Feedback) when viewModel.Feedback.Length > 0 => ResultFeedback,
                 _ => null
             };
             if (feedback != null && IsLoaded)
@@ -48,7 +51,8 @@ public partial class F_OrderHide : Window
         }));
     }
 
-    public IReadOnlyCollection<int> SuccessfulOrderIds => viewModel.SuccessfulOrderIds;
+    internal IReadOnlyCollection<int> SuccessfulIds => viewModel.SuccessfulIds;
+    public IReadOnlyCollection<int> SuccessfulOrderIds => SuccessfulIds;
     public int FailureCount => viewModel.FailureCount;
     public string FailureDetails => viewModel.FailureDetails;
     public bool HasAttempted => viewModel.HasAttempted;

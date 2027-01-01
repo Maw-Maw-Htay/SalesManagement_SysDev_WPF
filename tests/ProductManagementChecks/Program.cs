@@ -140,16 +140,8 @@ internal static partial class Program
 
             Check(view.FindName("HiddenTab") == null,
                 "hidden products are accessed from history management");
-            foreach (var name in new[] { "VisibleTab", "AllTab" })
-            {
-                var tab = (Button)view.FindName(name);
-                tab.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
-                host.UpdateLayout();
-                Check(((SolidColorBrush)tab.Background).Color == System.Windows.Media.Color.FromRgb(11, 35, 74)
-                    && ((SolidColorBrush)Descendants(tab).OfType<LucideIcon>().Single().Stroke).Color == Colors.White
-                    && ((SolidColorBrush)Descendants(tab).OfType<TextBlock>().First().Foreground).Color == Colors.White,
-                    $"{name} shows navy with a white icon, label and count");
-            }
+            Check(view.FindName("VisibleTab") == null && view.FindName("AllTab") == null,
+                "product management no longer exposes redundant all and visible status tabs");
 
             var search = (TextBox)view.FindName("QuickSearchBox");
             search.Text = "p-000003";
@@ -200,6 +192,7 @@ internal static partial class Program
             if (renderPreview) SavePreview(editor, "product-registration");
             editor.Close();
             CheckInventoryScreen(host);
+            CheckInventoryMakerFilter(host);
             host.Close();
         }
         finally { AppSession.Employee = null; app.Shutdown(); }
@@ -211,6 +204,7 @@ internal static partial class Program
         var catalog = Enumerable.Range(1, 52).Select(id => new InventoryRowData(id, id, "",
             $"試験商品 {id}", "試験メーカー", "試験分類", "型番", "白", date,
             id == 6 ? 32 : id == 10 ? 40 : 60, 50, 0)).ToArray();
+        catalog[5] = catalog[5] with { Classification = new string('長', 40) + " / テストカテゴリ" };
         Task<InventoryPage> LoadPage(InventoryFilters filters, int page, int pageSize, bool includeSummary, CancellationToken cancellation)
         {
             var matches = catalog.Where(row => !filters.Condition.HasValue || row.Condition == filters.Condition).ToArray();
@@ -221,7 +215,7 @@ internal static partial class Program
         var vm = (InventoryManagementViewModel)Create(typeof(InventoryManagementViewModel),
             (Func<InventoryFilters, int, int, bool, CancellationToken, Task<InventoryPage>>)LoadPage);
         var view = (InventoryManagementView)Create(typeof(InventoryManagementView), vm);
-        host.Width = 1040;
+        host.Width = 1280;
         host.Height = 560;
         host.Content = view;
         var grid = (DataGrid)view.FindName("InventoryGrid");
@@ -238,11 +232,110 @@ internal static partial class Program
             "inventory displays each shortage row once after scrolling the previous page");
         Check(!ReferenceEquals(originalRows, vm.Rows) && originalRows.Count == 20,
             "inventory gives the grid a complete replacement page without mutating the previous page");
-        var export = Descendants(view).OfType<Button>()
-            .Single(button => System.Windows.Automation.AutomationProperties.GetName(button) == "CSV出力");
-        Check(export.IsEnabled, "inventory offers CSV export for the loaded page");
+        var categoryText = Descendants(grid).OfType<TextBlock>().First(text => text.ToolTip as string == catalog[5].Classification);
+        Check(categoryText.TextTrimming == TextTrimming.CharacterEllipsis && categoryText.TextWrapping == TextWrapping.NoWrap,
+            "long inventory categories ellipsize and retain the full category in their tooltip");
+        var lowQuantity = Descendants(grid).OfType<TextBlock>().First(text => ReferenceEquals(text.DataContext, vm.Rows[0]) && text.Text == vm.Rows[0].QuantityText);
+        Check(lowQuantity.TextAlignment == TextAlignment.Right && ((SolidColorBrush)lowQuantity.Foreground).Color
+            == ((SolidColorBrush)view.FindResource("ThemeWarning")).Color, "low stock uses the warning color and right-aligned quantity");
+        Check(grid.Columns.Count(column => Enum.TryParse<InventorySort>(column.SortMemberPath, out _)) == 8
+            && grid.Columns.Where(column => !Enum.TryParse<InventorySort>(column.SortMemberPath, out _)).All(column => !column.CanUserSort),
+            "exactly eight inventory data columns sort while checkbox and operation columns do not");
+        Check(view.FindName("QuickSearch") is SearchBarControl, "inventory uses the shared search component");
+        Check(vm.PageSizes.SequenceEqual(new[] { 10, 20, 50, 100 }), "inventory uses the order page-size choices");
+        var hideSelected = (Button)view.FindName("HideSelectedButton");
+        var gridTop = grid.TransformToAncestor(view).Transform(new Point()).Y;
+        Check(hideSelected.IsVisible && hideSelected.IsEnabled, "unselected inventory permits inline bulk-hide validation on the right");
+        vm.Rows[0].IsMarked = true; host.UpdateLayout();
+        Check(hideSelected.Visibility == Visibility.Visible && Math.Abs(grid.TransformToAncestor(view).Transform(new Point()).Y - gridTop) < .1,
+            "inventory selection shows actions without moving the table");
+        Check(vm.SelectedRows.Count == 1 && vm.PageSelectionState == null, "row checkbox updates aggregate selection");
+        vm.TogglePageSelection();
+        Check(vm.SelectedRows.Count == 2 && vm.PageSelectionState == true, "header checkbox selects this page");
+        vm.SortDescendingCommand.Execute(nameof(InventorySort.Quantity));
+        Check(vm.SelectedRows.Count == 2 && grid.Columns.Single(column => column.SortMemberPath == "Quantity").SortDirection == System.ComponentModel.ListSortDirection.Descending,
+            "shared sort arrows change inventory ordering and retain checkbox selection");
+        ((MenuItem)view.FindName("AllTab")).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        WaitFor(() => vm.Rows.Count == 20, "inventory all-tab reload completes");
+        Check(vm.SelectedRows.Count == 0, "changing inventory status clears selection");
+        vm.Rows[0].IsMarked = true;
+        var secondPage = vm.GoToPageAsync(2);
+        WaitFor(() => secondPage.IsCompleted, "inventory page navigation completes");
+        Check(vm.SelectedRows.Count == 0 && vm.Rows.All(row => !row.IsMarked), "selection clears across inventory pages like orders");
+        vm.TogglePageSelection();
+        Check(vm.SelectedRows.Count == 20, "header checkbox selects only current-page records");
+        vm.RemoveSelection(new[] { 21 });
+        Check(vm.SelectedRows.Count == 19, "successful hide IDs can be removed without clearing failed selections");
+        var firstPage = vm.GoToPageAsync(1);
+        WaitFor(() => firstPage.IsCompleted, "return to inventory first page completes");
+        host.UpdateLayout();
+        var anchor = Descendants(grid).OfType<Button>().First(button => Equals(button.Content, "⋯") && button.IsVisible);
+        Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+        anchor.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+        var menu = anchor.ContextMenu!;
+        Check(menu.IsOpen && menu.Items.OfType<MenuItem>().Select(item => item.Header).SequenceEqual(new[]
+            { "詳細を表示", "在庫数量調整", "発注方式を設定する", "非表示にする" })
+            && menu.Items[3] is Separator, "inventory shared row menu has the required action order and divider");
+        menu.UpdateLayout(); SavePreview(menu, "inventory-actions");
+        menu.IsOpen = false;
+        var file = (Button)view.FindName("InventoryFileButton");
+        var export = file.ContextMenu!.Items.OfType<MenuItem>().Single(item => item.Header.ToString()!.Contains("保存"));
+        file.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+        Check(file.ContextMenu.IsOpen && export.IsEnabled, "inventory file menu enables shared export for loaded results");
+        file.ContextMenu.IsOpen = false;
+        var detail = CreateInventoryDetail(catalog[0], host, SampleMovements(catalog[0]));
+        detail.Show(); detail.UpdateLayout();
+        Check(!Descendants(detail).OfType<TextBox>().Any() && !Descendants(detail).OfType<PasswordBox>().Any(),
+            "inventory detail is read-only and has no adjustment or approval fields");
+        Check(detail.FindName("HideInventoryButton") is Button && detail.FindName("UpdateInventoryButton") is Button, "inventory detail exposes the existing hide and approved-adjustment entry points");
+        host.Width = 1280; host.UpdateLayout();
+        Descendants(grid).OfType<ScrollViewer>().First().ScrollToLeftEnd(); host.UpdateLayout();
+        SavePreview(view, "inventory-list"); SavePreview(detail, "inventory-detail");
+        host.Width = 620; host.UpdateLayout();
+        Check(Grid.GetRow((FrameworkElement)view.FindName("InventoryPageControls")) == 1,
+            "inventory shares the order pagination wrapping behavior in narrow windows");
+        host.Width = 1280; host.UpdateLayout();
+        detail.Close();
+        vm.IsFiltersExpanded = true; host.UpdateLayout();
+        Check(grid.ActualHeight >= 85, "compact inventory filters leave usable list space in a short window");
+        SavePreview(view, "inventory-filters");
+        Check(Descendants(view).OfType<MenuItem>().Count(item => new[] { "AllTab", "NormalTab", "LowTab", "EmptyTab" }.Contains(item.Name)) == 4,
+            "inventory shows the four registered-inventory status tabs");
+        Check(view.FindName("UnavailableTab") == null, "inventory has no unregistered status tab");
+        vm.IsFiltersExpanded = false;
+        CheckInventoryDialogs(host, catalog[0]);
         vm.QuickSearch = "新しい条件";
-        Check(!export.IsEnabled, "inventory cannot export stale results while the updated search is pending");
+        Check(!export.IsEnabled && vm.SelectedRows.Count == 0, "pending inventory search clears selection and prevents stale export");
+        var totals = new InventorySummary(8, 2, 1, 1, 34);
+        Check(totals.Unavailable == 4 && totals.Normal + totals.Low + totals.Empty + totals.Unavailable == totals.Registered,
+            "unavailable inventory is accounted for without treating missing balances as zero");
+        CheckInventoryVisibility();
+        CheckInventoryDetailLevels(host, catalog[0]);
+    }
+
+    private static void CheckInventoryVisibility()
+    {
+        var attempts = new List<int>();
+        var model = new VisibilityChangeViewModel(new[] { 1, 2 }, () => { }, false, "在庫", id => $"P-{id:0000}",
+            (id, _, reason) =>
+            {
+                attempts.Add(id);
+                return Task.FromResult(new VisibilityChangeResult(id, id == 1 || attempts.Count > 2, "競合"));
+            }, maximumReasonLength: InventoryService.MaximumHideReasonLength);
+        model.Reason = "　 ";
+        model.HideAsync().GetAwaiter().GetResult();
+        Check(attempts.Count == 0 && model.ReasonError.Length > 0, "inventory hide rejects whitespace before invoking service");
+        model.Reason = new string('あ', 501);
+        Check(!model.CanHide, "inventory confirmation retains the existing reason length limit");
+        model.Reason = " 調査のため\n非表示 ";
+        model.HideAsync().GetAwaiter().GetResult();
+        Check(model.SuccessfulIds.SequenceEqual(new[] { 1 }) && model.FailureDetails.Contains("P-0002"),
+            "inventory confirmation retains partial success and identifies failed product");
+        model.HideAsync().GetAwaiter().GetResult();
+        Check(attempts.SequenceEqual(new[] { 1, 2, 2 }) && model.IsComplete,
+            "inventory confirmation retries only failed records");
     }
 
     private static void CheckLiveData()
@@ -289,13 +382,30 @@ internal static partial class Program
         var stockRows = db.TStocks.AsNoTracking().ToLookup(x => x.PrId);
         var readStock = typeof(InventoryService).GetMethod("ReadCurrentStock", BindingFlags.NonPublic | BindingFlags.Static)!;
         var editorStock = (IReadOnlyDictionary<int, InventoryStockLookup>)readStock.Invoke(null, [db, active])!;
+        var manufacturerNames = InventoryService.LoadMakerNamesAsync().GetAwaiter().GetResult();
+        var expectedNames = db.MProducts.AsNoTracking().Where(p => p.PrFlag == 0).Select(p => p.Ma.MaName).ToArray()
+            .Where(name => !string.IsNullOrWhiteSpace(name)).Select(name => name.Trim()).Distinct(StringComparer.Ordinal)
+            .OrderBy(name => name, StringComparer.CurrentCulture).ToArray();
+        Check(manufacturerNames.SequenceEqual(expectedNames), "live manufacturer options match distinct sorted nonblank product-master names");
         var filters = new InventoryFilters("", "", "", "", "", null, null, null, InventorySort.Code, false);
         var inventory = InventoryService.LoadPageAsync(filters, 1, active.Length + 1, true, CancellationToken.None).GetAwaiter().GetResult();
+        var totals = inventory.Summary!;
+        Check(totals.Registered == totals.Normal + totals.Low + totals.Empty + totals.Unavailable,
+            $"live inventory counts reconcile: total={totals.Registered}, normal={totals.Normal}, low={totals.Low}, empty={totals.Empty}, unavailable={totals.Unavailable}");
+        Check(inventory.Rows.Count(row => row.Condition == InventoryCondition.Unavailable) == totals.Unavailable,
+            "live unavailable count agrees with actual missing or untrusted balances");
         var differences = inventory.Rows.Where(row => editorStock[row.ProductId].State != row.StockState
             || editorStock[row.ProductId].Quantity != row.Quantity).ToArray();
-        Check(inventory.Rows.Count == active.Length && differences.Length == 0,
-            $"live inventory and order stock reads agree for every active product (rows {inventory.Rows.Count}/{active.Length}, "
+        var hiddenProducts = stockRows.Where(group => group.Any(stock => stock.StFlag == 2) && group.All(stock => stock.StFlag != 0))
+            .Select(group => group.Key).ToHashSet();
+        var visibleProducts = active.Where(id => editorStock[id].State == InventoryStockState.Available
+            && db.MProducts.AsNoTracking().Any(p => p.PrId == id && p.PrSafetyStock >= 0)).ToHashSet();
+        Check(inventory.Rows.Select(row => row.ProductId).ToHashSet().SetEquals(visibleProducts) && differences.Length == 0,
+            $"live inventory and order stock reads agree for every visible active product (rows {inventory.Rows.Count}/{visibleProducts.Count}, "
             + $"differences {differences.Length}: {string.Join(", ", differences.Take(3).Select(row => $"{row.ProductId} {row.StockState}/{editorStock[row.ProductId].State}"))})");
+        Console.WriteLine($"Inventory active products excluded by stock hiding: {active.Length - visibleProducts.Count}; unavailable states: "
+            + string.Join(", ", inventory.Rows.Where(row => row.Condition == InventoryCondition.Unavailable).GroupBy(row => row.StockState)
+                .Select(group => $"{group.Key}={group.Count()}")));
         Check(inventory.Rows.Where(row => !stockRows.Contains(row.ProductId)).All(row =>
                 row.StockState == InventoryStockState.MissingRecord && row.Quantity is null && row.QuantityText == "未登録")
             && inventory.Rows.Where(row => stockRows.Contains(row.ProductId) && stockRows[row.ProductId].All(stock => stock.StFlag != 0)).All(row =>

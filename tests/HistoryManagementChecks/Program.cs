@@ -105,7 +105,7 @@ internal static class Program
             "sales employees cannot filter for employee operation types");
         Check(operations.Items.Contains(OrderHistoryOperations.Baseline),
             "record-start snapshots remain an explicit filter value");
-        Check(grid.Columns.Count == 8 && grid.IsReadOnly && grid.CanUserSortColumns && !grid.Columns[5].CanUserSort,
+        Check(grid.Columns.Count == 9 && grid.IsReadOnly && grid.CanUserSortColumns && !grid.Columns[6].CanUserSort,
             "central history grid has the read-only columns with sorting limited to supported fields");
         Check(grid.EnableRowVirtualization && grid.EnableColumnVirtualization,
             "central history grid virtualizes rows and columns");

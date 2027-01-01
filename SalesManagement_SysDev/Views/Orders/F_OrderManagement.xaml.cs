@@ -1,4 +1,4 @@
-﻿using System.Windows;
+using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Media;
@@ -10,6 +10,7 @@ public sealed partial class F_OrderManagement
 {
     private bool isHistoryView;
     private readonly OrderManagementViewModel viewModel;
+    private readonly ManagementSelectionPresenter<OrderListRow> selection;
     public Window? NavigationOwner { get; }
     public event Action<string>? PageTitleChanged;
 
@@ -17,11 +18,18 @@ public sealed partial class F_OrderManagement
     {
     }
 
-    public F_OrderManagement(bool showHistory, Window? navigationOwner = null)
+    public F_OrderManagement(bool showHistory, Window? navigationOwner = null) : this(showHistory, navigationOwner, true) { }
+
+    internal F_OrderManagement(bool showHistory, Window? navigationOwner, bool loadOnCreate)
     {
         isHistoryView = showHistory;
         NavigationOwner = navigationOwner;
         InitializeComponent();
+        ExportStatus.CancelRequested += () => CancelOrderExport(this, new RoutedEventArgs());
+        ExportStatus.DismissRequested += () => DismissOrderExportNotice(this, new RoutedEventArgs());
+        ExportStatus.OpenFolderRequested += () => OpenExportFolder(this, new RoutedEventArgs());
+        ExportStatus.OpenFileRequested += () => OpenExportFile(this, new RoutedEventArgs());
+
         Closed += (_, _) =>
         {
             keywordRefreshTimer.Stop();
@@ -38,6 +46,15 @@ public sealed partial class F_OrderManagement
             page => _ = LoadRowsAsync(page), SaveOrders, () => appliedOrderRequest != null && !isHistoryView && orderExportDialog == null);
         viewModel.ApplySearchEdit = ApplySearchChipEdit;
         orderRoot.DataContext = viewModel;
+        selection = new(grid, viewModel, () => viewModel.Rows, row => row.SelectionKey,
+            _ => viewModel.CanUseOrderList, row =>
+            {
+                if (row.IsDraft) return OpenDraftAsync(row);
+                ShowDetails(row); return Task.CompletedTask;
+            }, selected: row => row.IsChecked, setSelected: (row, value) => row.IsChecked = value,
+            clear: viewModel.ClearSelection, totalCount: () => viewModel.SelectedCount,
+            canInteract: () => viewModel.CanUseOrderList, noun: "受注");
+        SelectionToolbar.ObserveSelection(viewModel, () => viewModel.SelectedOrders.Any(row => row.CanHide), eligibleConfirm: () => viewModel.SelectedOrders.Any(row => row.CanConfirm), canConfirm: () => viewModel.CanUseOrderList && viewModel.ShowsActiveOrderActions, grid: grid, context: viewModel);
         orderRoot.Unloaded += (_, _) =>
         {
             CloseOrderExportSettings(restoreFocus: false);
@@ -91,7 +108,7 @@ public sealed partial class F_OrderManagement
 
         ConfigureOrderGrid(grid);
         ConfigureHistoryControls();
-        _ = InitializeFilterDataAsync();
+        if (loadOnCreate) _ = InitializeFilterDataAsync();
     }
 
     public UIElement DetachView()
@@ -225,17 +242,7 @@ public sealed partial class F_OrderManagement
     private void OrderRootSizeChanged(object sender, SizeChangedEventArgs e)
     {
         CloseRowMenu();
-        var wrapActions = e.NewSize.Width < 760;
-        Grid.SetRow(listActions, wrapActions ? 1 : 0);
-        Grid.SetColumn(listActions, wrapActions ? 0 : 1);
-        Grid.SetColumnSpan(listActions, wrapActions ? 2 : 1);
-        listActions.Margin = new Thickness(0, wrapActions ? 6 : 0, 0, 0);
-        var wrapPagination = e.NewSize.Width < 710;
-        Grid.SetRow(pageControls, wrapPagination ? 1 : 0);
-        Grid.SetColumn(pageControls, wrapPagination ? 0 : 1);
-        Grid.SetColumnSpan(pageControls, wrapPagination ? 3 : 1);
-        Grid.SetColumnSpan(pageRangeText, wrapPagination ? 2 : 1);
-        pageControls.Margin = new Thickness(0, wrapPagination ? 5 : 0, 0, 0);
+        ManagementPagination.Arrange(pageControls, pageRangeText, e.NewSize.Width < 710);
         filterScroller.MaxHeight = Math.Clamp(e.NewSize.Height * 0.42, 100, 285);
     }
 

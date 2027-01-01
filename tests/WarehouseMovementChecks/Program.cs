@@ -201,6 +201,7 @@ internal static partial class Program
     {
         AppSession.Employee = Employee("管理者");
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+        SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
         foreach (var name in new[] { "Colors", "Typography", "Controls", "IconResources", "Layouts" , "Issue45Buttons" })
             app.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri($"/SalesManagement_SysDev;component/Resources/{name}.xaml", UriKind.Relative) });
         var rows = Enumerable.Range(1, 41).Select(i => Record(WarehouseMovementKind.Outbound, i, i % 2, 0) with
@@ -218,7 +219,8 @@ internal static partial class Program
             Pump();
             var grid = (DataGrid)view.FindName("MovementsGrid");
             Check(!model.IsFiltersExpanded && grid.Columns.Count(x => x.Visibility == Visibility.Visible) == 11
-                && model.Rows.Count == 20 && model.PageCount == 1 && model.Rows.All(x => x.Data.IsUnconfirmed), "Outbound starts with unconfirmed records and collapsed filters");
+                && model.Rows.Count == 20 && model.PageCount == 1 && model.Rows.All(x => x.Data.IsUnconfirmed),
+                $"Outbound starts with unconfirmed records and collapsed filters (expanded={model.IsFiltersExpanded}, columns={grid.Columns.Count(x => x.Visibility == Visibility.Visible)}, rows={model.Rows.Count}, pages={model.PageCount})");
             Check(model.VisibleCount == 41 && model.PendingCount == 20 && model.ConfirmedCount == 21 && model.ArrivalPendingCount == 21
                 && model.HiddenCount == 1, "Summary separates active, confirmed, receipt-pending and hidden records");
             ((MenuItem)view.FindName("AllTab")).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));

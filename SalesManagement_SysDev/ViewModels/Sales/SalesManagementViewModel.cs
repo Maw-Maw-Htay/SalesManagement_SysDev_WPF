@@ -69,6 +69,7 @@ public sealed class SalesHideDialogViewModel : ViewModelBase
 
 public sealed partial class SalesManagementViewModel : ViewModelBase, IDisposable
 {
+    private readonly Func<SalesDirectory> loadDirectory;
     private readonly DispatcherTimer debounce = new() { Interval = TimeSpan.FromMilliseconds(280) };
     private List<SalesRow> sourceRows = [];
     private IReadOnlyList<SalesEmployeeOption> employeeOptions = [];
@@ -105,8 +106,8 @@ public sealed partial class SalesManagementViewModel : ViewModelBase, IDisposabl
     public bool CanHideSales => SalesService.CanHide;
     public bool CanHideSelected => CanHideSales && CanReload && SelectedRow is { IsSelectable: true }
         && ActiveTab != SalesStatusTab.Hidden;
-    public bool CanClearSelection => SelectedRow != null;
-    public int SelectedCount => SelectedRow == null ? 0 : 1;
+    public bool CanClearSelection => SelectedCount > 0;
+    public int SelectedCount => Rows.Count(row => row.IsSelected);
     public string SelectionText => $"選択 {SelectedCount:N0} 件";
     public bool HasConditions => !string.IsNullOrWhiteSpace(Keyword) || StartDate.HasValue || EndDate.HasValue
         || EmployeeSelection > 0 || OfficeSelection > 0 || !string.IsNullOrWhiteSpace(MinimumAmount)
@@ -163,8 +164,11 @@ public sealed partial class SalesManagementViewModel : ViewModelBase, IDisposabl
         return error.Length == 0;
     }
 
-    public SalesManagementViewModel()
+    public SalesManagementViewModel() : this(SalesService.Load) { }
+
+    internal SalesManagementViewModel(Func<SalesDirectory> loadDirectory)
     {
+        this.loadDirectory = loadDirectory;
         debounce.Tick += (_, _) => { debounce.Stop(); ApplyFilters(); };
         _ = LoadAsync();
     }
@@ -181,7 +185,7 @@ public sealed partial class SalesManagementViewModel : ViewModelBase, IDisposabl
         Feedback = "売上一覧を読み込んでいます…";
         try
         {
-            var directory = await Task.Run(SalesService.Load);
+            var directory = await Task.Run(loadDirectory);
             sourceRows = directory.Sales.Select(x => new SalesRow(x)).ToList();
             foreach (var row in sourceRows) row.SelectionChanged = OnSelectionChanged;
             employeeOptions = directory.Employees;
@@ -217,8 +221,8 @@ public sealed partial class SalesManagementViewModel : ViewModelBase, IDisposabl
 
     public void ClearSelection()
     {
-        if (SelectedRow != null) SelectedRow.SetSelectedFromViewModel(false);
-        SelectedRow = null;
+        foreach (var row in sourceRows.Where(row => row.IsSelected)) row.SetSelectedFromViewModel(false);
+        NotifySelection();
     }
 
     public void SelectOnly(SalesRow row)
@@ -227,7 +231,7 @@ public sealed partial class SalesManagementViewModel : ViewModelBase, IDisposabl
         foreach (var other in sourceRows.Where(x => !ReferenceEquals(x, row) && x.IsSelected))
             other.SetSelectedFromViewModel(false);
         row.SetSelectedFromViewModel(true);
-        SelectedRow = row;
+        NotifySelection();
     }
 
     public void ClearConditions()
@@ -278,7 +282,7 @@ public sealed partial class SalesManagementViewModel : ViewModelBase, IDisposabl
             : [];
         var matches = filtered.ToArray();
         var ids = matches.Select(x => x.Data.Id).ToHashSet();
-        if (SelectedRow != null && !ids.Contains(SelectedRow.Data.Id)) ClearSelection();
+        foreach (var row in sourceRows.Where(row => row.IsSelected && !ids.Contains(row.Data.Id))) row.SetSelectedFromViewModel(false);
         Rows.Clear(); foreach (var row in matches) Rows.Add(row);
         Notify(nameof(CountText)); Notify(nameof(IsEmpty)); Notify(nameof(ShowEmptyState)); Notify(nameof(HasConditions));
         NotifySelection();
@@ -286,19 +290,15 @@ public sealed partial class SalesManagementViewModel : ViewModelBase, IDisposabl
 
     private void OnSelectionChanged(SalesRow row, bool selected)
     {
-        if (selected && !row.IsSelectable) { row.SetSelectedFromViewModel(false); return; }
-        if (selected)
-        {
-            foreach (var other in sourceRows.Where(x => !ReferenceEquals(x, row) && x.IsSelected))
-                other.SetSelectedFromViewModel(false);
-            SelectedRow = row;
-        }
-        else if (ReferenceEquals(SelectedRow, row)) SelectedRow = null;
+        if (selected && !row.IsSelectable) row.SetSelectedFromViewModel(false);
         NotifySelection();
     }
 
     private void NotifySelection()
     {
+        var selected = Rows.Where(row => row.IsSelected && row.IsSelectable).Take(2).ToArray();
+        var current = selected.Length == 1 ? selected[0] : null;
+        if (!ReferenceEquals(selectedRow, current)) { selectedRow = current; Notify(nameof(SelectedRow)); }
         Notify(nameof(SelectedCount)); Notify(nameof(SelectionText)); Notify(nameof(CanClearSelection)); Notify(nameof(CanHideSelected));
     }
 

@@ -183,14 +183,22 @@
         </DockPanel>
     </DataTemplate>
 
-    <Style x:Key="OrderTableRow" TargetType="DataGridRow">
+    <Style x:Key="ManagementBaseRow" TargetType="DataGridRow">
         <Setter Property="Background" Value="White" /><Setter Property="Foreground" Value="{StaticResource OrderTableText}" />
         <Setter Property="BorderThickness" Value="0" />
         <Style.Triggers>
             <Trigger Property="ItemsControl.AlternationIndex" Value="1"><Setter Property="Background" Value="{StaticResource OrderTableAlternate}" /></Trigger>
             <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{StaticResource OrderTableHover}" /></Trigger>
+
+        </Style.Triggers>
+    </Style>
+    <Style x:Key="OrderTableRow" TargetType="DataGridRow" BasedOn="{StaticResource ManagementBaseRow}">
+        <Style.Triggers>
             <DataTrigger Binding="{Binding IsChecked}" Value="True"><Setter Property="Background" Value="{StaticResource OrderTableSelected}" /></DataTrigger>
         </Style.Triggers>
+    </Style>
+    <Style x:Key="ManagementNativeSelectionRow" TargetType="DataGridRow" BasedOn="{StaticResource ManagementBaseRow}">
+        <Style.Triggers><Trigger Property="IsSelected" Value="True"><Setter Property="Background" Value="{StaticResource OrderTableSelected}" /></Trigger></Style.Triggers>
     </Style>
     <Style x:Key="OrderTableCell" TargetType="DataGridCell">
         <Setter Property="ClipToBounds" Value="True" />
@@ -475,4 +483,61 @@
         <Setter Property="VerticalScrollBarVisibility" Value="Auto" />
         <Setter Property="HorizontalScrollBarVisibility" Value="Disabled" />
     </Style>
+    <Style x:Key="ManagementPageLinks" TargetType="ContentControl">
+        <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ContentControl">
+                            <ItemsControl ItemsSource="{Binding PageLinks}">
+                                <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Grid>
+                                            <TextBlock Text="…" HorizontalAlignment="Center" VerticalAlignment="Center" Width="20" TextAlignment="Center">
+                                                <TextBlock.Style><Style TargetType="TextBlock">
+                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                    <Style.Triggers><DataTrigger Binding="{Binding IsPage}" Value="False"><Setter Property="Visibility" Value="Visible" /></DataTrigger></Style.Triggers>
+                                                </Style></TextBlock.Style>
+                                            </TextBlock>
+                                            <Button Content="{Binding Number}" Command="{Binding DataContext.GoToPageCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                    CommandParameter="{Binding}" AutomationProperties.Name="{Binding Number, StringFormat='{}{0}ページ'}">
+                                                <Button.Style><Style TargetType="Button" BasedOn="{StaticResource OrderPageButton}">
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsPage}" Value="False"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger>
+                                                        <DataTrigger Binding="{Binding IsCurrent}" Value="True">
+                                                            <Setter Property="Background" Value="{StaticResource OrderListTabActive}" />
+                                                            <Setter Property="BorderBrush" Value="{StaticResource OrderListTabActive}" />
+                                                            <Setter Property="Foreground" Value="White" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style></Button.Style>
+                                            </Button>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+        </ControlTemplate></Setter.Value></Setter>
+    </Style>
+            <Style x:Key="OrderCompactClearSelection" TargetType="Button" BasedOn="{StaticResource ThemeIconButton}">
+                <Setter Property="Height" Value="28" />
+                <Setter Property="MinHeight" Value="0" />
+                <Setter Property="Width" Value="Auto" />
+                <Setter Property="MinWidth" Value="0" />
+                <Setter Property="Padding" Value="6,0" />
+                <Setter Property="Background" Value="Transparent" />
+                <Setter Property="BorderThickness" Value="0" />
+                <Setter Property="Foreground" Value="#64748B" />
+                <Setter Property="FontSize" Value="13" />
+                <Setter Property="VerticalAlignment" Value="Center" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Button">
+                            <Border x:Name="clearSurface" Background="{TemplateBinding Background}" CornerRadius="5" Padding="{TemplateBinding Padding}">
+                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="clearSurface" Property="Background" Value="#F1F5F9" /></Trigger>
+                                <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="clearSurface" Property="Background" Value="#F1F5F9" /></Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
 </ResourceDictionary>

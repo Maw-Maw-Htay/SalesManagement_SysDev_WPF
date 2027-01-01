@@ -11,18 +11,30 @@ namespace SalesManagement_SysDev;
 public sealed class OrderListPrintPreviewWindow : Window
 {
     private readonly OrderPrintRow[] rows;
+    private readonly Func<Rect, FixedDocument>? documentFactory;
+    private readonly string reportTitle;
+    private readonly int recordCount;
     private readonly string filter;
     private readonly DateTime printedAt = DateTime.Now;
     private readonly PrintDialog dialog = new() { UserPageRangeEnabled = false };
     private readonly DocumentViewer viewer = new() { Background = new SolidColorBrush(Color.FromRgb(238, 242, 247)) };
     private readonly TextBlock info = new() { VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
+    internal Action? BeforePrint { get; init; }
     private Rect printArea = OrderListReport.DefaultArea;
 
     public OrderListPrintPreviewWindow(IReadOnlyCollection<OrderPrintRow> rows, string filter = "")
+        : this(rows, filter, null, "受注一覧", rows.Count) { }
+
+    internal OrderListPrintPreviewWindow(Func<Rect, FixedDocument> documentFactory, string title, int recordCount)
+        : this(Array.Empty<OrderPrintRow>(), "", documentFactory, title, recordCount) { }
+
+    private OrderListPrintPreviewWindow(IReadOnlyCollection<OrderPrintRow> rows, string filter,
+        Func<Rect, FixedDocument>? factory, string title, int recordCount)
     {
+        documentFactory = factory; reportTitle = title; this.recordCount = recordCount;
         this.rows = rows.ToArray();
         this.filter = filter;
-        Title = "受注一覧 印刷プレビュー（A4横）";
+        Title = $"{reportTitle} 印刷プレビュー（A4横）";
         Width = 1100;
         Height = 760;
         MinWidth = 680;
@@ -45,7 +57,11 @@ public sealed class OrderListPrintPreviewWindow : Window
         // Keep the installed viewer template, while routing its Print command to the same dialog.
         viewer.CommandBindings.Add(new System.Windows.Input.CommandBinding(System.Windows.Input.ApplicationCommands.Print, PrintDocument));
         Content = root;
-        Loaded += (_, _) => viewer.FitToWidth();
+        Loaded += (_, _) =>
+        {
+            viewer.FitToWidth();
+            if (documentFactory != null) Dispatcher.BeginInvoke(new Action(viewer.FitToWidth), System.Windows.Threading.DispatcherPriority.ContextIdle);
+        };
 
         try
         {
@@ -61,12 +77,12 @@ public sealed class OrderListPrintPreviewWindow : Window
             // A preview is still useful before a compatible printer has been chosen.
             dialog.PrintTicket = OrderListReport.A4LandscapeTicket();
         }
-        ShowPages($"A4 横向き　{rows.Count:N0} 件");
+        ShowPages($"A4 横向き　{recordCount:N0} 件");
     }
 
     private void ShowPages(string message)
     {
-        viewer.Document = OrderListReport.Create(rows, filter, printedAt, printArea);
+        viewer.Document = documentFactory?.Invoke(printArea) ?? OrderListReport.Create(rows, filter, printedAt, printArea);
         info.Text = message;
     }
 
@@ -75,6 +91,7 @@ public sealed class OrderListPrintPreviewWindow : Window
         e.Handled = true;
         try
         {
+            BeforePrint?.Invoke();
             if (dialog.ShowDialog() != true) return;
             var settings = OrderListReport.ReadPrinter(dialog.PrintQueue, dialog.PrintTicket);
             dialog.PrintTicket = settings.Ticket;
@@ -86,11 +103,17 @@ public sealed class OrderListPrintPreviewWindow : Window
                 return;
             }
 
-            dialog.PrintDocument(viewer.Document.DocumentPaginator, "受注一覧");
+            BeforePrint?.Invoke();
+            dialog.PrintDocument(viewer.Document.DocumentPaginator, reportTitle);
+        }
+        catch (OperationCanceledException) when (BeforePrint != null) { }
+        catch (UnauthorizedAccessException ex) when (BeforePrint != null)
+        {
+            MessageBox.Show(this, ex.Message, "印刷権限", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
         catch (Exception ex) when (IsPrinterError(ex))
         {
-            MessageBox.Show(this, $"A4横で印刷できませんでした。\n{ex.Message}", "受注一覧の印刷",
+            MessageBox.Show(this, $"A4横で印刷できませんでした。\n{ex.Message.Replace("受注一覧", reportTitle, StringComparison.Ordinal)}", $"{reportTitle}の印刷",
                 MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }

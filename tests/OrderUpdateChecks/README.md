@@ -53,3 +53,34 @@ try {
 
 
 特定の検証だけを行う場合は、`--layout-only --skip-database`、`--preview-only --skip-database`、または`--database-only`を指定できます。後者は固有名の一時テストDBだけを作成・削除します。既存のSalesManagementに対して保存テストを実行しません。
+
+在庫管理との共通化で抽出したページ操作・選択解除スタイル・操作メニューをDBなしで確認する場合:
+
+```powershell
+dotnet run --project tests/OrderUpdateChecks -p:UseAppHost=false -- --common-list-ui-only
+```
+
+## 在庫との出力・印刷共通化の検証
+
+`--inventory-export-only` はDBなしで共通ダイアログ、範囲、7形式、プレビュー、棚卸ページ、選択保持、キャンセル・失敗・原子的保存を確認します。`--export-only` は受注の既存設定・形式・通知を回帰確認します。
+
+```powershell
+dotnet run --project tests/OrderUpdateChecks -p:UseAppHost=false -- --inventory-export-only build_verify/inventory-export-preview
+dotnet run --project tests/OrderUpdateChecks -p:UseAppHost=false -- --export-only build_verify/order-export-regression
+```
+
+`--inventory-export-live` は現在の接続先を読み取り、管理者で全対応形式のファイルを出力します。`--inventory-ui-live` は実際の保存コマンドを共通UIから通して検証し、保存先選択だけをテスト用フォルダーに置き換えます。開発DBでのみ使用し、DBへの書き込みはありません。`--inventory-print-driver` は既存の `PdfDriverCheck` をリンクしてMicrosoft Print to PDFへ3帳票を出力します。物理プリンターや既定プリンター設定は変更しません。
+
+実行中のアプリがbinをロックしている場合は、AGENTS.mdどおり別のOutDirとUseAppHost=falseを指定してビルドし、その出力内のテストDLLを実行してください。
+
+在庫の共通選択だけを検証する場合は `--inventory-selection-only` を指定します。合成データで選択と行表示、全選択・中間状態・解除、キー操作、検索・ページ・並べ替え・再読込時の選択範囲、非表示ボタンの対象判定、狭い幅とXAMLバインディングを確認します。DBへの接続・書き込みはありません。並行ビルドとの競合時は `-p:IntermediateOutputPath=obj/selection-pilot/` を付けます。
+
+他画面への共通選択展開は `--all-management-selection-only` でDBなしに検証します。実際の商品・顧客・社員・売上・発注・入庫・出庫・入荷・出荷Viewと、受注の実ViewModelを使い、単一・Ctrl・Shift・Ctrl+Shift・ドラッグ・チェック双方向同期・見出し3状態・Ctrl+A・Esc・共通解除と件数を確認します。商品／顧客／受注のページ横断保持、社員本人の除外、単一対象コマンドの複数選択時の無効化、発注下書きのIDと再読込も確認します。選択中の描画画像は `build_verify/order-update-preview/selection-*-selected.png` に保存します。
+
+履歴管理は実際の操作履歴・非表示データのグリッドを親画面から切り離してテスト用コンテナーに配置するため、DB読込を起動しません。共通入力のほか、復元不可行の除外とタイムラインの単一選択制限、再読込解除を確認します。在庫の端スクロールはネイティブソート後の表示順でも検証します。
+
+共通選択ツールバーでは未選択の非表示クリック、画面固有のインライン案内、有効な選択での案内解除、DataGrid上端の不変、900pxでの長い検証文、赤枠ボタン、権限喪失時の無効化と直接イベント経由の拒否を確認します。売上・社員の単一対象制限、入庫の確定済み選択から確定を実行できないこと、出庫・入荷・出荷の不明状態拒否も検証します。受注は実画面の初期データ読込を抑止してテスト用データを設定します。注文は既存の `--skip-database`、在庫は `--inventory-selection-only` にも位置不変の検証があります。
+
+確定ボタンの共通化後は、非表示→確定の並び、紺色・白文字・単純チェック、未選択の確定案内、操作間の警告置換、警告アイコン、条件変更での即時解除、権限と処理中の直接イベント拒否・処理後の復帰も確認します。出庫・入荷・出荷は既存の個別確定へ進む入口のため、複数対象の実行は行わず1件ずつの案内を確認します。保存・在庫更新を伴うDB統合試験は別途実行する範囲です。
+
+`--inventory-selection-only` はWPFの行クリック、Ctrl／Shift／Ctrl+Shift、チェック、ヘッダー、Ctrl+A／Esc、ドラッグ範囲、端スクロールと安定IDでの行差し替えも確認します。入力はテストウィンドウのWPFイベントとコントロールに限定し、ドラッグのセル横断にはWPF自身の内部セル入力ルーチンを使用します。物理カーソルの移動やグローバル入力は行わず、ハードウェアのマウス操作試験とは区別します。

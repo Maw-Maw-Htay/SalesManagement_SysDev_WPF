@@ -6,6 +6,7 @@
     <UserControl.Resources>
       <ResourceDictionary>
         <ResourceDictionary.MergedDictionaries><ResourceDictionary Source="/SalesManagement_SysDev;component/Resources/OrderManagement.xaml" /><ResourceDictionary Source="/SalesManagement_SysDev;component/Resources/OrderList.xaml" />
+            <ResourceDictionary Source="/SalesManagement_SysDev;component/Resources/ManagementSelection.xaml" />
             <ResourceDictionary Source="/SalesManagement_SysDev;component/Resources/Issue45Buttons.xaml" /><ResourceDictionary Source="/SalesManagement_SysDev;component/Resources/HistoryPresentation.xaml" /></ResourceDictionary.MergedDictionaries>
         <Style x:Key="HistoryFilterCombo" TargetType="ComboBox" BasedOn="{StaticResource FilterCombo}" />
         <Style x:Key="HistoryFilterText" TargetType="TextBox" BasedOn="{StaticResource FilterInput}" />
@@ -112,14 +113,17 @@
 
         <Border x:Name="OperationList" Visibility="Collapsed" ClipToBounds="True" Style="{StaticResource ManagementListCard}" Grid.Row="3">
             <Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto" /></Grid.RowDefinitions><StackPanel><DockPanel Margin="0,0,0,6">
-                   <Button x:Name="TimelineButton" DockPanel.Dock="Right" Content="タイムライン" Click="Timeline_Click" IsEnabled="False" Style="{StaticResource OrderToolbarButton}" Height="32"/>
-                   <StackPanel Orientation="Horizontal" VerticalAlignment="Center"><TextBlock Text="操作履歴一覧" Style="{StaticResource ManagementListTitle}"/><TextBlock x:Name="ResultCount" Style="{StaticResource ManagementListCount}"/></StackPanel>
+                   <Button x:Name="TimelineButton" DockPanel.Dock="Right" Content="タイムライン" Click="Timeline_Click" IsEnabled="False" Style="{StaticResource OrderToolbarButton}" Height="36"/>
+                   <StackPanel Orientation="Horizontal" VerticalAlignment="Center"><TextBlock Text="操作履歴一覧" Style="{StaticResource ManagementListTitle}"/><TextBlock x:Name="ResultCount" Style="{StaticResource ManagementListCount}"/>
+                       <local:ManagementSelectionSummary DataContext="{Binding ElementName=HistoryGrid, Path=(local:ManagementSelection.Context)}"
+                           Visibility="{Binding HasSelection, Converter={StaticResource OrderBooleanVisibility}}" VerticalAlignment="Center" />
+                   </StackPanel>
                 </DockPanel><ItemsControl x:Name="ActiveFilterChips" Style="{StaticResource ManagementSearchFilterChips}" Margin="0,0,0,6"/></StackPanel><Grid Grid.Row="1">
                 <DataGrid x:Name="HistoryGrid" DataContext="{Binding RelativeSource={RelativeSource AncestorType=UserControl}}" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" CanUserSortColumns="True"
-                          CanUserDeleteRows="False" CanUserReorderColumns="False" SelectionMode="Single" SelectionUnit="FullRow"
+                          CanUserDeleteRows="False" CanUserReorderColumns="False" SelectionMode="Extended" SelectionUnit="FullRow"
                           HeadersVisibility="Column" RowHeaderWidth="0"
                           VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
-                          Sorting="HistoryGridSorting" SelectionChanged="HistoryGrid_SelectionChanged" PreviewMouseDoubleClick="HistoryGrid_PreviewMouseDoubleClick" Style="{StaticResource ManagementListGrid}">
+                          Sorting="HistoryGridSorting" SelectionChanged="HistoryGrid_SelectionChanged" Style="{StaticResource ManagementListGrid}">
                     <DataGrid.Columns>
                         <DataGridTextColumn Header="操作日時" SortMemberPath="Timestamp" CanUserSort="True" HeaderTemplate="{StaticResource OrderSortableHeading}" Binding="{Binding Timestamp}" Width="1.15*" MinWidth="108" ElementStyle="{StaticResource HistoryCellText}" />
                         <DataGridTextColumn CanUserSort="False" Header="管理区分" Binding="{Binding Module}" Width="0.8*" MinWidth="76" ElementStyle="{StaticResource HistoryCellText}" />

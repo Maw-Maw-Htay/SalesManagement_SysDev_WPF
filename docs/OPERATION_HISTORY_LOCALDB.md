@@ -43,6 +43,26 @@ AuditTableId に値があることと、CommandEvent、CommandRoot、LegacyEvent
 
 作業後はクエリウィンドウを閉じ、ログイン画面で「接続を再試行」を押してください。アプリで既存履歴を表示できることと、開発用データの操作が成功して履歴が 1 件増えることを確認します。登録エラーから復旧した場合は、再登録前に受注一覧で対象がすでに保存されていないか確認します。更新に失敗した場合はバックアップを保全し、DB 担当に結果を共有してください。新しい操作履歴が作成された後にテーブルを削除すると監査記録が失われます。
 
+## テーブル構成と影響範囲
+
+| 列 | 内容 |
+| --- | --- |
+| `Id`, `RecordedAt` | 監査イベントの識別子と記録時刻 |
+| `CommandId`, `IsCommandRoot` | 同じ業務操作のイベントをまとめる識別子と、再実行を判定する主イベント |
+| `ModuleCode`, `TargetType`, `TargetKey`, `TargetNumber`, `TargetName`, `OperationCode` | 機能、対象の識別子と表示名、操作種別 |
+| `ActorEmployeeId`, `ActorName`, `ActorOfficeId`, `ActorOfficeName`, `ScopeOfficeId` | 操作時点の実行者・所属と、参照権限に使う対象の営業所 |
+| `ApproverEmployeeId`, `ApprovedAt`, `Reason` | 承認と理由の記録。該当する操作で保存 |
+| `PayloadVersion`, `BeforeJson`, `AfterJson` | スナップショットの形式と変更前後。記録されていない値は補完しない |
+| `LegacySource`, `LegacyEventId` | 同じ操作を記録した既存の受注・社員履歴への参照。画面上の重複を防ぐ |
+
+記録処理は `Services/History/OperationAuditService.cs`、データ型とマッピングは `Entity/OperationHistory.cs` と `Entity/SalesManagementContext.cs` にあります。`Data/Database/OperationHistorySchema.cs` がログイン時と操作時に互換性を確認します。受注・注文、発注・入庫・出庫、入荷・出荷・売上、在庫、顧客、商品、社員の各サービスが、既存の権限と取引処理の中で監査を保存します。既存の確定や復元の可否は各担当サービスの仕様に従います。
+
+## ロールバック
+
+1. 移行がエラーで終了した場合は、対象カタログとエラーを記録します。SQL は例外時に同一トランザクション内の DDL をロールバックします。同じ接続で `SELECT @@TRANCOUNT;` が `0` であることを確認し、DB 担当に結果を共有します。
+2. 適用後にアプリを切り戻す場合は、書き込みを一時停止し、適用後の DB を別ファイルにバックアップします。直前のアプリ版へ戻し、新しい監査テーブルと既存データは保持します。
+3. DB 自体の復元が必要な場合は、適用前バックアップをまず別カタログに復元し、整合性を確認します。適用後の業務データと監査履歴の保全方法を DB 担当と合意し、対象カタログの復元にはその所有者の承認を得ます。
+
 ## 隔離テスト
 
 ```powershell
@@ -50,4 +70,4 @@ dotnet build tests/OperationHistoryChecks -m:1 -p:UseAppHost=false -o .tmp/opera
 dotnet .tmp/operation-history-check/OperationHistoryChecks.dll
 ```
 
-テストは指定 LocalDB インスタンスに一意の SalesManagement_OperationHistoryChecks_ カタログを作成し、合成データを用いて検証します。別の LocalDB インスタンスを指定するにはコマンド末尾に `-- '(localdb)\インスタンス名'` を追加します。後処理では作成した検証カタログのみ削除します。
+テストは指定 LocalDB インスタンスに一意の `SalesManagement_OperationHistoryChecks_` カタログを作成し、合成データを用いて検証します。別の LocalDB インスタンスを指定するには、生成した DLL を実行するコマンドの末尾に `'(localdb)\インスタンス名'` を追加します。後処理では作成した検証カタログのみ削除します。

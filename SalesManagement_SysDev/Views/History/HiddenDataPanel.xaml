@@ -8,6 +8,7 @@
             <ResourceDictionary.MergedDictionaries>
                 <ResourceDictionary Source="/SalesManagement_SysDev;component/Resources/OrderManagement.xaml" />
                 <ResourceDictionary Source="/SalesManagement_SysDev;component/Resources/OrderList.xaml" />
+                <ResourceDictionary Source="/SalesManagement_SysDev;component/Resources/ManagementSelection.xaml" />
                 <ResourceDictionary Source="/SalesManagement_SysDev;component/Resources/IconResources.xaml" />
             <ResourceDictionary Source="/SalesManagement_SysDev;component/Resources/HistoryPresentation.xaml" /></ResourceDictionary.MergedDictionaries>
             <Style x:Key="HistorySelectionHeader" TargetType="DataGridColumnHeader" BasedOn="{StaticResource OrderTableHeader}">
@@ -100,7 +101,7 @@
                 <StackPanel Grid.Row="0"><DockPanel Margin="0,0,0,8">
                     <Button x:Name="RestoreButton" DockPanel.Dock="Right" Tag="{StaticResource IconHistory}"
                             Content="選択を復元" Click="RestoreClick" IsEnabled="False" Visibility="Collapsed"
-                            Height="32" FontSize="13" Style="{StaticResource OrderBulkButton}"
+                            Height="36" FontSize="13" Style="{StaticResource OrderBulkButton}"
                             Background="{StaticResource ThemePrimary}" BorderBrush="{StaticResource ThemePrimary}" Foreground="White" />
                     <WrapPanel VerticalAlignment="Center">
                         <TextBlock Text="非表示データ一覧" Style="{StaticResource ManagementListTitle}"/>
@@ -109,7 +110,7 @@
                             <TextBlock x:Name="SelectedText" VerticalAlignment="Center" Background="{StaticResource OrderTableSelected}"
                                        Foreground="{StaticResource OrderSortActive}" Padding="7,3" FontSize="12" Margin="0,0,8,0"
                                        AutomationProperties.LiveSetting="Polite"/>
-                            <Button x:Name="ClearSelectionButton" Click="ClearSelectionClick" Style="{StaticResource HistoryClearSelection}"
+                            <Button x:Name="ClearSelectionButton" Click="ClearSelectionClick" Style="{StaticResource ManagementClearSelection}"
                                     ToolTip="選択をすべて解除" AutomationProperties.Name="選択をすべて解除">
                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                     <local:LucideIcon Data="{StaticResource IconX}" Width="14" Height="14" Stroke="#64748B" Margin="0,0,4,0"/>
@@ -122,21 +123,20 @@
                 <DataGrid x:Name="HiddenGrid" DataContext="{Binding RelativeSource={RelativeSource AncestorType=UserControl}}" Grid.Row="1" AutoGenerateColumns="False" CanUserAddRows="False"
                           CanUserDeleteRows="False" CanUserSortColumns="True" IsReadOnly="True"
                           SelectionMode="Extended" SelectionUnit="FullRow" IsSynchronizedWithCurrentItem="False"
-                          Sorting="HiddenGridSorting" SelectionChanged="HiddenGridSelectionChanged" PreviewKeyDown="HiddenGridKeyDown"
-                          PreviewMouseLeftButtonDown="HiddenGridMouseDown" PreviewMouseDoubleClick="HiddenGridDoubleClick"
+                          Sorting="HiddenGridSorting"
                           HeadersVisibility="Column" RowHeaderWidth="0" Style="{StaticResource ManagementListGrid}">
                     <DataGrid.Columns>
                         <DataGridTemplateColumn Width="40" MinWidth="40" MaxWidth="40" CanUserResize="False" CanUserSort="False" HeaderStyle="{StaticResource HistorySelectionHeader}">
                             <DataGridTemplateColumn.Header>
                                 <StackPanel HorizontalAlignment="Center">
                                     <TextBlock Text="選択" FontSize="11" HorizontalAlignment="Center"/>
-                                    <CheckBox HorizontalAlignment="Center" x:Name="SelectPageBox" IsThreeState="True" Click="SelectPageClick"
+                                    <CheckBox HorizontalAlignment="Center" x:Name="SelectPageBox" IsThreeState="True"
                                           ToolTip="このページをすべて選択" AutomationProperties.Name="このページをすべて選択" />
                                 </StackPanel>
                             </DataGridTemplateColumn.Header>
                             <DataGridTemplateColumn.CellTemplate><DataTemplate>
                                 <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                          IsEnabled="{Binding CanSelect}" Click="RowSelectionClick"
+                                          IsEnabled="{Binding CanSelect}"
                                           HorizontalAlignment="Center" VerticalAlignment="Center"
                                           ToolTip="{Binding SelectionHint}">
                                     <CheckBox.Style><Style TargetType="CheckBox" BasedOn="{StaticResource {x:Type CheckBox}}">

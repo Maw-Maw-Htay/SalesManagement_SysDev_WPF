@@ -1,4 +1,4 @@
-﻿using System.ComponentModel;
+using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -24,6 +24,8 @@ public partial class OrderManagementView : UserControl
     {
         InitializeComponent();
         DataContext = model;
+        SelectionToolbar.ObserveSelection(model, () => model.SelectedCount > 0 && model.SelectedForHiding.Count == model.SelectedCount, eligibleConfirm: () => model.SelectedRows.Any(row => row.IsEligible), canConfirm: () => model.CanConfirm, grid: OrdersGrid, context: model);
+        _ = GridSelection;
         model.PropertyChanged += ViewModel_PropertyChanged;
         UpdateTabVisuals(model.ActiveTab);
         UpdateSortHeaders();
@@ -74,15 +76,6 @@ public partial class OrderManagementView : UserControl
         // Reserve space for the list and its actions when the window is short.
         AdvancedFieldsScroll.MaxHeight = Math.Clamp(e.NewSize.Height - 436, 54, 214);
         ListHelp.Visibility = e.NewSize.Height < 470 ? Visibility.Collapsed : Visibility.Visible;
-    }
-
-    private void ListHeader_SizeChanged(object sender, SizeChangedEventArgs e)
-    {
-        var wrapActions = e.NewSize.Width < 740;
-        Grid.SetRow(BulkActions, wrapActions ? 1 : 0);
-        Grid.SetColumn(BulkActions, wrapActions ? 0 : 1);
-        Grid.SetColumnSpan(BulkActions, wrapActions ? 2 : 1);
-        BulkActions.Margin = new Thickness(0, wrapActions ? 8 : 0, 0, 0);
     }
 
     private void ClearQuickSearch_Click(object sender, RoutedEventArgs e)
@@ -237,13 +230,7 @@ public partial class OrderManagementView : UserControl
     {
         if (handlingOrder || !ViewModel.CanConfirm) return;
         var selected = ViewModel.SelectedRows;
-        if (selected.Count == 0)
-        {
-            ViewModel.ShowConfirmSelectionWarning();
-            return;
-        }
-
-        ViewModel.ClearSelectionWarning();
+        if (!SelectionToolbar.ValidateConfirm("注文", selected.Count, selected.Count(row => row.IsEligible))) return;
         await ConfirmOrdersAsync(selected);
     }
 
@@ -267,19 +254,19 @@ public partial class OrderManagementView : UserControl
     {
         if (handlingOrder || !ViewModel.CanHide) return;
         var selected = ViewModel.SelectedForHiding;
-        if (selected.Count == 0)
+        if (!SelectionToolbar.ValidateHide("注文", ViewModel.SelectedCount, selected.Count)) return;
+        handlingOrder = true;
+        try
         {
-            ViewModel.ShowHideSelectionWarning();
-            return;
+            var attempted = ManagementVisibilityFlow.Show(Window.GetWindow(this), "注文", selected.ToDictionary(row => row.OrderId, row => row.OrderNumber), async (id, actor, reason) =>
+            {
+                var result = await Task.Run(() => BusinessService.HideChumon(id, actor, reason, out var message)
+                    ? new VisibilityChangeResult(id, true, "注文を非表示にしました。") : new VisibilityChangeResult(id, false, message));
+                return result;
+            }, "注文を非表示にします。出庫・入荷・在庫数量や確定状態を変更しません。履歴管理の「非表示データ」から確認できます。復元操作はありません。", 500);
+            if (attempted) await ViewModel.LoadAsync();
         }
-
-        ViewModel.ClearSelectionWarning();
-        var owner = Window.GetWindow(this);
-        var dialog = new OrderHideConfirmationDialog(selected, owner);
-        if (dialog.ShowDialog() != true) return;
-        var result = await ViewModel.HideSelectedAsync(dialog.Reason);
-        var kind = result.Failure == 0 ? OrderNoticeKind.Success : result.Success > 0 ? OrderNoticeKind.Warning : OrderNoticeKind.Error;
-        F_OrderNotice.Show(owner, result.Failure == 0 ? "注文を非表示にしました" : "注文非表示の結果", result.Result, kind);
+        finally { handlingOrder = false; }
     }
 
     private void RowActions_Click(object sender, RoutedEventArgs e)

@@ -9,6 +9,8 @@ namespace SalesManagement_SysDev;
 
 public partial class CustomerManagementView : UserControl
 {
+    private readonly ManagementSelectionPresenter<CustomerRow> selection;
+
     private CustomerManagementViewModel ViewModel => (CustomerManagementViewModel)DataContext;
     private bool presentingDetail;
 
@@ -18,25 +20,10 @@ public partial class CustomerManagementView : UserControl
     {
         InitializeComponent();
         DataContext = viewModel;
-        UpdateTabVisuals(viewModel.ActiveTab);
-    }
-
-    private void AllTab_Click(object sender, RoutedEventArgs e) => SelectTab(CustomerStatusTab.All);
-    private void VisibleTab_Click(object sender, RoutedEventArgs e) => SelectTab(CustomerStatusTab.Visible);
-    private void SelectTab(CustomerStatusTab tab)
-    {
-        ViewModel.SelectTab(tab);
-        UpdateTabVisuals(ViewModel.ActiveTab);
-    }
-
-    private void UpdateTabVisuals(CustomerStatusTab active)
-    {
-        var tabs = new[] { (AllTab, CustomerStatusTab.All), (VisibleTab, CustomerStatusTab.Visible) };
-        foreach (var (button, tab) in tabs)
-        {
-            var selected = tab == active;
-            button.Tag = selected ? "StatusActive" : null;
-        }
+        selection = new(CustomerGrid, viewModel, () => viewModel.Rows, row => row.Id, row => row.IsSelectable,
+            row => OpenDetailAsync(row.Id), selected: row => row.IsSelected, setSelected: (row, value) => row.IsSelected = value,
+            clear: viewModel.ClearSelection, totalCount: () => viewModel.SelectedCount, canInteract: () => viewModel.CanReload, noun: "顧客");
+        SelectionToolbar.ObserveSelection(selection, () => ViewModel.SelectedRows.Count > 0, () => ViewModel.CanEditCustomers, grid: CustomerGrid, context: viewModel);
     }
 
     private void ToggleFilters_Click(object sender, RoutedEventArgs e) => ViewModel.IsFiltersExpanded = !ViewModel.IsFiltersExpanded;
@@ -128,18 +115,22 @@ public partial class CustomerManagementView : UserControl
 
     private async void HideSelected_Click(object sender, RoutedEventArgs e)
     {
+        if (!ViewModel.CanEditCustomers) return;
+        if (!SelectionToolbar.ValidateHide("顧客", ViewModel.SelectedCount, ViewModel.SelectedRows.Count)) return;
         await HideRowsAsync(ViewModel.SelectedRows);
     }
 
     private async Task HideRowsAsync(IReadOnlyCollection<CustomerRow> rows)
     {
-        if (!ViewModel.CanEditCustomers || rows.Count == 0) return;
-        var owner = Window.GetWindow(this);
-        var dialog = new CustomerHideDialog(rows, owner);
-        if (dialog.ShowDialog() != true) return;
-        var result = await ViewModel.HideAsync(rows, dialog.Reason);
-        F_OrderNotice.Show(owner, result.Succeeded ? "顧客を非表示にしました" : "顧客非表示の結果", result.Message,
-            result.Succeeded ? OrderNoticeKind.Success : OrderNoticeKind.Warning);
+        if (rows.Count == 0 || !ViewModel.CanEditCustomers) return;
+        var targets = rows.Where(row => row.IsSelectable).ToDictionary(row => row.Id, row => row.Code);
+        if (targets.Count != rows.Count) return;
+        var attempted = ManagementVisibilityFlow.Show(Window.GetWindow(this), "顧客", targets, async (id, actor, reason) =>
+        {
+            var result = await Task.Run(() => CustomerService.Hide(actor, id, reason));
+            return new VisibilityChangeResult(id, result.Succeeded, result.Message);
+        }, "通常の顧客一覧と新規受注候補から外れます。既存の受注・売上を変更しません。履歴管理の「非表示データ」から確認・復元できます。", 500);
+        if (attempted) await ViewModel.LoadAsync();
     }
 
     private void OpenEditor(CustomerRecord customer)

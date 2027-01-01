@@ -8,19 +8,23 @@ namespace SalesManagement_SysDev;
 
 public sealed partial class OrderExportDialog : UserControl
 {
-    internal OrderExportDialog(OrderExportSettingsViewModel settings)
+    internal OrderExportDialog(OrderExportSettingsViewModel settings) : this((ManagementExportSettings)settings) { }
+
+    internal OrderExportDialog(ManagementExportSettings settings)
     {
         InitializeComponent();
-        Settings = settings;
         DataContext = settings;
     }
 
-    internal OrderExportSettingsViewModel Settings { get; }
+    internal OrderExportSettingsViewModel Settings => (OrderExportSettingsViewModel)DataContext;
     internal event Action? DismissRequested;
     internal event Action? SaveRequested;
 
     private void FocusScope(object sender, RoutedEventArgs e)
-        => excelFormatChoice.Focus();
+    {
+        if (excelFormatChoice.IsVisible) excelFormatChoice.Focus();
+        else searchResultsScopeChoice.Focus();
+    }
 
     private void CloseClick(object sender, RoutedEventArgs e) => DismissRequested?.Invoke();
     private void SaveClick(object sender, RoutedEventArgs e) => SaveRequested?.Invoke();

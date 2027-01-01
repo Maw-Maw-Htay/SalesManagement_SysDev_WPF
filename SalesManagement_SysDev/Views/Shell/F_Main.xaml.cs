@@ -235,6 +235,14 @@ public partial class F_Main : Window
         ShowHistoryManagement(new HistoryManagementView(OpenOrderFromHistory, HistoryNotificationService.MarkAllRead));
     }
 
+    internal void ShowInventoryMovementHistory(int productId)
+    {
+        if (productId <= 0 || !InventoryService.CanView || historyNavigationItem == null) return;
+        ShowHistoryManagement();
+        SetActiveNavigation(historyNavigationItem);
+        new BusinessHistoryWindow(this, "在庫管理", lockModule: true, inventoryProductId: productId).ShowDialog();
+    }
+
     internal void ShowHiddenOrderHistory(int? orderId)
     {
         if (!AppSession.CanManageOrders || historyNavigationItem == null) return;

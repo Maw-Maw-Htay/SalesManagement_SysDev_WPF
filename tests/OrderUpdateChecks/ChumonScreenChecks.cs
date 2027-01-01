@@ -74,19 +74,24 @@ internal static partial class Program
         rowMenu.IsOpen = false;
         var bulkConfirm = (Button)view.FindName("BulkConfirmButton");
         var bulkHide = (Button)view.FindName("BulkHideButton");
-        var alert = (StackPanel)view.FindName("SelectionAlertPanel");
-        var alertText = (TextBlock)view.FindName("SelectionAlertText");
+        var toolbar = (ManagementSelectionToolbar)view.FindName("SelectionToolbar");
+        var alert = (Grid)toolbar.Template.FindName("AlertPanel", toolbar);
+        var alertText = (TextBlock)toolbar.Template.FindName("InlineValidation", toolbar);
         Check(bulkConfirm.IsVisible && bulkConfirm.IsEnabled && bulkHide.IsVisible && bulkHide.IsEnabled
             && alert.Visibility == Visibility.Collapsed, "bulk actions are clickable before any rows are checked");
         var windowCount = Application.Current.Windows.Count;
+        var gridTopBeforeValidation = ordersGrid.TranslatePoint(new Point(), view).Y;
         bulkHide.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
         FlushBindings();
-        Check(alert.IsVisible && model.HasSelectionWarning && alertText.Text == "非表示にする注文を選択してください。" && model.SelectionWarningText == alertText.Text
+        Check(alert.IsVisible && toolbar.HasValidation && alertText.Text == "非表示にする注文を選択してください。" && toolbar.ValidationText == alertText.Text
             && Application.Current.Windows.Count == windowCount && !model.IsBusy,
             "empty hide shows an inline alert without starting an operation or opening a dialog");
+        Check(Math.Abs(ordersGrid.TranslatePoint(new Point(), view).Y - gridTopBeforeValidation) < .1
+            && ((ManagementSelectionToolbar)view.FindName("SelectionToolbar")).ActualHeight == 40,
+            "order inline validation stays in the fixed common toolbar without shifting the table");
         bulkConfirm.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
         FlushBindings();
-        Check(alert.IsVisible && model.HasSelectionWarning && alertText.Text == "確定する注文を選択してください。" && model.SelectionWarningText == alertText.Text
+        Check(alert.IsVisible && toolbar.HasValidation && alertText.Text == "確定する注文を選択してください。" && toolbar.ValidationText == alertText.Text
             && Application.Current.Windows.Count == windowCount && !model.IsBusy,
             "empty confirmation shows its own inline alert without starting an operation or opening a dialog");
         Render(view, "chumon-list-empty-selection");

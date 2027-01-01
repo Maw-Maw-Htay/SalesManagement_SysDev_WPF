@@ -1,26 +1,43 @@
 ﻿using System.ComponentModel;
 using System.IO;
-using System.Text;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
-using Microsoft.Win32;
 
 namespace SalesManagement_SysDev;
 
 public partial class InventoryManagementView : UserControl
 {
     private bool reorderDialogOpen;
+    private readonly ManagementGridSelection<InventoryRowData> selection;
+    private readonly ManagementMenuController menus = new();
     private InventoryManagementViewModel ViewModel => (InventoryManagementViewModel)DataContext;
     public InventoryManagementView() : this(new InventoryManagementViewModel()) { }
 
     internal InventoryManagementView(InventoryManagementViewModel viewModel)
     {
         InitializeComponent();
+        ExportStatus.CancelRequested += () => reportCancellation?.Cancel();
+        ExportStatus.DismissRequested += () => ViewModel.SetExportNotice();
+        ExportStatus.OpenFileRequested += () => OpenReportPath(ViewModel.ExportedPath);
+        ExportStatus.OpenFolderRequested += () => OpenReportPath(Path.GetDirectoryName(ViewModel.ExportedPath));
+
         DataContext = viewModel;
+        selection = new(InventoryGrid, () => viewModel.Rows, row => row.ProductId, () => viewModel.SelectedRows, viewModel.ApplyPageSelection,
+            _ => InventoryService.CanView, row => row.IsMarked, (row, value) => row.IsMarked = value,
+            () => viewModel.IsSelectionEnabled, row => { OpenDetails(row); return Task.CompletedTask; });
+        SelectionToolbar.ObserveSelection(viewModel, () => viewModel.CanHideSelected, () => InventoryService.CanView && viewModel.IsSelectionEnabled, grid: InventoryGrid, context: viewModel);
         UpdateTabs(null);
+        viewModel.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(viewModel.Rows)) { CloseMenu(); selection.EndDrag(); }
+            if (e.PropertyName is nameof(viewModel.SelectedCount) or nameof(viewModel.Rows)) selection.Synchronize();
+            if (e.PropertyName is nameof(viewModel.SortColumn) or nameof(viewModel.SortDirection)) UpdateSortHeaders();
+        };
+        InventoryGrid.AddHandler(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler((_, e) =>
+        { if (e.HorizontalChange != 0 || e.VerticalChange != 0) CloseMenu(); }));
     }
 
     private async void InventoryView_Loaded(object sender, RoutedEventArgs e)
@@ -28,7 +45,7 @@ public partial class InventoryManagementView : UserControl
         await ViewModel.LoadAsync();
     }
 
-    private void InventoryView_Unloaded(object sender, RoutedEventArgs e) => ViewModel.StopRequests();
+    private void InventoryView_Unloaded(object sender, RoutedEventArgs e) { CloseMenu(); ViewModel.StopRequests(); CloseReportSettings(); reportCancellation?.Cancel(); }
     private async void AllTab_Click(object sender, RoutedEventArgs e) => await SetTabAsync(null);
     private async void NormalTab_Click(object sender, RoutedEventArgs e) => await SetTabAsync(InventoryCondition.Normal);
     private async void LowTab_Click(object sender, RoutedEventArgs e) => await SetTabAsync(InventoryCondition.Low);
@@ -45,7 +62,6 @@ public partial class InventoryManagementView : UserControl
         LowTab.IsChecked = selected == InventoryCondition.Low;
         EmptyTab.IsChecked = selected == InventoryCondition.Empty;
     }
-    private void ClearQuickSearch_Click(object sender, RoutedEventArgs e) { ViewModel.QuickSearch = ""; QuickSearch.Focus(); }
     private void ToggleFilters_Click(object sender, RoutedEventArgs e) => ViewModel.ToggleFilters();
     private void MovementHistory_Click(object sender, RoutedEventArgs e) => BusinessHistoryWindow.OpenFor(this, "在庫管理");
     private async void ClearConditions_Click(object sender, RoutedEventArgs e) => await ViewModel.ClearConditionsAsync();
@@ -53,81 +69,32 @@ public partial class InventoryManagementView : UserControl
     private async void Previous_Click(object sender, RoutedEventArgs e) => await ViewModel.GoToPageAsync(ViewModel.CurrentPage - 1);
     private async void Next_Click(object sender, RoutedEventArgs e) => await ViewModel.GoToPageAsync(ViewModel.CurrentPage + 1);
 
-    private async void PageNumber_KeyDown(object sender, KeyEventArgs e)
-    {
-        if (e.Key != Key.Enter) return;
-        e.Handled = true;
-        if (int.TryParse(PageNumber.Text, out var page)) await ViewModel.GoToPageAsync(page);
-        PageNumber.GetBindingExpression(TextBox.TextProperty)?.UpdateTarget();
-    }
-
     private async void InventoryGrid_Sorting(object sender, DataGridSortingEventArgs e)
     {
         e.Handled = true;
         if (!Enum.TryParse<InventorySort>(e.Column.SortMemberPath, out var sort)) return;
-        var descending = e.Column.SortDirection == ListSortDirection.Ascending;
-        foreach (var column in InventoryGrid.Columns) column.SortDirection = null;
-        e.Column.SortDirection = descending ? ListSortDirection.Descending : ListSortDirection.Ascending;
-        await ViewModel.SortAsync(sort, descending);
+        await ViewModel.SortAsync(sort, e.Column.SortDirection == ListSortDirection.Ascending);
     }
 
-    private async void Export_Click(object sender, RoutedEventArgs e)
+    private void UpdateSortHeaders()
     {
-        if (!ViewModel.CanExport) return;
-        var dialog = new SaveFileDialog
-        {
-            Filter = "CSV ファイル (*.csv)|*.csv", DefaultExt = ".csv", AddExtension = true,
-            FileName = $"在庫一覧_{DateTime.Today:yyyyMMdd}.csv"
-        };
-        var owner = Window.GetWindow(this);
-        if (dialog.ShowDialog(owner) != true || !ViewModel.CanExport) return;
-        var destination = dialog.FileName;
-        var temporary = Path.Combine(Path.GetDirectoryName(destination)!, $".{Guid.NewGuid():N}.tmp");
-        try
-        {
-            await using (var writer = new StreamWriter(temporary, false, new UTF8Encoding(encoderShouldEmitUTF8Identifier: true)))
-                await ViewModel.ExportAsync(writer);
-            File.Move(temporary, destination, overwrite: true);
-            F_OrderNotice.Show(owner, "CSV出力", "絞り込み結果をCSVファイルに出力しました。", OrderNoticeKind.Success);
-        }
-        catch (Exception ex)
-        {
-            System.Diagnostics.Debug.WriteLine($"Inventory CSV failed: {ex}");
-            F_OrderNotice.Show(owner, "CSV出力", "CSVを保存できませんでした。保存先やデータベースの接続を確認してください。", OrderNoticeKind.Error);
-        }
-        finally
-        {
-            try { File.Delete(temporary); }
-            catch (IOException) { }
-            catch (UnauthorizedAccessException) { }
-        }
+        foreach (var column in InventoryGrid.Columns)
+            column.SortDirection = column.SortMemberPath == ViewModel.SortColumn.ToString() ? ViewModel.SortDirection : null;
     }
 
     private void InventoryView_SizeChanged(object sender, SizeChangedEventArgs e)
     {
-        SummaryCards.Columns = e.NewSize.Width < 535 && e.NewSize.Height >= 520 ? 2 : 4;
-        AdvancedFilters.Columns = e.NewSize.Width < 610 ? 2 : 3;
+        CloseMenu();
+        ManagementPagination.Arrange(InventoryPageControls, InventoryPageRange, e.NewSize.Width < 710);
     }
-    private void InventoryGrid_DoubleClick(object sender, MouseButtonEventArgs e)
-    {
-        if (e.OriginalSource is not DependencyObject source) return;
-        for (DependencyObject? node = source; node != null; node = node is Visual ? VisualTreeHelper.GetParent(node) : LogicalTreeHelper.GetParent(node))
-        {
-            if (node is ButtonBase) return;
-            if (node is DataGridRow { Item: InventoryRowData row }) { OpenDetails(row); return; }
-            if (ReferenceEquals(node, InventoryGrid)) return;
-        }
-    }
-
     private void Details_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is Button { DataContext: InventoryRowData row }) OpenDetails(row);
+        if (TakeRow(sender) is { } row) OpenDetails(row);
     }
 
     private async void Reorder_Click(object sender, RoutedEventArgs e)
     {
-        if (!InventoryService.CanManage || reorderDialogOpen || sender is not Button button
-            || button.DataContext is not InventoryRowData row) return;
+        if (!InventoryService.CanManage || reorderDialogOpen || TakeRow(sender) is not { } row) return;
         reorderDialogOpen = true;
         try
         {
@@ -144,160 +111,81 @@ public partial class InventoryManagementView : UserControl
         finally { reorderDialogOpen = false; }
     }
 
-    private async void OpenDetails(InventoryRowData row)
+    private void OpenDetails(InventoryRowData row)
     {
-        if (InventoryService.CanView && new InventoryDetailDialog(row, Window.GetWindow(this)).ShowDialog() == true)
+        if (!InventoryService.CanView) return;
+        var dialog = new InventoryDetailDialog(row, Window.GetWindow(this))
+        {
+            RefreshListAsync = async hidden =>
+            {
+                if (hidden) ViewModel.RemoveSelection([row.ProductId]);
+                await ViewModel.LoadAsync();
+            }
+        };
+        dialog.ShowDialog();
+    }
+
+    private void FileMenu_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { ContextMenu: { } menu } anchor) OpenMenu(anchor, menu);
+    }
+
+    private void RowActions_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { ContextMenu: { } menu } anchor && InventoryService.CanView)
+            OpenMenu(anchor, menu);
+        e.Handled = true;
+    }
+
+    private void RowActions_Opening(object sender, ContextMenuEventArgs e)
+    {
+        RowActions_Click(sender, e); e.Handled = true;
+    }
+
+    private void OpenMenu(Button anchor, ContextMenu menu)
+    {
+        if (!anchor.IsLoaded || !anchor.IsVisible || Window.GetWindow(this)?.Content is not FrameworkElement client) return;
+        menus.Open(menu, anchor, client);
+    }
+
+    private void CloseMenu() => menus.Close();
+    private void RowAnchor_Unloaded(object sender, RoutedEventArgs e) => menus.InvalidateAnchor(sender);
+    private void RowAnchor_Changed(object sender, DependencyPropertyChangedEventArgs e) => menus.InvalidateAnchor(sender);
+    private InventoryRowData? TakeRow(object sender)
+    {
+        if (!InventoryService.CanView || sender is not MenuItem { IsEnabled: true, DataContext: InventoryRowData row }
+            || !ViewModel.Rows.Contains(row)) return null;
+        CloseMenu(); return row;
+    }
+
+    private async void Adjust_Click(object sender, RoutedEventArgs e)
+    {
+        if (TakeRow(sender) is not { } row || !InventoryService.CanMaintain(row)) return;
+        if (new InventoryAdjustmentDialog(row, Window.GetWindow(this)).ShowDialog() == true)
             await ViewModel.LoadAsync();
     }
-}
-
-internal sealed class InventoryDetailDialog : Window
-{
-    public InventoryDetailDialog(InventoryRowData row, Window? owner)
+    private void SelectPage_Click(object sender, RoutedEventArgs e) => ViewModel.TogglePageSelection();
+    private void InventoryView_KeyDown(object sender, KeyEventArgs e)
     {
-        Title = "在庫詳細"; Width = Math.Min(760, SystemParameters.WorkArea.Width * .9); MinWidth = Math.Min(480, Width);
-        Height = Math.Min(570, SystemParameters.WorkArea.Height * .85);
-        MaxHeight = SystemParameters.WorkArea.Height * .9; WindowStartupLocation = owner == null ? WindowStartupLocation.CenterScreen : WindowStartupLocation.CenterOwner;
-        Owner = owner; ResizeMode = ResizeMode.CanResize; Background = AppTheme.Canvas; ShowInTaskbar = false;
-        var root = new DockPanel();
-        var header = new Border { Background = AppTheme.Primary, Padding = new Thickness(22, 16, 22, 16) };
-        header.Child = new TextBlock { Text = $"在庫詳細 — {row.DisplayCode}", FontSize = 20, FontWeight = FontWeights.Bold, Foreground = System.Windows.Media.Brushes.White };
-        DockPanel.SetDock(header, Dock.Top); root.Children.Add(header);
-        var footer = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(20) };
-        if (InventoryService.CanMaintain(row)) AddStockActions(footer, row);
-        var close = new Button { Content = "閉じる", MinWidth = 100, IsDefault = true, IsCancel = true }; footer.Children.Add(close);
-        DockPanel.SetDock(footer, Dock.Bottom); root.Children.Add(footer);
-        var content = new StackPanel { Margin = new Thickness(16) };
-        var fields = new UniformGrid { Columns = Width < 620 ? 1 : 2 };
-        fields.Children.Add(Card("商品情報", ("商品コード", row.DisplayCode), ("JANコード", string.IsNullOrEmpty(row.ProductCode) ? "未登録" : row.ProductCode),
-            ("商品名", row.ProductName), ("メーカー", row.Maker), ("カテゴリ", row.Classification), ("型番", row.ModelNumber), ("色", row.Color)));
-        fields.Children.Add(Card("在庫情報", ("現在庫数", row.QuantityText), ("安全在庫数", row.SafetyStockText), ("在庫状態", row.ConditionDetail),
-            ("最終更新日時", row.LastUpdatedText), ("管理状態", row.ManagementLabel)));
-        content.Children.Add(fields);
-        content.Children.Add(Card("最近の在庫移動", ("記録状況", "在庫調整後は「在庫移動履歴」で日時・変更前後・理由・実行者を確認できます。")));
-        root.Children.Add(new ScrollViewer { Content = content, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled });
-        Content = root;
-        close.Click += (_, _) => Close();
+        if (e.Key == Key.F5 && ViewModel.CanReload) { _ = ViewModel.LoadAsync(); e.Handled = true; return; }
+    }
+    private async void HideRow_Click(object sender, RoutedEventArgs e)
+    { if (TakeRow(sender) is { } row) await HideAsync([row]); }
+    private async void HideSelected_Click(object sender, RoutedEventArgs e)
+    {
+        if (!InventoryService.CanView || !ViewModel.IsSelectionEnabled) return;
+        if (!SelectionToolbar.ValidateHide("在庫", ViewModel.SelectedCount, ViewModel.SelectedRows.Count(InventoryService.CanMaintain))) return;
+        if (ViewModel.CanHideSelected) await HideAsync(ViewModel.SelectedRows);
     }
 
-    private void AddStockActions(StackPanel footer, InventoryRowData row)
+    private async Task HideAsync(IReadOnlyList<InventoryRowData> rows)
     {
-        var quantity = new TextBox { Text = row.Quantity!.Value.ToString(), Width = 95, MaxLength = 10,
-            Margin = new Thickness(0, 0, 8, 0) };
-        System.Windows.Automation.AutomationProperties.SetName(quantity, "更新後の在庫数");
-        var save = new Button { Content = "在庫数を更新", Margin = new Thickness(0, 0, 8, 0) };
-        var hide = new Button { Content = "非表示", Margin = new Thickness(0, 0, 8, 0) };
-        footer.Children.Add(quantity);
-        footer.Children.Add(save);
-        footer.Children.Add(hide);
-        save.Click += async (_, _) =>
+        if (rows.Count == 0 || !rows.All(InventoryService.CanMaintain)) return;
+        var result = InventoryVisibilityFlow.Show(Window.GetWindow(this), rows);
+        if (result.HasAttempted)
         {
-            if (!int.TryParse(quantity.Text, out var stock) || stock < 0)
-            {
-                ShowResult((false, "在庫数は0以上の整数で入力してください。"));
-                return;
-            }
-            var adjustment = RequestAdjustment(row.DisplayCode);
-            if (adjustment is { } approved)
-                await ApplyAsync(() => InventoryService.UpdateQuantity(row, stock, approved.Reason,
-                    approved.ApproverId, approved.ApproverPassword));
-        };
-        hide.Click += async (_, _) =>
-        {
-            var reason = RequestHideReason(row.DisplayCode);
-            if (reason != null) await ApplyAsync(() => InventoryService.Hide(row, reason));
-        };
-
-        Closing += (_, e) => e.Cancel = !footer.IsEnabled;
-
-        async Task ApplyAsync(Func<(bool Succeeded, string Message)> operation)
-        {
-            footer.IsEnabled = false;
-            (bool Succeeded, string Message) result;
-            try { result = await Task.Run(operation); }
-            finally { footer.IsEnabled = true; }
-            ShowResult(result);
+            ViewModel.RemoveSelection(result.SuccessfulIds);
+            await ViewModel.LoadAsync();
         }
-    }
-
-    private (string Reason, int ApproverId, string ApproverPassword)? RequestAdjustment(string productCode)
-    {
-        var reason = new TextBox { MaxLength = InventoryService.MaximumAdjustmentReasonLength, Height = 76,
-            AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
-        var approverId = new TextBox { MaxLength = 10, Margin = new Thickness(0, 6, 0, 6) };
-        var password = new PasswordBox { Margin = new Thickness(0, 0, 0, 12) };
-        System.Windows.Automation.AutomationProperties.SetName(reason, "在庫調整理由");
-        System.Windows.Automation.AutomationProperties.SetName(approverId, "承認する管理者ID");
-        System.Windows.Automation.AutomationProperties.SetName(password, "承認する管理者パスワード");
-        var confirm = new Button { Content = "承認して更新", IsDefault = true, IsEnabled = false, Margin = new Thickness(8, 0, 0, 0) };
-        var cancel = new Button { Content = "キャンセル", IsCancel = true };
-        var actions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
-        actions.Children.Add(cancel); actions.Children.Add(confirm);
-        var content = new StackPanel { Margin = new Thickness(20) };
-        content.Children.Add(new TextBlock { Text = $"{productCode} の在庫数を変更します。変更理由と、実行者とは別の管理者による承認が必要です。", TextWrapping = TextWrapping.Wrap });
-        content.Children.Add(new Label { Content = "変更理由（必須・200文字以内）", Target = reason }); content.Children.Add(reason);
-        content.Children.Add(new Label { Content = "承認する管理者ID", Target = approverId }); content.Children.Add(approverId);
-        content.Children.Add(new Label { Content = "管理者パスワード", Target = password }); content.Children.Add(password);
-        content.Children.Add(actions);
-        var dialog = new Window { Owner = this, Title = "在庫数の調整", Width = 480,
-            SizeToContent = SizeToContent.Height, WindowStartupLocation = WindowStartupLocation.CenterOwner,
-            ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false, Content = content };
-        void Validate() => confirm.IsEnabled = !string.IsNullOrWhiteSpace(reason.Text)
-            && int.TryParse(approverId.Text, out var id) && id > 0 && password.Password.Length > 0;
-        reason.TextChanged += (_, _) => Validate(); approverId.TextChanged += (_, _) => Validate(); password.PasswordChanged += (_, _) => Validate();
-        confirm.Click += (_, _) => { if (int.TryParse(approverId.Text, out var id)) dialog.DialogResult = true; };
-        dialog.Loaded += (_, _) => reason.Focus();
-        return dialog.ShowDialog() == true && int.TryParse(approverId.Text, out var approvedBy)
-            ? (reason.Text.Trim(), approvedBy, password.Password) : null;
-    }
-
-    private string? RequestHideReason(string productCode)
-    {
-        var input = new TextBox { MaxLength = InventoryService.MaximumHideReasonLength, Height = 104, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-            AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 12) };
-        System.Windows.Automation.AutomationProperties.SetName(input, "非表示理由");
-        var confirm = new Button { Content = "非表示にする", IsDefault = true, IsEnabled = false, Margin = new Thickness(8, 0, 0, 0) };
-        var cancel = new Button { Content = "キャンセル", IsCancel = true };
-        var actions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
-        actions.Children.Add(cancel);
-        actions.Children.Add(confirm);
-        var content = new StackPanel { Margin = new Thickness(20) };
-        content.Children.Add(new TextBlock
-        {
-            Text = $"{productCode} の在庫を非表示にします。復元まで、この商品の注文確定と棚入れ確定は停止します。",
-            TextWrapping = TextWrapping.Wrap
-        });
-        content.Children.Add(new Label { Content = "非表示理由（必須）", Target = input, Padding = new Thickness(0, 8, 0, 0) });
-        content.Children.Add(input);
-        content.Children.Add(actions);
-        var dialog = new Window { Owner = this, Title = "在庫の非表示", Width = 480,
-            SizeToContent = SizeToContent.Height, WindowStartupLocation = WindowStartupLocation.CenterOwner,
-            ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false, Content = content };
-        input.TextChanged += (_, _) => confirm.IsEnabled = !string.IsNullOrWhiteSpace(input.Text);
-        confirm.Click += (_, _) => dialog.DialogResult = true;
-        dialog.Loaded += (_, _) => input.Focus();
-        return dialog.ShowDialog() == true ? input.Text.Trim() : null;
-    }
-
-    private void ShowResult((bool Succeeded, string Message) result)
-    {
-        F_OrderNotice.Show(this, "在庫管理", result.Message,
-            result.Succeeded ? OrderNoticeKind.Success : OrderNoticeKind.Error);
-        if (result.Succeeded && IsVisible) DialogResult = true;
-    }
-
-    private static Border Card(string title, params (string Label, string Value)[] fields)
-    {
-        var panel = new StackPanel(); panel.Children.Add(new TextBlock { Text = title, FontSize = 16, FontWeight = FontWeights.SemiBold, Foreground = AppTheme.Primary, Margin = new Thickness(0, 0, 0, 14) });
-        foreach (var field in fields)
-        {
-            var row = new Grid { Margin = new Thickness(0, 0, 0, 10) };
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(145) }); row.ColumnDefinitions.Add(new ColumnDefinition());
-            row.Children.Add(new TextBlock { Text = field.Label, Foreground = AppTheme.SecondaryText, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap });
-            var value = new TextBlock { Text = field.Value, Foreground = AppTheme.Text, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap, FontWeight = FontWeights.Medium };
-            Grid.SetColumn(value, 1); row.Children.Add(value); panel.Children.Add(row);
-        }
-        return new Border { Background = AppTheme.Surface, BorderBrush = AppTheme.Border, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(14), Margin = new Thickness(0, 0, 8, 8), Child = panel };
     }
 }

@@ -10,6 +10,8 @@ namespace SalesManagement_SysDev;
 
 public partial class ProductManagementView : UserControl
 {
+    private readonly ManagementSelectionPresenter<ProductRow> selection;
+
     private ProductManagementViewModel ViewModel => (ProductManagementViewModel)DataContext;
     private bool presentingDetail;
 
@@ -19,33 +21,15 @@ public partial class ProductManagementView : UserControl
     {
         InitializeComponent();
         DataContext = viewModel;
+        selection = new(ProductGrid, viewModel, () => viewModel.Rows, row => row.Id, row => row.IsSelectable,
+            row => OpenDetailAsync(row.Id), selected: row => row.IsSelected, setSelected: (row, value) => row.IsSelected = value,
+            clear: viewModel.ClearSelection, totalCount: () => viewModel.SelectedCount, canInteract: () => viewModel.CanReload, noun: "商品");
+        SelectionToolbar.ObserveSelection(selection, () => ViewModel.SelectedRows.Count > 0, () => ViewModel.CanEditProducts, grid: ProductGrid, context: viewModel);
         viewModel.SearchUi.Cleared += () =>
         {
             ReleaseDateFrom.SetCurrentValue(DatePicker.TextProperty, "");
             ReleaseDateTo.SetCurrentValue(DatePicker.TextProperty, "");
         };
-        UpdateTabVisuals(viewModel.ActiveTab);
-    }
-
-    private void AllTab_Click(object sender, RoutedEventArgs e) => SelectTab(ProductStatusTab.All);
-    private void VisibleTab_Click(object sender, RoutedEventArgs e) => SelectTab(ProductStatusTab.Visible);
-
-    private void SelectTab(ProductStatusTab tab)
-    {
-        ViewModel.SelectTab(tab);
-        UpdateTabVisuals(ViewModel.ActiveTab);
-    }
-
-    private void UpdateTabVisuals(ProductStatusTab active)
-    {
-        foreach (var (button, tab) in new[]
-        {
-            (AllTab, ProductStatusTab.All), (VisibleTab, ProductStatusTab.Visible)
-        })
-        {
-            var selected = tab == active;
-            button.Tag = selected ? "StatusActive" : null;
-        }
     }
 
     private void ToggleFilters_Click(object sender, RoutedEventArgs e) => ViewModel.IsFiltersExpanded = !ViewModel.IsFiltersExpanded;
@@ -163,18 +147,22 @@ public partial class ProductManagementView : UserControl
 
     private async void HideSelected_Click(object sender, RoutedEventArgs e)
     {
+        if (!ViewModel.CanEditProducts) return;
+        if (!SelectionToolbar.ValidateHide("商品", ViewModel.SelectedCount, ViewModel.SelectedRows.Count)) return;
         await HideRowsAsync(ViewModel.SelectedRows);
     }
 
     private async Task HideRowsAsync(IReadOnlyCollection<ProductRow> rows)
     {
         if (rows.Count == 0 || !ViewModel.CanEditProducts) return;
-        var owner = Window.GetWindow(this);
-        var dialog = new ProductHideDialog(rows, owner);
-        if (dialog.ShowDialog() != true) return;
-        var result = await ViewModel.HideAsync(rows, dialog.Reason);
-        F_OrderNotice.Show(owner, result.Succeeded ? "商品を非表示にしました" : "商品非表示の結果", result.Message,
-            result.Succeeded ? OrderNoticeKind.Success : OrderNoticeKind.Warning);
+        var targets = rows.Where(row => row.IsSelectable).ToDictionary(row => row.Id, row => row.Code);
+        if (targets.Count != rows.Count) return;
+        var attempted = ManagementVisibilityFlow.Show(Window.GetWindow(this), "商品", targets, async (id, actor, reason) =>
+        {
+            var result = await Task.Run(() => ProductService.Hide(actor, id, reason));
+            return new VisibilityChangeResult(id, result.Succeeded, result.Message);
+        }, "通常の商品一覧と新規受注候補から外れます。既存の受注・売上・在庫数量を変更しません。履歴管理の「非表示データ」から確認・復元できます。", 500);
+        if (attempted) await ViewModel.LoadAsync();
     }
 
     private void OpenEditor(ProductRowData product)

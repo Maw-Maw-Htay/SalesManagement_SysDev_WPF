@@ -1,0 +1,16 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="clr-namespace:SalesManagement_SysDev">
+ <Style x:Key="InventoryQuantityTone" TargetType="TextBlock">
+  <Setter Property="Foreground" Value="{StaticResource ThemeText}"/>
+  <Style.Triggers>
+   <DataTrigger Binding="{Binding Condition}" Value="{x:Static local:InventoryCondition.Low}"><Setter Property="Foreground" Value="{StaticResource ThemeWarning}"/></DataTrigger>
+   <DataTrigger Binding="{Binding Condition}" Value="{x:Static local:InventoryCondition.Empty}"><Setter Property="Foreground" Value="{StaticResource ThemeDanger}"/></DataTrigger>
+   <DataTrigger Binding="{Binding Condition}" Value="{x:Static local:InventoryCondition.Unavailable}"><Setter Property="Foreground" Value="{StaticResource ThemeSecondaryText}"/></DataTrigger>
+  </Style.Triggers>
+ </Style>
+ <Style x:Key="InventoryDetailQuantity" TargetType="TextBlock" BasedOn="{StaticResource InventoryQuantityTone}">
+  <Setter Property="FontSize" Value="24"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+ </Style>
+ <Style x:Key="InventoryQuantityCard" TargetType="Border" BasedOn="{StaticResource ThemeCard}">
+  <Setter Property="Padding" Value="12,9"/><Setter Property="Margin" Value="0,0,8,10"/>
+ </Style>
+</ResourceDictionary>

@@ -8,6 +8,7 @@
     <UseAppHost>false</UseAppHost>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../OrderListPrintChecks/PdfDriverCheck.cs" Link="PdfDriverCheck.cs" />
     <EmbeddedResource Include="../../SalesManagement_SysDev/Data/Database/PrepareStockMovementHistory.sql"
                       LogicalName="SalesManagement.PrepareStockMovementHistory.sql" />
     <ProjectReference Include="../../SalesManagement_SysDev/SalesManagement_SysDev.csproj"

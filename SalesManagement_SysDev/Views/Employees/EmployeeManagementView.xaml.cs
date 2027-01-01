@@ -9,13 +9,19 @@ namespace SalesManagement_SysDev;
 
 public partial class EmployeeManagementView : UserControl
 {
+    private readonly ManagementSelectionPresenter<EmployeeRow> selection;
+
     private EmployeeManagementViewModel ViewModel => (EmployeeManagementViewModel)DataContext;
     private bool openingDetail;
     public EmployeeManagementView() : this(new EmployeeManagementViewModel()) { }
 
     internal EmployeeManagementView(EmployeeManagementViewModel viewModel)
     {
-        InitializeComponent(); DataContext = viewModel; UpdateTabs(viewModel.ActiveTab);
+        InitializeComponent(); DataContext = viewModel;
+        selection = new(EmployeeGrid, viewModel, () => viewModel.Rows, row => row.Data.Id, row => viewModel.CanEdit && row.IsSelectable,
+            OpenDetailAsync, selected: row => row.IsSelected, setSelected: (row, value) => row.IsSelected = value,
+            clear: viewModel.ClearSelection, totalCount: () => viewModel.SelectedCount, canInteract: () => viewModel.CanReload, noun: "社員");
+        SelectionToolbar.ObserveSelection(selection, () => ViewModel.CanHide, () => ViewModel.CanEdit, grid: EmployeeGrid, context: viewModel);
         viewModel.SearchUi.Cleared += () =>
         {
             HireDateFrom.SetCurrentValue(DatePicker.TextProperty, "");
@@ -23,17 +29,6 @@ public partial class EmployeeManagementView : UserControl
         };
     }
 
-    private void AllTab_Click(object sender, RoutedEventArgs e) => SetTab(EmployeeStatusTab.All);
-    private void VisibleTab_Click(object sender, RoutedEventArgs e) => SetTab(EmployeeStatusTab.Visible);
-    private void SetTab(EmployeeStatusTab tab) { ViewModel.SelectTab(tab); UpdateTabs(tab); }
-    private void UpdateTabs(EmployeeStatusTab active)
-    {
-        foreach (var (button, tab) in new[] { (AllTab, EmployeeStatusTab.All), (VisibleTab, EmployeeStatusTab.Visible) })
-        {
-            var selected = active == tab;
-            button.Tag = selected ? "StatusActive" : null;
-        }
-    }
     private void ToggleFilters_Click(object sender, RoutedEventArgs e) => ViewModel.ToggleFilters();
     private void StatusToolbar_SizeChanged(object sender, SizeChangedEventArgs e)
     {
@@ -154,6 +149,8 @@ public partial class EmployeeManagementView : UserControl
     }
     private async void HideSelected_Click(object sender, RoutedEventArgs e)
     {
+        if (!ViewModel.CanEdit) return;
+        if (!SelectionToolbar.ValidateHide("社員", ViewModel.SelectedCount, ViewModel.Rows.Count(row => row.IsSelected && row.IsSelectable), singleRecord: true)) return;
         if (!ViewModel.CanHide) return;
         var row = ViewModel.Rows.SingleOrDefault(x => x.IsSelected && x.IsSelectable);
         if (row != null) await HideRowAsync(row);
@@ -161,10 +158,11 @@ public partial class EmployeeManagementView : UserControl
     private async Task HideRowAsync(EmployeeRow row)
     {
         if (!ViewModel.CanEdit || !row.IsSelectable) return;
-        var dialog = new EmployeeHideDialog(row.Data, Window.GetWindow(this));
-        if (dialog.ShowDialog() != true) return;
-        var result = await ViewModel.HideAsync(row, dialog.Reason);
-        F_OrderNotice.Show(Window.GetWindow(this), result.Succeeded ? "アカウント無効化完了" : "アカウント無効化の結果", result.Message,
-            result.Succeeded ? OrderNoticeKind.Success : OrderNoticeKind.Warning);
+        var attempted = ManagementVisibilityFlow.Show(Window.GetWindow(this), "社員", new Dictionary<int, string> { [row.Data.Id] = row.Code }, async (id, actor, reason) =>
+        {
+            var result = await Task.Run(() => EmployeeService.Hide(actor, id, reason));
+            return new VisibilityChangeResult(id, result.Succeeded, result.Message);
+        }, "社員を非表示にし、以降のログインを無効にします。自分自身・最後の管理者は非表示にできません。履歴管理の「非表示データ」から確認できます。復元操作はありません。", 500);
+        if (attempted) await ViewModel.LoadAsync();
     }
 }

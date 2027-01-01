@@ -351,8 +351,8 @@ internal static partial class Program
             WaitUntil(() => !model.IsLoading);
             Check(model.Rows.All(row => !row.IsChecked) && model.SelectionText == "20件選択中", "selection count includes checked orders on other pages");
             model.ClearSelectionCommand.Execute(null);
-            Check(!model.HasSelection && !model.ConfirmSelectedCommand.CanExecute(null) && !model.HideSelectedCommand.CanExecute(null),
-                "clearing all pages disables the bulk commands");
+            Check(!model.HasSelection && model.ConfirmSelectedCommand.CanExecute(null) && model.HideSelectedCommand.CanExecute(null),
+                "clearing all pages keeps both permitted actions available for inline validation");
 
             Search($"ORD-{orders[0].OrId:000000}");
             Check(model.Rows.Single().OrderId == orders[0].OrId, "quick search accepts a formatted order number");

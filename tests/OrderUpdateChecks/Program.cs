@@ -48,6 +48,42 @@ internal static partial class Program
             PresentationTraceSources.DataBindingSource.Switch.Level = SourceLevels.Error;
             PresentationTraceSources.DataBindingSource.Listeners.Add(new BindingListener());
             interactiveOrderMenu = args.Contains("--interactive-order-menu");
+            if (args.Contains("--all-management-selection-only"))
+            {
+                CheckAllManagementSelection();
+                Check(bindingErrors.Count == 0, "all management selection XAML bindings: " + string.Join(" | ", bindingErrors));
+                Console.WriteLine($"PASS: {checks} all management selection checks.");
+                app.Shutdown(); return 0;
+            }
+            if (args.Contains("--inventory-selection-only"))
+            {
+                CheckInventorySelection();
+                Check(bindingErrors.Count == 0, "inventory selection XAML bindings: " + string.Join(" | ", bindingErrors));
+                Console.WriteLine($"PASS: {checks} inventory selection checks.");
+                app.Shutdown(); return 0;
+            }
+            if (args.Contains("--inventory-print-driver"))
+            {
+                CheckInventoryPrintDriver();
+                Console.WriteLine($"PASS: {checks} inventory driver print checks.");
+                app.Shutdown(); return 0;
+            }
+            if (args.Contains("--inventory-export-only") || args.Contains("--inventory-export-live") || args.Contains("--inventory-ui-live"))
+            {
+                if (args.Contains("--inventory-export-live") || args.Contains("--inventory-ui-live")) CheckInventoryExportLive(args.Contains("--inventory-ui-live"));
+                else CheckInventoryExport();
+                Check(bindingErrors.Count == 0, "inventory export XAML bindings: " + string.Join(" | ", bindingErrors));
+                Console.WriteLine($"PASS: {checks} inventory export checks.");
+                app.Shutdown(); return 0;
+            }
+            if (args.Contains("--common-list-ui-only"))
+            {
+                CheckCommonOrderListUi();
+                Check(bindingErrors.Count == 0, "shared order list XAML bindings: " + string.Join(" | ", bindingErrors));
+                Console.WriteLine($"PASS: {checks} common order list UI checks.");
+                app.Shutdown();
+                return 0;
+            }
             if (args.Contains("--draft-sort-only"))
             {
                 CheckDraftSortSql();
@@ -64,6 +100,9 @@ internal static partial class Program
             }
             if (args.Contains("--export-only"))
             {
+                SetRole("管理者");
+                CheckOrderExportSettings();
+                CheckSharedOrderExportFeedback();
                 CheckOrderExportFiles(args.Contains("--benchmark"));
                 app.Shutdown();
                 return 0;
@@ -120,7 +159,7 @@ internal static partial class Program
             app.Shutdown();
             return 0;
         }
-        catch (Exception ex) { Console.Error.WriteLine(ex); return 1; }
+        catch (Exception ex) { Console.Error.WriteLine(ex); if (bindingErrors.Count > 0) Console.Error.WriteLine(string.Join(" | ", bindingErrors)); return 1; }
     }
 
     private static void Check(bool success, string name)

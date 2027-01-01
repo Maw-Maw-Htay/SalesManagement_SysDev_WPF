@@ -10,6 +10,8 @@ namespace SalesManagement_SysDev;
 
 public partial class WarehouseMovementManagementView : UserControl
 {
+    private readonly ManagementSelectionPresenter<WarehouseMovementRow> selection;
+
     private readonly WarehouseMovementViewModel viewModel;
     private bool isOpeningDetail;
     private WarehouseBusinessStatusFilter statusTab = WarehouseBusinessStatusFilter.Unconfirmed;
@@ -22,10 +24,40 @@ public partial class WarehouseMovementManagementView : UserControl
         InitializeComponent();
         viewModel.IsFiltersExpanded = false;
         DataContext = viewModel;
+        selection = new(MovementsGrid, viewModel, () => viewModel.Rows, row => row.Data.Id,
+            row => !viewModel.ShowingInboundHistory && (row.CanSelectInbound || CanHideRow(row)), row => OpenDetailAsync(row.Data.Id),
+            canInteract: () => !viewModel.IsLoading, noun: "入庫", changed: selected =>
+            {
+                var target = selected.Count == 1 && selected[0].CanSelectInbound ? selected[0] : null;
+                if (!ReferenceEquals(viewModel.SelectedReceipt, target)) viewModel.SelectReceipt(target);
+            }, externalSelection: property => property == nameof(viewModel.SelectedReceipt)
+                ? viewModel.SelectedReceipt is { } selected ? new[] { selected } : Array.Empty<WarehouseMovementRow>() : null);
+        SelectionToolbar.ObserveSelection(selection, () => selection.SelectedRows.Count > 0 && selection.SelectedRows.All(CanHideRow), () => WarehousingService.CanHide && viewModel.CanReload, eligibleConfirm: () => selection.SelectedRows.Count == 1 && selection.SelectedRows[0].CanSelectInbound, canConfirm: () => WarehousingService.CanConfirm && viewModel.CanReload && !viewModel.ShowingInboundHistory && !isOpeningDetail, grid: MovementsGrid, context: viewModel);
         UpdateMode();
         Unloaded += (_, _) => viewModel.Dispose();
     }
 
+
+    private static bool CanHideRow(WarehouseMovementRow row) => WarehousingService.CanHide && WarehouseMovementRules.ValidateHide(row.Data.ManagementFlag, row.Data.BusinessState) == null;
+
+    private async void HideSelected_Click(object sender, RoutedEventArgs e)
+    {
+        if (isOpeningDetail || !viewModel.CanReload || !WarehousingService.CanHide) return;
+        var selected = selection.SelectedRows;
+        if (!SelectionToolbar.ValidateHide("入庫", selected.Count, selected.Count(CanHideRow))) return;
+        isOpeningDetail = true;
+        try
+        {
+            var attempted = ManagementVisibilityFlow.Show(Window.GetWindow(this), "入庫",
+                selected.ToDictionary(row => row.Data.Id, row => row.Code), async (id, actor, reason) =>
+                {
+                    var result = await Task.Run(() => WarehousingService.Hide(actor, id, reason));
+                    return new VisibilityChangeResult(id, result.Succeeded, result.Message);
+                }, "在庫・発注・入庫明細や確定状態を変更しません。履歴管理の「非表示データ」から確認・復元できます。", 500);
+            if (attempted) await viewModel.LoadAsync();
+        }
+        finally { isOpeningDetail = false; SelectionToolbar.RefreshActions(); }
+    }
     private async void Reload_Click(object sender, RoutedEventArgs e) => await viewModel.LoadAsync();
     private void ToggleFilters_Click(object sender, RoutedEventArgs e) => viewModel.ToggleFilters();
     private void ClearConditions_Click(object sender, RoutedEventArgs e) => viewModel.ClearConditions();
@@ -109,8 +141,12 @@ public partial class WarehouseMovementManagementView : UserControl
 
     private async void ConfirmSelected_Click(object sender, RoutedEventArgs e)
     {
-        if (!viewModel.CanConfirmReceipt || viewModel.SelectedReceipt is not { } selection || isOpeningDetail) return;
+        if (isOpeningDetail || !viewModel.CanReload || !WarehousingService.CanConfirm || viewModel.ShowingInboundHistory) return;
+        var selected = this.selection.SelectedRows;
+        if (!SelectionToolbar.ValidateConfirm("入庫", selected.Count, selected.Count(row => row.CanSelectInbound), singleRecord: true)) return;
+        if (!viewModel.CanConfirmReceipt || viewModel.SelectedReceipt is not { } selection) return;
         isOpeningDetail = true;
+        SelectionToolbar.IsEnabled = false;
         try
         {
             var detail = await Task.Run(() => WarehousingService.LoadDetail(selection.Data.Id, includePurchase: false));
@@ -129,7 +165,7 @@ public partial class WarehouseMovementManagementView : UserControl
         {
             if (IsLoaded) ShowLoadError(ex);
         }
-        finally { isOpeningDetail = false; }
+        finally { isOpeningDetail = false; SelectionToolbar.RefreshActions(); SelectionToolbar.IsEnabled = true; }
     }
 
     private async void Detail_Click(object sender, RoutedEventArgs e)
@@ -164,7 +200,7 @@ public partial class WarehouseMovementManagementView : UserControl
             if (dialog.ShowDialog() == true) await viewModel.LoadAsync();
         }
         catch (Exception ex) { if (IsLoaded) ShowLoadError(ex); }
-        finally { isOpeningDetail = false; }
+        finally { isOpeningDetail = false; SelectionToolbar.RefreshActions(); }
     }
 
     private void ShowLoadError(Exception ex)

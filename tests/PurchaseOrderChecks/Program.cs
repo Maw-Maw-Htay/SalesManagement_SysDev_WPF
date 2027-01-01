@@ -213,8 +213,8 @@ internal static class Program
             Pump();
             model.ClearSelection();
             confirmButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            Check(confirmButton.IsEnabled && ((TextBlock)view.FindName("SelectionError")).Text == "確定する発注を選択してください。",
-                "unconfirmed tab displays inline validation when no order is selected");
+            Check(confirmButton.IsEnabled && ((ManagementSelectionToolbar)view.FindName("SelectionToolbar")).ValidationText == "確定する発注を選択してください。",
+                "unconfirmed tab disables empty bulk confirmation and retains inline validation");
             var tab = (MenuItem)view.FindName("ConfirmedTab");
             tab.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
             model.SelectedProgress = PurchaseProgressFilter.Partial;

@@ -120,19 +120,8 @@ internal static class Program
 
             Check(view.FindName("HiddenTab") == null,
                 "hidden employee tab is not available in employee management");
-            foreach (var (name, expected) in new[] { ("VisibleTab", 40), ("AllTab", 40) })
-            {
-                var tab = (Button)view.FindName(name);
-                tab.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
-                host.UpdateLayout();
-                var label = Descendants(tab).OfType<TextBlock>().First();
-                var icon = Descendants(tab).OfType<LucideIcon>().Single();
-                Check(((SolidColorBrush)tab.Background).Color == System.Windows.Media.Color.FromRgb(11, 35, 74)
-                    && ((SolidColorBrush)label.Foreground).Color == Colors.White && ((SolidColorBrush)icon.Stroke).Color == Colors.White,
-                    $"{name} has a navy background and white label, count and icon");
-                Check(vm.PageNumber == 1 && vm.PageCount == (expected + vm.PageSize - 1) / vm.PageSize, $"{name} shows the matching records");
-            }
-
+            Check(view.FindName("VisibleTab") == null && view.FindName("AllTab") == null,
+                "employee list no longer exposes redundant all and visible status tabs");
             var search = (TextBox)view.FindName("QuickSearchBox");
             search.Text = "aMaD";
             WaitFor(() => vm.Rows.Count == 1 && vm.Rows[0].Data.Id == 22, "partial name search is case insensitive");
